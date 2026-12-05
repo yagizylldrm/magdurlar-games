@@ -10,12 +10,21 @@ source infrastructure/scripts/lib/isolation.sh
 # Per-worktree settings (written by worktree-env.sh); explicit environment variables win.
 load_isolation_file .env.isolation
 
+# Heavy Docker work is serialized across worktrees, and needs disk headroom (docs/phase2/PLAN.md §7).
+trap heavy_lock_release EXIT
+heavy_lock_acquire "smoke"
+assert_disk_space
+
 # A fresh project name per run. It must not match any existing project, volume, network or container,
-# because cleanup runs `down -v` on it; the host port and edge subnet must be free. Abort otherwise.
+# because cleanup runs `down -v` on it; the host port and every subnet must be free. Abort otherwise.
 PROJECT=${SMOKE_PROJECT:-${SMOKE_PROJECT_PREFIX:-magdurlar-smoke}-$(openssl rand -hex 4)}
 assert_fresh_project "$PROJECT"
-EDGE=${SMOKE_EDGE_SUBNET:-172.31.87.0/24}
+DEFAULTS=$(default_subnets smoke)
+EDGE=${SMOKE_EDGE_SUBNET:-$(sed -n 's/^EDGE_SUBNET=//p' <<<"$DEFAULTS")}
+INTERNAL=${SMOKE_INTERNAL_SUBNET:-$(sed -n 's/^INTERNAL_SUBNET=//p' <<<"$DEFAULTS")}
+[[ "$EDGE" != "$INTERNAL" ]] || isolation_fail "edge and internal subnets must differ"
 assert_subnet_free "$EDGE"
+assert_subnet_free "$INTERNAL"
 EDGE_GW="${EDGE%.0/24}.1"
 PORT=${SMOKE_HTTP_PORT:-18080}
 assert_port_free "$PORT"
@@ -37,13 +46,15 @@ ENABLE_TEST_GAMES=${SMOKE_ENABLE_TEST_GAMES:-false}
 EDGE_SUBNET=${EDGE}
 EDGE_GATEWAY=${EDGE_GW}
 NGINX_REAL_IP_FROM=${EDGE_GW}/32
+INTERNAL_SUBNET=${INTERNAL}
 EOF
 
 # No free-form compose arguments: they could override the project name checked above.
-COMPOSE=(env "${COMPOSE_ISOLATION_UNSET[@]}" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml)
+COMPOSE=(env "${COMPOSE_ISOLATION_UNSET[@]}" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml -f compose.isolated.yaml)
 cleanup() {
-  if [[ "$KEEP" != "1" ]]; then "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; fi
+  if [[ "$KEEP" != "1" ]]; then "${COMPOSE[@]}" down -v --rmi local --remove-orphans >/dev/null 2>&1 || true; fi
   rm -f "$ENV_FILE"
+  heavy_lock_release
 }
 trap cleanup EXIT
 

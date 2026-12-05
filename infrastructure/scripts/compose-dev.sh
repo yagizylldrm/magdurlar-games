@@ -18,5 +18,11 @@ if [[ "$(cd "$git_dir" && pwd -P)" != "$(cd "$common_dir" && pwd -P)" ]]; then
     echo "run: bun run worktree:env <track>   (see docs/phase2/PLAN.md §7)" >&2
     exit 1
   fi
+  # Worktree stacks pin every network to the track's fixed subnets (lib/subnets.ts).
+  if ! grep -q '^INTERNAL_SUBNET=' .env 2>/dev/null || ! grep -q '^HOSTDEV_SUBNET=' .env 2>/dev/null; then
+    echo "refusing: .env has no INTERNAL_SUBNET/HOSTDEV_SUBNET; run: bun run worktree:env <track> --refresh-network" >&2
+    exit 1
+  fi
+  exec docker compose -f compose.yaml -f compose.dev.yaml -f compose.isolated.yaml -f compose.dev.isolated.yaml "$@"
 fi
 exec docker compose -f compose.yaml -f compose.dev.yaml "$@"

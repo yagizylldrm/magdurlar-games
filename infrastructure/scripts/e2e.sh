@@ -14,12 +14,21 @@ source infrastructure/scripts/lib/isolation.sh
 # Per-worktree settings (written by worktree-env.sh); explicit environment variables win.
 load_isolation_file .env.isolation
 
+# Heavy Docker work is serialized across worktrees, and needs disk headroom (docs/phase2/PLAN.md §7).
+trap heavy_lock_release EXIT
+heavy_lock_acquire "e2e"
+assert_disk_space
+
 # A fresh project name per run. It must not match any existing project, volume, network or container,
-# because cleanup runs `down -v` on it; the host port and edge subnet must be free. Abort otherwise.
+# because cleanup runs `down -v` on it; the host port and every subnet must be free. Abort otherwise.
 PROJECT=${E2E_PROJECT:-${E2E_PROJECT_PREFIX:-magdurlar-e2e}-$(openssl rand -hex 4)}
 assert_fresh_project "$PROJECT"
-EDGE=${E2E_EDGE_SUBNET:-172.31.88.0/24}
+DEFAULTS=$(default_subnets e2e)
+EDGE=${E2E_EDGE_SUBNET:-$(sed -n 's/^EDGE_SUBNET=//p' <<<"$DEFAULTS")}
+INTERNAL=${E2E_INTERNAL_SUBNET:-$(sed -n 's/^INTERNAL_SUBNET=//p' <<<"$DEFAULTS")}
+[[ "$EDGE" != "$INTERNAL" ]] || isolation_fail "edge and internal subnets must differ"
 assert_subnet_free "$EDGE"
+assert_subnet_free "$INTERNAL"
 EDGE_GW="${EDGE%.0/24}.1"
 PORT=${E2E_HTTP_PORT:-18081}
 assert_port_free "$PORT"
@@ -39,12 +48,14 @@ ROOM_RECONNECT_GRACE_SEC=60
 EDGE_SUBNET=${EDGE}
 EDGE_GATEWAY=${EDGE_GW}
 NGINX_REAL_IP_FROM=${EDGE_GW}/32
+INTERNAL_SUBNET=${INTERNAL}
 EOF
 
-COMPOSE=(env "${COMPOSE_ISOLATION_UNSET[@]}" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml)
+COMPOSE=(env "${COMPOSE_ISOLATION_UNSET[@]}" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml -f compose.isolated.yaml)
 cleanup() {
-  if [[ "${E2E_KEEP:-0}" != "1" ]]; then "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; fi
+  if [[ "${E2E_KEEP:-0}" != "1" ]]; then "${COMPOSE[@]}" down -v --rmi local --remove-orphans >/dev/null 2>&1 || true; fi
   rm -f "$ENV_FILE"
+  heavy_lock_release
 }
 trap cleanup EXIT
 
