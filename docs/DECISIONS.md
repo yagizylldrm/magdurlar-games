@@ -1,0 +1,43 @@
+# Decisions
+
+Short ADR-style records. Newest last. Change a decision only by adding a superseding entry.
+
+## D1 — Modular monolith on Bun, single API instance (2026-12-05)
+
+One Fastify + Socket.IO process owns HTTP, realtime and game runtimes. No Socket.IO Redis adapter. Correctness never depends on in-memory locks alone: Postgres row locks, unique constraints and optimistic versions guard every mutation, so an accidental second instance fails safely instead of corrupting state.
+
+## D2 — TypeScript 6.0, not 7.0 (2026-12-05)
+
+TS 7 (native compiler) is npm `latest`, but typescript-eslint and other tooling still declare `<6.1`. TS 6.0 is the stable JS-based compiler. Revisit in Phase 2.
+
+## D3 — Biome instead of ESLint + Prettier (2026-12-05)
+
+One fast tool for lint and format. `noRestrictedImports` blocks server-only packages in `apps/web`. A post-build script (`check:engine-leak`) also scans the web bundle for server-only marker strings.
+
+## D4 — Prisma 7.10 with `@prisma/adapter-pg` (2026-12-05)
+
+Prisma 8 is still an RC and outside better-auth's peer range (`^7`). The Prisma 7 `prisma-client` generator runs on Bun without native query engines. The client is generated into `packages/database/src/generated` (gitignored, generated on `bun install`).
+
+## D5 — Socket.IO on Fastify's `node:http` server under Bun (2026-12-05)
+
+Spike: polling, WebSocket-only, and polling→WebSocket upgrade all work on Bun 1.4.5, directly and through nginx (smoke test). `@socket.io/bun-engine` (0.1.x) was rejected as too immature.
+
+## D6 — API runs from TypeScript source (2026-12-05)
+
+Bun executes TS directly. The API image ships sources plus production dependencies. There is no bundle step, which avoids bundling Prisma's generated runtime. The web app is the only build artifact.
+
+## D7 — Username-only accounts (2026-12-05)
+
+Players register with username, display name and password. Better Auth requires an email, so the server stores `<uuid>@users.invalid`, which is never shown or used. No password recovery in Phase 1.
+
+## D8 — Registration policy `open` by default (2026-12-05)
+
+`REGISTRATION_MODE=open|invite|closed`. Operator choice for Phase 1. `invite` compares a shared code in constant time.
+
+## D9 — Session storage (2026-12-05)
+
+Sessions live in Postgres (source of truth, survive Redis loss). Redis is Better Auth secondary storage (session cache, auth rate limits) and the HTTP rate-limit store.
+
+## D10 — Same-origin edge (2026-12-05)
+
+nginx serves the SPA and proxies `/api` and `/socket.io` to the API. CORS is off. Only nginx is published, on `127.0.0.1:${HTTP_PORT}` for Cloudflare Tunnel. Local dev ports: Postgres 55432, Redis 56379 (avoids clashes with other local stacks).
