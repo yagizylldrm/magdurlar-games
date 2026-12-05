@@ -1,5 +1,5 @@
 import { createPrismaClient, type PrismaClient } from "@magdurlar/database";
-import type { ClientToServerEvents, ServerToClientEvents } from "@magdurlar/shared";
+import type { Ack, ClientToServerEvents, ServerToClientEvents } from "@magdurlar/shared";
 import { io as ioClient, type Socket } from "socket.io-client";
 import { type AppServer, createAppServer } from "../../src/app.ts";
 import { type Env, loadEnv } from "../../src/env.ts";
@@ -25,7 +25,11 @@ function requireEnv(name: string): string {
 
 export async function startTestServer(
   overrides: Record<string, string> = {},
-  options: { sessionRevalidateMs?: number } = {},
+  options: {
+    sessionRevalidateMs?: number;
+    lobbySweepMs?: number;
+    socketRateLimit?: { capacity: number; refillPerSecond: number };
+  } = {},
 ): Promise<TestContext> {
   const env = loadEnv({
     NODE_ENV: "test",
@@ -167,6 +171,25 @@ export function waitForEvent<E extends keyof ServerToClientEvents>(
       resolve(payload as Parameters<ServerToClientEvents[E]>[0]);
     });
   });
+}
+
+export function emit<T = unknown>(socket: ClientSocket, event: string, payload: unknown): Promise<Ack<T>> {
+  const untyped = socket as unknown as {
+    timeout(ms: number): { emit(event: string, payload: unknown, cb: (err: Error | null, res: Ack<T>) => void): void };
+  };
+  return new Promise((resolve, reject) => {
+    untyped.timeout(4_000).emit(event, payload, (err, res) => (err ? reject(err) : resolve(res)));
+  });
+}
+
+export async function emitOk<T = unknown>(socket: ClientSocket, event: string, payload: unknown): Promise<T> {
+  const res = await emit<T>(socket, event, payload);
+  if (!res.ok) throw new Error(`${event} failed: ${res.error.code} ${res.error.message}`);
+  return res.data;
+}
+
+export function errorCode(res: Ack<unknown>): string | null {
+  return res.ok ? null : res.error.code;
 }
 
 export function waitForDisconnect(socket: ClientSocket, timeoutMs = 3_000): Promise<string> {

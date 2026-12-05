@@ -9,19 +9,20 @@
 - [x] Dockerfiles (api, web/nginx), compose prod + dev override (hot reload verified)
 - [x] Smoke script (health, proxy, WS upgrade, isolation, non-root, SIGTERM)
 - [x] CI workflow, engine-leak check
-- [ ] Codex review #1
+- [x] Codex review #1 (7 findings: 2 high, 4 medium, 1 low; all fixed)
 
 ## M2 — Authentication
 
-- [ ] Better Auth (username plugin, Prisma adapter, Redis secondary storage, cookies, origins)
-- [ ] /api/register (policy, validation, rate limit), allow-listed auth routes, /api/me
-- [ ] Socket auth + revocation; integration tests
+- [x] Better Auth (username plugin, Prisma adapter, Redis secondary storage, cookies, origins)
+- [x] /api/register|login|logout|me|me/password (policy, validation, rate limits)
+- [x] Socket auth + revocation; integration tests (27)
 
 ## M3 — Lobby
 
-- [ ] RoomService (create/join/leave/ready/settings/start) with locking
-- [ ] Presence, reconnect grace, sweeper; typed socket handlers
-- [ ] Concurrency and authorization tests; Codex review #2
+- [x] RoomService (create/join/leave/ready/settings/start) with locking
+- [x] Presence, reconnect grace, sweeper; typed socket handlers
+- [x] Concurrency and authorization tests (25)
+- [ ] Codex review #2
 
 ## M4 — Game engine
 

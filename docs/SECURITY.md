@@ -14,7 +14,7 @@ Every change must keep these true. Tests named in parentheses enforce them.
 ## Authentication
 
 - Session cookies are `HttpOnly` and `SameSite=Lax`, plus `Secure` in production. Better Auth CSRF and origin checks are on, with `trustedOrigins = [PUBLIC_ORIGIN]`.
-- Only allow-listed Better Auth endpoints are exposed. Sign-up goes through `POST /api/register`, which enforces the registration policy and Zod validation.
+- No Better Auth HTTP endpoints are exposed. First-party routes (`/api/register|login|logout|me`) call `auth.api.*`, enforce the registration policy and validate with strict Zod schemas.
 - Non-auth state-changing HTTP routes require `Origin == PUBLIC_ORIGIN`.
 - Socket.IO handshakes require `Origin == PUBLIC_ORIGIN` and a valid session. Sockets are disconnected on sign-out and when their session expires or is revoked.
 - Rate limits: Better Auth (Redis) for sign-in, a dedicated limit for registration, a global HTTP limit, and a per-user socket event token bucket.

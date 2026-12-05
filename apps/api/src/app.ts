@@ -6,10 +6,18 @@ import { createAuth } from "./auth/auth.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { SessionResolver } from "./auth/session.ts";
 import type { Env } from "./env.ts";
+import { CatalogOnlyLauncher } from "./games/catalog-launcher.ts";
+import type { GameLauncher } from "./games/launcher.ts";
 import { registerErrorHandling } from "./http/errors.ts";
 import { registerHealthRoutes } from "./http/health.ts";
+import { KeyedQueue } from "./infra/keyed-queue.ts";
 import { FailureLimiter } from "./infra/limiter.ts";
 import type { Redis } from "./infra/redis.ts";
+import { TokenBuckets } from "./infra/token-bucket.ts";
+import { LobbyGateway } from "./lobby/gateway.ts";
+import { RoomService } from "./lobby/room-service.ts";
+import { registerLobbyRoutes } from "./lobby/routes.ts";
+import { createEventBinder } from "./realtime/events.ts";
 import { createRealtime, type Realtime } from "./realtime/server.ts";
 
 export interface AppDeps {
@@ -20,11 +28,17 @@ export interface AppDeps {
   logger?: boolean;
   /** Session revalidation interval for sockets (tests shorten it). */
   sessionRevalidateMs?: number;
+  /** Lobby cleanup interval (tests shorten it). */
+  lobbySweepMs?: number;
+  /** Socket event rate limit: burst capacity and refill per second. */
+  socketRateLimit?: { capacity: number; refillPerSecond: number };
 }
 
 export interface AppServer {
   app: FastifyInstance;
   realtime: Realtime;
+  rooms: RoomService;
+  lobby: LobbyGateway;
   listen(): Promise<string>;
   close(): Promise<void>;
 }
@@ -76,6 +90,22 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     ...(deps.sessionRevalidateMs ? { revalidateIntervalMs: deps.sessionRevalidateMs } : {}),
   });
 
+  const games: GameLauncher = new CatalogOnlyLauncher();
+  const rooms = new RoomService(prisma, games);
+  const buckets = new TokenBuckets(deps.socketRateLimit?.capacity ?? 20, deps.socketRateLimit?.refillPerSecond ?? 10);
+  const bind = createEventBinder({ realtime, buckets, log: app.log });
+  const lobby = new LobbyGateway({
+    env,
+    log: app.log,
+    realtime,
+    rooms,
+    bind,
+    buckets,
+    presenceQueue: new KeyedQueue(),
+    ...(deps.lobbySweepMs ? { sweepIntervalMs: deps.lobbySweepMs } : {}),
+  });
+  lobby.attach();
+
   registerAuthRoutes(app, {
     env,
     auth,
@@ -83,18 +113,23 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     loginFailures: new FailureLimiter(redis, "rl:login:", 10, 15 * 60),
     onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
     onUserSessionsChanged: (userId) => realtime.revalidateUser(userId),
-    onProfileUpdated: async () => {},
+    onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
   });
+  registerLobbyRoutes(app, { sessions, rooms, games });
 
   return {
     app,
     realtime,
+    rooms,
+    lobby,
     async listen() {
+      await lobby.start();
       return app.listen({ host: env.HOST, port: env.PORT });
     },
     async close() {
       if (shuttingDown) return;
       shuttingDown = true;
+      lobby.stop();
       await realtime.close();
       await app.close();
     },

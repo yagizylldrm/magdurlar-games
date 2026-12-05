@@ -1,0 +1,215 @@
+import {
+  CreateRoomSchema,
+  EmptyPayloadSchema,
+  JoinRoomSchema,
+  type RoomClosedReason,
+  SetReadySchema,
+  UpdateRoomSettingsSchema,
+} from "@magdurlar/shared";
+import type { FastifyBaseLogger } from "fastify";
+import type { Env } from "../env.ts";
+import type { KeyedQueue } from "../infra/keyed-queue.ts";
+import type { TokenBuckets } from "../infra/token-bucket.ts";
+import type { EventBinder } from "../realtime/events.ts";
+import { type AppSocket, type Realtime, userChannel } from "../realtime/server.ts";
+import type { LeaveResult, RoomService } from "./room-service.ts";
+
+export const roomChannel = (roomId: string) => `room:${roomId}`;
+export const LOBBY_CHANNEL = "lobby";
+
+export interface LobbyGatewayDeps {
+  env: Env;
+  log: FastifyBaseLogger;
+  realtime: Realtime;
+  rooms: RoomService;
+  bind: EventBinder;
+  presenceQueue: KeyedQueue;
+  buckets: TokenBuckets;
+  sweepIntervalMs?: number;
+}
+
+/** Socket.IO surface of the lobby: handlers, presence tracking, broadcasts and cleanup. */
+export class LobbyGateway {
+  private sweepTimer: ReturnType<typeof setInterval> | null = null;
+  private lobbyTimer: ReturnType<typeof setTimeout> | null = null;
+  private sweeping = false;
+
+  constructor(private readonly deps: LobbyGatewayDeps) {}
+
+  attach(): void {
+    this.deps.realtime.onConnection((socket) => this.onConnection(socket));
+  }
+
+  /** Boot tasks: fresh reconnect grace for everyone, then periodic cleanup. */
+  async start(): Promise<void> {
+    await this.deps.rooms.markAllDisconnected();
+    this.sweepTimer = setInterval(() => {
+      this.sweep().catch((error: unknown) => this.deps.log.error({ err: error }, "lobby sweep failed"));
+    }, this.deps.sweepIntervalMs ?? 15_000);
+    this.sweepTimer.unref();
+  }
+
+  stop(): void {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+    if (this.lobbyTimer) clearTimeout(this.lobbyTimer);
+  }
+
+  async publishRoom(roomId: string): Promise<void> {
+    const snapshot = await this.deps.rooms.snapshot(roomId);
+    if (snapshot) this.deps.realtime.io.to(roomChannel(roomId)).emit("room:state", snapshot);
+  }
+
+  /** Debounced public-room list broadcast to lobby subscribers. */
+  scheduleLobbyBroadcast(): void {
+    if (this.lobbyTimer) return;
+    this.lobbyTimer = setTimeout(() => {
+      this.lobbyTimer = null;
+      this.deps.rooms
+        .listPublic()
+        .then((rooms) => this.deps.realtime.io.to(LOBBY_CHANNEL).emit("lobby:rooms", rooms))
+        .catch((error: unknown) => this.deps.log.error({ err: error }, "lobby broadcast failed"));
+    }, 200);
+  }
+
+  async onProfileUpdated(userId: string): Promise<void> {
+    const member = await this.deps.rooms.membership(userId);
+    if (member) await this.publishRoom(member.roomId);
+  }
+
+  private joinChannel(userId: string, roomId: string): void {
+    this.deps.realtime.io.in(userChannel(userId)).socketsJoin(roomChannel(roomId));
+  }
+
+  private leaveChannel(userId: string, roomId: string, reason: RoomClosedReason): void {
+    const io = this.deps.realtime.io;
+    io.to(userChannel(userId)).emit("room:closed", { roomId, reason });
+    io.in(userChannel(userId)).socketsLeave(roomChannel(roomId));
+  }
+
+  private async afterLeave(userId: string, result: LeaveResult, reason: RoomClosedReason): Promise<void> {
+    this.leaveChannel(userId, result.roomId, reason);
+    if (!result.closed) await this.publishRoom(result.roomId);
+    this.scheduleLobbyBroadcast();
+  }
+
+  private onConnection(socket: AppSocket): void {
+    const { bind, rooms, presenceQueue, realtime } = this.deps;
+    const userId = socket.data.userId;
+
+    bind(socket, "room:create", CreateRoomSchema, async (input) => {
+      const snapshot = await rooms.create(userId, input);
+      this.joinChannel(userId, snapshot.id);
+      this.scheduleLobbyBroadcast();
+      return snapshot;
+    });
+
+    bind(socket, "room:join", JoinRoomSchema, async (input) => {
+      const snapshot = await rooms.join(userId, input.code);
+      this.joinChannel(userId, snapshot.id);
+      realtime.io.to(roomChannel(snapshot.id)).emit("room:state", snapshot);
+      this.scheduleLobbyBroadcast();
+      return snapshot;
+    });
+
+    bind(socket, "room:leave", EmptyPayloadSchema, async () => {
+      const result = await rooms.leave(userId);
+      await this.afterLeave(userId, result, "left");
+      return null;
+    });
+
+    bind(socket, "room:setReady", SetReadySchema, async (input) => {
+      const snapshot = await rooms.setReady(userId, input.ready);
+      realtime.io.to(roomChannel(snapshot.id)).emit("room:state", snapshot);
+      return snapshot;
+    });
+
+    bind(socket, "room:updateSettings", UpdateRoomSettingsSchema, async (input) => {
+      const snapshot = await rooms.updateSettings(userId, input);
+      realtime.io.to(roomChannel(snapshot.id)).emit("room:state", snapshot);
+      this.scheduleLobbyBroadcast();
+      return snapshot;
+    });
+
+    bind(socket, "room:start", EmptyPayloadSchema, async () => {
+      const { gameSessionId, snapshot } = await rooms.start(userId);
+      realtime.io.to(roomChannel(snapshot.id)).emit("room:state", snapshot);
+      this.scheduleLobbyBroadcast();
+      return { gameSessionId };
+    });
+
+    bind(socket, "room:sync", EmptyPayloadSchema, async () => {
+      const snapshot = await rooms.snapshotForUser(userId);
+      if (snapshot) await socket.join(roomChannel(snapshot.id));
+      return snapshot;
+    });
+
+    bind(socket, "lobby:subscribe", EmptyPayloadSchema, async () => {
+      await socket.join(LOBBY_CHANNEL);
+      return rooms.listPublic();
+    });
+
+    bind(socket, "lobby:unsubscribe", EmptyPayloadSchema, async () => {
+      await socket.leave(LOBBY_CHANNEL);
+      return null;
+    });
+
+    // Presence: serialized per user and evaluated against the live socket set at execution time,
+    // so rapid connect/disconnect sequences converge to the correct state.
+    void presenceQueue
+      .run(userId, async () => {
+        const member = await rooms.membership(userId);
+        if (!member || !socket.connected) return;
+        await socket.join(roomChannel(member.roomId));
+        if (!realtime.isUserOnline(userId)) return;
+        const changed = await rooms.setPresence(userId, true);
+        if (changed) await this.publishRoom(changed);
+      })
+      .catch((error: unknown) => this.deps.log.error({ err: error }, "presence connect failed"));
+
+    socket.on("disconnect", () => {
+      void presenceQueue
+        .run(userId, async () => {
+          if (realtime.isUserOnline(userId)) return;
+          const changed = await rooms.setPresence(userId, false);
+          if (changed) await this.publishRoom(changed);
+        })
+        .catch((error: unknown) => this.deps.log.error({ err: error }, "presence disconnect failed"));
+    });
+  }
+
+  /** Remove members whose reconnect grace expired and close abandoned rooms. Safe to run concurrently. */
+  async sweep(now: Date = new Date()): Promise<void> {
+    if (this.sweeping) return;
+    this.sweeping = true;
+    try {
+      const { rooms, realtime, presenceQueue, env } = this.deps;
+      const graceCutoff = new Date(now.getTime() - env.ROOM_RECONNECT_GRACE_SEC * 1000);
+      for (const userId of await rooms.findExpiredMembers(graceCutoff)) {
+        await presenceQueue.run(userId, async () => {
+          if (realtime.isUserOnline(userId)) {
+            const changed = await rooms.setPresence(userId, true);
+            if (changed) await this.publishRoom(changed);
+            return;
+          }
+          const result = await rooms.expireMember(userId, graceCutoff);
+          if (result) await this.afterLeave(userId, result, "expired");
+        });
+      }
+
+      const idleCutoff = new Date(now.getTime() - env.ROOM_IDLE_TIMEOUT_MIN * 60_000);
+      for (const roomId of await rooms.findIdleRooms(idleCutoff)) {
+        const closed = await rooms.closeRoom(roomId, "idle", async (_room, tx) => {
+          // Never close a room while someone is connected to it.
+          return (await tx.roomMember.count({ where: { roomId, disconnectedAt: null } })) === 0;
+        });
+        if (closed) {
+          for (const userId of closed.userIds) this.leaveChannel(userId, roomId, "closed");
+          this.scheduleLobbyBroadcast();
+        }
+      }
+      this.deps.buckets.prune(10 * 60_000);
+    } finally {
+      this.sweeping = false;
+    }
+  }
+}
