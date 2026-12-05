@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import type { RoomListItem, RoomSnapshot } from "@magdurlar/shared";
+import { productionGames } from "../src/games/production-games.ts";
 import {
   type ClientSocket,
   connectSocket,
@@ -15,6 +16,9 @@ import {
   waitForDisconnect,
   waitForEvent,
 } from "./helpers/server.ts";
+
+/** Whether a catalog game is registered in this build (tracks register their games over time). */
+const available = (id: string) => productionGames.some((d) => d.id === id);
 
 let ctx: TestContext;
 const sockets: ClientSocket[] = [];
@@ -106,7 +110,9 @@ describe("room creation and listing", () => {
     );
     const catalog = res.body.games.filter((g) => !g.testOnly);
     expect(catalog).toHaveLength(8);
-    expect(catalog.every((g) => g.available === false)).toBe(true);
+    // Availability is exactly "registered in the production registry", whatever the registry holds today.
+    for (const g of catalog)
+      expect({ id: g.id, available: g.available }).toEqual({ id: g.id, available: available(g.id) });
     expect(res.body.games.find((g) => g.id === "fixture")).toMatchObject({ available: true, testOnly: true });
   });
 });
@@ -219,7 +225,10 @@ describe("authorization", () => {
     await emitOk(guest.socket, "room:setReady", { ready: true });
     expect((await readyBroadcast).members.find((m) => m.userId === guest.user.id)?.ready).toBe(true);
 
-    expect(errorCode(await emit(owner.socket, "room:start", {}))).toBe("GAME_NOT_AVAILABLE");
+    // Two of four seats: an available Okey refuses for lack of players, an unregistered one as unavailable.
+    expect(errorCode(await emit(owner.socket, "room:start", {}))).toBe(
+      available("okey") ? "NOT_ENOUGH_PLAYERS" : "GAME_NOT_AVAILABLE",
+    );
     const settings = await emitOk<RoomSnapshot>(owner.socket, "room:updateSettings", {
       visibility: "PRIVATE",
       name: "Yeni Ad",
@@ -489,6 +498,34 @@ describe("review checkpoint 4 regressions", () => {
     } finally {
       sa.close();
       sb.close();
+    }
+  });
+});
+
+describe("unavailable catalog games", () => {
+  test("a catalog game missing from the registry is listed as unavailable and cannot start", async () => {
+    const bare = await startTestServer({}, { games: [] });
+    try {
+      const res = await http<{ games: { id: string; available: boolean; testOnly: boolean }[] }>(
+        bare,
+        "GET",
+        "/api/games",
+      );
+      expect(res.body.games.filter((g) => !g.testOnly).every((g) => !g.available)).toBe(true);
+      const users = await Promise.all([createUser(bare, "na_o"), createUser(bare, "na_g")]);
+      const [owner, guest] = await Promise.all(users.map((u) => connect(u, bare)));
+      if (!owner || !guest) throw new Error("sockets missing");
+      const room = await emitOk<RoomSnapshot>(owner, "room:create", { ...okeyRoom(), gameId: "tavla", capacity: 2 });
+      await emitOk(guest, "room:join", { code: room.code });
+      for (const s of [owner, guest]) await emitOk(s, "room:setReady", { ready: true });
+      expect(errorCode(await emit(owner, "room:start", {}))).toBe("GAME_NOT_AVAILABLE");
+      // A game without a registered definition accepts no options.
+      expect(errorCode(await emit(owner, "room:leave", {}))).toBeNull();
+      expect(errorCode(await emit(owner, "room:create", { ...okeyRoom(), gameConfig: { anything: true } }))).toBe(
+        "VALIDATION_ERROR",
+      );
+    } finally {
+      await bare.stop();
     }
   });
 });

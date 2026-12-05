@@ -35,6 +35,11 @@ export interface AppDeps {
   lobbySweepMs?: number;
   /** Randomness for games. Defaults to CryptoRng; a seeded RNG is refused in production. */
   rng?: Rng;
+  /**
+   * Production game definitions to register. Defaults to every package in production-games.ts; tests
+   * override it to exercise catalog games that are not (yet) available. main.ts never sets it.
+   */
+  games?: readonly AnyGameDefinition[];
   /** Socket event rate limit: burst capacity and refill per second. */
   socketRateLimit?: { capacity: number; refillPerSecond: number };
 }
@@ -99,7 +104,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   const production = env.NODE_ENV === "production";
   const registry = createRegistry({
     production,
-    games: [...productionGames],
+    games: [...(deps.games ?? productionGames)],
     testGames: [fixtureGame as unknown as AnyGameDefinition],
     includeTestGames: env.ENABLE_TEST_GAMES,
   });

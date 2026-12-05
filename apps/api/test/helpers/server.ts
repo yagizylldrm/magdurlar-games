@@ -1,5 +1,5 @@
 import { createPrismaClient, type PrismaClient } from "@magdurlar/database";
-import type { Rng } from "@magdurlar/game-engine";
+import type { AnyGameDefinition, Rng } from "@magdurlar/game-engine";
 import type { Ack, ClientToServerEvents, ServerToClientEvents } from "@magdurlar/shared";
 import { io as ioClient, type Socket } from "socket.io-client";
 import { type AppServer, createAppServer } from "../../src/app.ts";
@@ -66,6 +66,8 @@ export async function startTestServer(
     lobbySweepMs?: number;
     socketRateLimit?: { capacity: number; refillPerSecond: number };
     rng?: Rng;
+    /** Override the registered production games (default: all of production-games.ts). */
+    games?: readonly AnyGameDefinition[];
   } = {},
 ): Promise<TestContext> {
   const env = loadEnv({
