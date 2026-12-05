@@ -41,3 +41,11 @@ Sessions live in Postgres (source of truth, survive Redis loss). Redis is Better
 ## D10 — Same-origin edge (2026-12-05)
 
 nginx serves the SPA and proxies `/api` and `/socket.io` to the API. CORS is off. Only nginx is published, on `127.0.0.1:${HTTP_PORT}` for Cloudflare Tunnel. Local dev ports: Postgres 55432, Redis 56379 (avoids clashes with other local stacks).
+
+## D11 — Sessions only in Postgres; supersedes D9 (2026-12-05)
+
+Review checkpoint 2 showed that Better Auth's Redis secondary storage can keep accepting a session after its Postgres row is gone. Sessions now live only in Postgres: every HTTP check and every socket event (`SessionResolver.currentExpiry`, a primary-key lookup) sees revocation immediately. Redis is used only for rate limiting. Refreshed session cookies (sliding expiry) are forwarded on authenticated responses. Socket handshakes never refresh.
+
+## D12 — Per-user serialization of membership and presence (2026-12-05)
+
+`room:create|join|leave|sync`, connect/disconnect presence and sweeper expiry for one user run through a per-user `KeyedQueue`. Channel subscription uses join-then-verify, and presence is reconciled against live sockets after every membership change. The database remains the authority for seats; the queue only orders socket-side effects.

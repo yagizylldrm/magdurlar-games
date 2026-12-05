@@ -11,7 +11,7 @@ if (!url) {
 }
 const target = new URL(url);
 const dbName = decodeURIComponent(target.pathname.slice(1));
-if (!/^[a-z0-9_]+$/.test(dbName)) {
+if (!/^[a-z0-9_]+_test$/.test(dbName)) {
   console.error(`refusing unexpected database name: ${dbName}`);
   process.exit(1);
 }

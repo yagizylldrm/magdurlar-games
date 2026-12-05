@@ -11,7 +11,7 @@ import type { GameLauncher } from "./games/launcher.ts";
 import { registerErrorHandling } from "./http/errors.ts";
 import { registerHealthRoutes } from "./http/health.ts";
 import { KeyedQueue } from "./infra/keyed-queue.ts";
-import { FailureLimiter } from "./infra/limiter.ts";
+import { AttemptLimiter } from "./infra/limiter.ts";
 import type { Redis } from "./infra/redis.ts";
 import { TokenBuckets } from "./infra/token-bucket.ts";
 import { LobbyGateway } from "./lobby/gateway.ts";
@@ -60,7 +60,6 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     // Default Fastify request IDs are sequential; use random IDs so they can't be guessed.
     genReqId: () => crypto.randomUUID(),
   });
-  app.decorateRequest("authContext", null);
   registerErrorHandling(app);
 
   await app.register(helmet, {
@@ -79,8 +78,9 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
 
   registerHealthRoutes(app, { prisma, redis, isShuttingDown: () => shuttingDown });
 
-  const auth = createAuth({ env, prisma, redis });
-  const sessions = new SessionResolver(auth);
+  const auth = createAuth({ env, prisma });
+  const sessions = new SessionResolver(auth, prisma);
+  sessions.register(app);
   const realtime = createRealtime({
     app,
     env,
@@ -93,7 +93,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   const games: GameLauncher = new CatalogOnlyLauncher();
   const rooms = new RoomService(prisma, games);
   const buckets = new TokenBuckets(deps.socketRateLimit?.capacity ?? 20, deps.socketRateLimit?.refillPerSecond ?? 10);
-  const bind = createEventBinder({ realtime, buckets, log: app.log });
+  const bind = createEventBinder({ realtime, sessions, buckets, log: app.log });
   const lobby = new LobbyGateway({
     env,
     log: app.log,
@@ -110,7 +110,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     env,
     auth,
     sessions,
-    loginFailures: new FailureLimiter(redis, "rl:login:", 10, 15 * 60),
+    loginAttempts: new AttemptLimiter(redis, "rl:login:", 10, 15 * 60),
     onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
     onUserSessionsChanged: (userId) => realtime.revalidateUser(userId),
     onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),

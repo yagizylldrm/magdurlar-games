@@ -1,7 +1,11 @@
 import type { Redis } from "./redis.ts";
 
-/** Fixed-window counter in Redis, used for per-username login throttling. */
-export class FailureLimiter {
+/**
+ * Per-identifier attempt limiter (login throttling). Each attempt is reserved atomically
+ * (INCR + EXPIRE NX in one MULTI) before the password is checked, so concurrent attempts
+ * cannot slip past the limit and counters always carry a TTL. A successful login resets it.
+ */
+export class AttemptLimiter {
   constructor(
     private readonly redis: Redis,
     private readonly prefix: string,
@@ -9,22 +13,16 @@ export class FailureLimiter {
     private readonly windowSec: number,
   ) {}
 
-  private key(id: string): string {
-    return `${this.prefix}${id}`;
-  }
-
-  async isBlocked(id: string): Promise<boolean> {
-    const count = Number((await this.redis.get(this.key(id))) ?? 0);
-    return count >= this.limit;
-  }
-
-  async recordFailure(id: string): Promise<void> {
-    const key = this.key(id);
-    const count = await this.redis.incr(key);
-    if (count === 1) await this.redis.expire(key, this.windowSec);
+  /** Reserve one attempt. Returns false when the identifier is over its limit. */
+  async reserve(id: string): Promise<boolean> {
+    const key = `${this.prefix}${id}`;
+    const result = await this.redis.multi().incr(key).expire(key, this.windowSec, "NX").exec();
+    const count = result?.[0]?.[1];
+    if (typeof count !== "number") throw new Error("attempt limiter unavailable");
+    return count <= this.limit;
   }
 
   async reset(id: string): Promise<void> {
-    await this.redis.del(this.key(id));
+    await this.redis.del(`${this.prefix}${id}`);
   }
 }

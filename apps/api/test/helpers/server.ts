@@ -23,6 +23,29 @@ function requireEnv(name: string): string {
   return value;
 }
 
+/** Tests truncate tables and flush Redis: refuse anything that could be application data. */
+export function assertSafeTestTargets(env: Record<string, string | undefined> = process.env): void {
+  const db = new URL(requireEnv("TEST_DATABASE_URL"));
+  const dbName = decodeURIComponent(db.pathname.slice(1));
+  if (!dbName.endsWith("_test")) throw new Error(`TEST_DATABASE_URL database must end with _test (got ${dbName})`);
+  if (
+    env.DATABASE_URL &&
+    new URL(env.DATABASE_URL).pathname === db.pathname &&
+    new URL(env.DATABASE_URL).host === db.host
+  ) {
+    throw new Error("TEST_DATABASE_URL must not point at DATABASE_URL");
+  }
+  const redis = new URL(requireEnv("TEST_REDIS_URL"));
+  const redisDb = redis.pathname.replace("/", "") || "0";
+  if (redisDb === "0") throw new Error("TEST_REDIS_URL must select a dedicated non-zero Redis database");
+  if (env.REDIS_URL) {
+    const app = new URL(env.REDIS_URL);
+    if (app.host === redis.host && (app.pathname.replace("/", "") || "0") === redisDb) {
+      throw new Error("TEST_REDIS_URL must not point at REDIS_URL's database");
+    }
+  }
+}
+
 export async function startTestServer(
   overrides: Record<string, string> = {},
   options: {
@@ -31,6 +54,7 @@ export async function startTestServer(
     socketRateLimit?: { capacity: number; refillPerSecond: number };
   } = {},
 ): Promise<TestContext> {
+  assertSafeTestTargets();
   const env = loadEnv({
     NODE_ENV: "test",
     HOST: "127.0.0.1",

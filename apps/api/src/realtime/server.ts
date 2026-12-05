@@ -60,7 +60,8 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
 
   io.use(async (socket, next) => {
     try {
-      const ctx = await sessions.resolve(socket.request.headers);
+      const resolved = await sessions.resolve(socket.request.headers, { refresh: false });
+      const ctx = resolved?.ctx;
       if (!ctx) {
         const error = new Error("UNAUTHENTICATED") as Error & { data?: unknown };
         error.data = { code: "UNAUTHENTICATED" };

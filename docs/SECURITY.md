@@ -17,7 +17,8 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - No Better Auth HTTP endpoints are exposed. First-party routes (`/api/register|login|logout|me`) call `auth.api.*`, enforce the registration policy and validate with strict Zod schemas.
 - Non-auth state-changing HTTP routes require `Origin == PUBLIC_ORIGIN`.
 - Socket.IO handshakes require `Origin == PUBLIC_ORIGIN` and a valid session. Sockets are disconnected on sign-out and when their session expires or is revoked.
-- Rate limits: Better Auth (Redis) for sign-in, a dedicated limit for registration, a global HTTP limit, and a per-user socket event token bucket.
+- Sessions live only in Postgres, so revocation is immediate for HTTP and checked before every socket event (D11).
+- Rate limits (Redis): a global HTTP limit, per-IP limits on register/login/password change, and per-username login attempts reserved atomically before verification. Sockets get a per-user in-memory token bucket.
 
 ## Authorization and identity
 

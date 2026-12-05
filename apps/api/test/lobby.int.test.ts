@@ -305,13 +305,53 @@ describe("presence and reconnection", () => {
     expect((await ctx.prisma.room.findUniqueOrThrow({ where: { id: room.id } })).status).toBe("CLOSED");
   });
 
+  test("a former member's other tab stops receiving room updates after leaving", async () => {
+    const host = await player("tabs_h");
+    const room = await emitOk<RoomSnapshot>(host.socket, "room:create", okeyRoom());
+    const user = await createUser(ctx, "tabs");
+    const tabA = await connect(user);
+    const tabB = await connect(user);
+    for (let i = 0; i < 4; i++) {
+      await emitOk(tabB, "room:join", { code: room.code });
+      await Promise.all([emit(tabA, "room:sync", {}), emit(tabB, "room:leave", {}), emit(tabA, "room:sync", {})]);
+    }
+    let leaked = 0;
+    tabA.on("room:state", () => leaked++);
+    tabB.on("room:state", () => leaked++);
+    await emitOk(host.socket, "room:setReady", { ready: true });
+    await Bun.sleep(150);
+    expect(leaked).toBe(0);
+  });
+
+  test("a socket that disconnects mid-join leaves an offline (expirable) seat", async () => {
+    const host = await player("mid_h");
+    const room = await emitOk<RoomSnapshot>(host.socket, "room:create", okeyRoom());
+    const user = await createUser(ctx, "mid");
+    const socket = await connect(user);
+    (socket as unknown as { emit(e: string, p: unknown, cb: () => void): void }).emit(
+      "room:join",
+      { code: room.code },
+      () => {},
+    );
+    socket.close();
+    await Bun.sleep(300);
+    const member = await ctx.prisma.roomMember.findUnique({ where: { userId: user.id } });
+    if (member) expect(member.disconnectedAt).not.toBeNull();
+  });
+
   test("a server restart starts a fresh grace period and members reconnect to their seats", async () => {
     const a = await player("ra");
     const room = await emitOk<RoomSnapshot>(a.socket, "room:create", okeyRoom());
+    const b = await player("rb");
+    await emitOk(b.socket, "room:join", { code: room.code });
+    // b was already offline long before the restart: the restart must still grant a full grace period.
+    await ctx.prisma.roomMember.update({ where: { userId: b.user.id }, data: { disconnectedAt: new Date(0) } });
     const restarted = await startTestServer();
     try {
       const member = await restarted.prisma.roomMember.findUniqueOrThrow({ where: { userId: a.user.id } });
       expect(member.disconnectedAt).not.toBeNull();
+      const stale = await restarted.prisma.roomMember.findUniqueOrThrow({ where: { userId: b.user.id } });
+      expect(stale.disconnectedAt?.getTime()).toBeGreaterThan(Date.now() - 10_000);
       const socket = await connect(a.user, restarted);
       const synced = await emitOk<RoomSnapshot>(socket, "room:sync", {});
       expect(synced.id).toBe(room.id);

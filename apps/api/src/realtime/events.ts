@@ -1,6 +1,7 @@
 import { ackError, ackOk, type ClientToServerEvents } from "@magdurlar/shared";
 import type { FastifyBaseLogger } from "fastify";
 import type { z } from "zod";
+import type { SessionResolver } from "../auth/session.ts";
 import { DomainError, parseOrThrow } from "../errors.ts";
 import type { TokenBuckets } from "../infra/token-bucket.ts";
 import type { AppSocket, Realtime } from "./server.ts";
@@ -13,7 +14,12 @@ export interface EventContext {
 
 type Listener = (payload: unknown, ack: unknown) => void;
 
-export function createEventBinder(deps: { realtime: Realtime; buckets: TokenBuckets; log: FastifyBaseLogger }) {
+export function createEventBinder(deps: {
+  realtime: Realtime;
+  sessions: SessionResolver;
+  buckets: TokenBuckets;
+  log: FastifyBaseLogger;
+}) {
   return function bind<S extends z.ZodType, R>(
     socket: AppSocket,
     event: keyof ClientToServerEvents,
@@ -24,14 +30,19 @@ export function createEventBinder(deps: { realtime: Realtime; buckets: TokenBuck
       // Every client event must carry an acknowledgment callback; ignore malformed emits.
       if (typeof ack !== "function") return;
       const respond = ack as (response: unknown) => void;
-      const { userId, sessionId, sessionExpiresAt } = socket.data;
+      const { userId, sessionId } = socket.data;
       void (async () => {
         try {
-          if (Date.now() >= sessionExpiresAt) {
-            deps.realtime.endSession(sessionId, "expired");
-            throw new DomainError("UNAUTHENTICATED", "Oturum süresi doldu.");
-          }
           if (!deps.buckets.take(userId)) throw new DomainError("RATE_LIMITED", "Çok hızlı. Biraz yavaşlayın.");
+          // Revocation is checked against Postgres before every event, so a revoked session cannot act.
+          const expiresAt = await deps.sessions.currentExpiry(sessionId);
+          if (!expiresAt) {
+            // Answer first, then drop the session's sockets (an ack sent after disconnect would be lost).
+            respond(ackError("UNAUTHENTICATED", "Oturum sona erdi."));
+            deps.realtime.endSession(sessionId, "expired");
+            return;
+          }
+          socket.data.sessionExpiresAt = expiresAt.getTime();
           const input = parseOrThrow(schema, payload);
           respond(ackOk(await handler(input, { socket, userId })));
         } catch (error) {

@@ -197,6 +197,51 @@ describe("protected endpoints", () => {
   });
 });
 
+describe("session revocation and refresh (review checkpoint 2)", () => {
+  test("a session deleted in Postgres is rejected immediately over HTTP and sockets", async () => {
+    const user = await createUser(ctx, "revoke");
+    const socket = await connectSocket(ctx, user.cookie);
+    await ctx.prisma.session.deleteMany({ where: { userId: user.id } });
+    expect((await http(ctx, "GET", "/api/me", { cookie: user.cookie })).status).toBe(401);
+    const disconnected = waitForDisconnect(socket);
+    const res = await new Promise<{ ok: boolean; error?: { code: string } }>((resolve) =>
+      (socket as unknown as { emit(e: string, p: unknown, cb: (r: never) => void): void }).emit(
+        "room:sync",
+        {},
+        resolve,
+      ),
+    );
+    expect(res.ok).toBe(false);
+    expect(res.error?.code).toBe("UNAUTHENTICATED");
+    await disconnected;
+  });
+
+  test("concurrent login attempts cannot exceed the per-username limit", async () => {
+    const user = await createUser(ctx, "burst");
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        http<ErrorBody>(ctx, "POST", "/api/login", { body: { username: user.username, password: "wrong-password-x" } }),
+      ),
+    );
+    expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(10);
+    expect(results.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(10);
+  });
+
+  test("an aging session is extended and the refreshed cookie is forwarded", async () => {
+    const user = await createUser(ctx, "refresh");
+    const day = 24 * 60 * 60 * 1000;
+    await ctx.prisma.session.updateMany({
+      where: { userId: user.id },
+      data: { expiresAt: new Date(Date.now() + 28 * day) },
+    });
+    const res = await http(ctx, "GET", "/api/me", { cookie: user.cookie });
+    expect(res.status).toBe(200);
+    expect(res.cookies.some((c) => c.startsWith("magdurlar.session_token="))).toBe(true);
+    const session = await ctx.prisma.session.findFirstOrThrow({ where: { userId: user.id } });
+    expect(session.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * day);
+  });
+});
+
 describe("registration policy", () => {
   test("closed mode rejects sign-ups", async () => {
     const closed = await startTestServer({ REGISTRATION_MODE: "closed" });

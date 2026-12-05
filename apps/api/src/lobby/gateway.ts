@@ -80,6 +80,34 @@ export class LobbyGateway {
     this.deps.realtime.io.in(userChannel(userId)).socketsJoin(roomChannel(roomId));
   }
 
+  /**
+   * Subscribe one socket to its room channel without racing a concurrent leave: join first,
+   * then verify membership. A leave commits before it unsubscribes, so either this read sees
+   * the leave (and we unsubscribe) or the leave's unsubscribe runs after our join.
+   */
+  private async subscribeVerified(socket: AppSocket, userId: string): Promise<string | null> {
+    const before = await this.deps.rooms.membership(userId);
+    if (!before) return null;
+    await socket.join(roomChannel(before.roomId));
+    const after = await this.deps.rooms.membership(userId);
+    if (after?.roomId !== before.roomId) {
+      await socket.leave(roomChannel(before.roomId));
+      return null;
+    }
+    return before.roomId;
+  }
+
+  /** After a membership change, make stored presence match the live socket set. */
+  private async reconcilePresence(userId: string): Promise<void> {
+    const changed = await this.deps.rooms.setPresence(userId, this.deps.realtime.isUserOnline(userId));
+    if (changed) await this.publishRoom(changed);
+  }
+
+  /** Membership-changing work for one user runs strictly in order with their presence updates. */
+  private serial<T>(userId: string, task: () => Promise<T>): Promise<T> {
+    return this.deps.presenceQueue.run(userId, task);
+  }
+
   private leaveChannel(userId: string, roomId: string, reason: RoomClosedReason): void {
     const io = this.deps.realtime.io;
     io.to(userChannel(userId)).emit("room:closed", { roomId, reason });
@@ -96,26 +124,35 @@ export class LobbyGateway {
     const { bind, rooms, presenceQueue, realtime } = this.deps;
     const userId = socket.data.userId;
 
-    bind(socket, "room:create", CreateRoomSchema, async (input) => {
-      const snapshot = await rooms.create(userId, input);
-      this.joinChannel(userId, snapshot.id);
-      this.scheduleLobbyBroadcast();
-      return snapshot;
-    });
+    bind(socket, "room:create", CreateRoomSchema, (input) =>
+      this.serial(userId, async () => {
+        const created = await rooms.create(userId, input);
+        this.joinChannel(userId, created.id);
+        await this.reconcilePresence(userId);
+        this.scheduleLobbyBroadcast();
+        return (await rooms.snapshot(created.id)) ?? created;
+      }),
+    );
 
-    bind(socket, "room:join", JoinRoomSchema, async (input) => {
-      const snapshot = await rooms.join(userId, input.code);
-      this.joinChannel(userId, snapshot.id);
-      realtime.io.to(roomChannel(snapshot.id)).emit("room:state", snapshot);
-      this.scheduleLobbyBroadcast();
-      return snapshot;
-    });
+    bind(socket, "room:join", JoinRoomSchema, (input) =>
+      this.serial(userId, async () => {
+        const joined = await rooms.join(userId, input.code);
+        this.joinChannel(userId, joined.id);
+        await this.reconcilePresence(userId);
+        const snapshot = (await rooms.snapshot(joined.id)) ?? joined;
+        realtime.io.to(roomChannel(snapshot.id)).emit("room:state", snapshot);
+        this.scheduleLobbyBroadcast();
+        return snapshot;
+      }),
+    );
 
-    bind(socket, "room:leave", EmptyPayloadSchema, async () => {
-      const result = await rooms.leave(userId);
-      await this.afterLeave(userId, result, "left");
-      return null;
-    });
+    bind(socket, "room:leave", EmptyPayloadSchema, () =>
+      this.serial(userId, async () => {
+        const result = await rooms.leave(userId);
+        await this.afterLeave(userId, result, "left");
+        return null;
+      }),
+    );
 
     bind(socket, "room:setReady", SetReadySchema, async (input) => {
       const snapshot = await rooms.setReady(userId, input.ready);
@@ -137,11 +174,12 @@ export class LobbyGateway {
       return { gameSessionId };
     });
 
-    bind(socket, "room:sync", EmptyPayloadSchema, async () => {
-      const snapshot = await rooms.snapshotForUser(userId);
-      if (snapshot) await socket.join(roomChannel(snapshot.id));
-      return snapshot;
-    });
+    bind(socket, "room:sync", EmptyPayloadSchema, () =>
+      this.serial(userId, async () => {
+        const roomId = await this.subscribeVerified(socket, userId);
+        return roomId ? rooms.snapshot(roomId) : null;
+      }),
+    );
 
     bind(socket, "lobby:subscribe", EmptyPayloadSchema, async () => {
       await socket.join(LOBBY_CHANNEL);
@@ -157,10 +195,9 @@ export class LobbyGateway {
     // so rapid connect/disconnect sequences converge to the correct state.
     void presenceQueue
       .run(userId, async () => {
-        const member = await rooms.membership(userId);
-        if (!member || !socket.connected) return;
-        await socket.join(roomChannel(member.roomId));
-        if (!realtime.isUserOnline(userId)) return;
+        if (!socket.connected) return;
+        const roomId = await this.subscribeVerified(socket, userId);
+        if (!roomId || !realtime.isUserOnline(userId)) return;
         const changed = await rooms.setPresence(userId, true);
         if (changed) await this.publishRoom(changed);
       })
@@ -198,8 +235,9 @@ export class LobbyGateway {
 
       const idleCutoff = new Date(now.getTime() - env.ROOM_IDLE_TIMEOUT_MIN * 60_000);
       for (const roomId of await rooms.findIdleRooms(idleCutoff)) {
-        const closed = await rooms.closeRoom(roomId, "idle", async (_room, tx) => {
-          // Never close a room while someone is connected to it.
+        const closed = await rooms.closeRoom(roomId, "idle", async (room, tx) => {
+          // Re-check under the room lock: still idle, and nobody connected.
+          if (room.lastActivityAt >= idleCutoff) return false;
           return (await tx.roomMember.count({ where: { roomId, disconnectedAt: null } })) === 0;
         });
         if (closed) {

@@ -28,6 +28,7 @@ export interface LeaveResult {
 
 export interface RoomRow {
   id: string;
+  lastActivityAt: Date;
   status: "WAITING" | "IN_GAME" | "CLOSED";
   capacity: number;
   ownerId: string;
@@ -294,12 +295,9 @@ export class RoomService {
     }, TX_OPTIONS);
   }
 
-  /** On boot nobody is connected: start a fresh reconnect grace period for every member. */
+  /** On boot nobody is connected: start a fresh reconnect grace period for every member (online or not). */
   async markAllDisconnected(): Promise<number> {
-    const result = await this.prisma.roomMember.updateMany({
-      where: { disconnectedAt: null },
-      data: { disconnectedAt: new Date() },
-    });
+    const result = await this.prisma.roomMember.updateMany({ data: { disconnectedAt: new Date() } });
     return result.count;
   }
 
@@ -415,14 +413,14 @@ async function touch(tx: Tx, roomId: string): Promise<void> {
 
 export async function lockRoomById(tx: Tx, roomId: string): Promise<RoomRow | null> {
   const rows = await tx.$queryRaw<RoomRow[]>`
-    SELECT id, status::text AS status, capacity, "ownerId", "gameId", config
+    SELECT id, status::text AS status, capacity, "ownerId", "gameId", config, "lastActivityAt"
     FROM room WHERE id = ${roomId}::uuid FOR UPDATE`;
   return rows[0] ?? null;
 }
 
 async function lockRoomByCode(tx: Tx, code: string): Promise<RoomRow | null> {
   const rows = await tx.$queryRaw<RoomRow[]>`
-    SELECT id, status::text AS status, capacity, "ownerId", "gameId", config
+    SELECT id, status::text AS status, capacity, "ownerId", "gameId", config, "lastActivityAt"
     FROM room WHERE code = ${code} FOR UPDATE`;
   return rows[0] ?? null;
 }

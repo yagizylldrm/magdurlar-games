@@ -11,40 +11,24 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { username } from "better-auth/plugins";
 import type { Env } from "../env.ts";
-import type { Redis } from "../infra/redis.ts";
 
 const SESSION_TTL_SEC = 60 * 60 * 24 * 30;
 const SESSION_REFRESH_SEC = 60 * 60 * 24;
 
-export function createAuth({ env, prisma, redis }: { env: Env; prisma: PrismaClient; redis: Redis }) {
+/**
+ * Sessions live only in Postgres (no secondary storage), so every check sees revocations immediately.
+ * Redis is used for rate limiting only (see docs/DECISIONS.md D9, D11).
+ */
+export function createAuth({ env, prisma }: { env: Env; prisma: PrismaClient }) {
   return betterAuth({
     appName: "Mağdurlar Oyun",
     baseURL: env.PUBLIC_ORIGIN,
     basePath: "/api/auth",
     secret: env.BETTER_AUTH_SECRET,
     trustedOrigins: [env.PUBLIC_ORIGIN],
-    database: prismaAdapter(prisma, { provider: "postgresql" }),
-    secondaryStorage: {
-      get: (key) => redis.get(`ba:${key}`),
-      set: async (key, value, ttl) => {
-        if (ttl) await redis.set(`ba:${key}`, value, "EX", ttl);
-        else await redis.set(`ba:${key}`, value);
-      },
-      delete: async (key) => {
-        await redis.del(`ba:${key}`);
-      },
-      getAndDelete: (key) => redis.getdel(`ba:${key}`),
-      increment: async (key, ttl) => {
-        // INCR + EXPIRE NX in one round trip: TTL applies only when the counter is created.
-        const result = await redis.multi().incr(`ba:${key}`).expire(`ba:${key}`, ttl, "NX").exec();
-        const value = result?.[0]?.[1];
-        if (typeof value !== "number") throw new Error("secondary storage increment failed");
-        return value;
-      },
-    },
+    // Transactions keep user + credential creation atomic.
+    database: prismaAdapter(prisma, { provider: "postgresql", transaction: true }),
     session: {
-      // Postgres stays the source of truth so sessions survive a Redis flush.
-      storeSessionInDatabase: true,
       expiresIn: SESSION_TTL_SEC,
       updateAge: SESSION_REFRESH_SEC,
       // No cookie cache: revocation must take effect immediately.
