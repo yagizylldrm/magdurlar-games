@@ -33,3 +33,23 @@ Reviewer: Codex. Read this file, inspect `git diff <base>..<target>` and the sur
 5. Restart and rehydration: `loadFromDatabase` races (`loading` map), stale runtime eviction, `buildSeats` determinism vs setup, recent action ids.
 6. Fixture rules and helper correctness (auction termination, turn order after tricks/rounds) only where they could mask engine bugs.
 7. Missing tests for the above.
+
+### Follow-up round 1 (fixes in `ok 8 files changed, 218 insertions(+), 38 deletions(-)
+ok
+6e48317`)
+
+Verify these fixes for the checkpoint 3 findings (diff `c66279f..ok 8 files changed, 218 insertions(+), 38 deletions(-)
+ok
+6e48317`):
+
+1. Rematch: `GameActionEnvelopeSchema` now requires `gameSessionId`. `handleAction` rejects a mismatch with STALE_VERSION. Test: "an action addressed to a previous game is rejected in the rematch".
+2. Expired recipients: `realtime.emitPrivate` filters each socket on `sessionExpiresAt` and ends expired sessions instead of emitting. Test: "sockets with an expired session never receive private projections".
+3. Queued actions: `SubmitRequest.guard` is re-checked inside the runtime queue (DB session lookup by the server-derived session id). Unit test: "a failing guard rejects inside the queue".
+4. Snapshots come from a single source: runtime (when at least as new as the row) or the persisted row. A cached runtime older than the stored version is dropped and reloaded before submit.
+5. `afterStart`/`afterAbort` never throw (they log), so `afterLeave` channel cleanup always runs.
+6. `sync` selects the session with a membership predicate in the same query. Test: "a former member cannot sync the room's game".
+7. Duplicate keys are `seat:actionId` in memory and on rehydration, matching the DB constraint. Unit test updated.
+8. Rooms store the validated config _input_; it is parsed into the config at start.
+
+Results: lint pass, typecheck pass, `bun test` 115/0, `bun run test:integration` 69/0, build plus leak check pass.
+Report only remaining or newly introduced defects.
