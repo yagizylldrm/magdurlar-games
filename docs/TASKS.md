@@ -33,7 +33,9 @@
 
 ## M5 — Frontend
 
-- [ ] Landing, auth, games dashboard, lobby, room, profile (Turkish, responsive, accessible)
+- [x] Landing, auth, games dashboard, lobby, room, profile (Turkish, responsive, accessible)
+- [x] Typed socket layer (acks, reconnect resync), session-ended handling, Turkish error mapping
+- [x] Test-only fixture table (each player sees only their own hand); route-level code splitting
 
 ## M6 — Integration
 

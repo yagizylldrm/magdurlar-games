@@ -30,6 +30,8 @@ export interface GameStateMessage<View = unknown> {
   status: GameSessionStatus;
   /** Recipient's seat, or null for spectators. */
   seat: number | null;
+  /** Public seating: game seat → user (display names come from the room snapshot). */
+  players: { seat: number; userId: string }[];
   view: View;
   outcome: GameOutcome | null;
 }

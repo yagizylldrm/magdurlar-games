@@ -94,3 +94,11 @@ seat check → duplicate `actionId` (last 512 in memory) → version check → a
 2. Keep state JSON-serializable. Put every hidden item (hands, tile racks, draw piles) only behind `projectForPlayer`.
 3. Tests (see `games/fixture/test`): full seeded games for every variant, invariants (piece/card conservation), illegal moves, outcome, and the **non-interference test** (permuting hidden information must not change any other player's or spectator's view).
 4. Register it in `productionGames` (`apps/api/src/app.ts`) and add it to `apps/api` dependencies. The catalog then reports it as available, and the web client needs a board component that renders its view type.
+
+## Web client (apps/web)
+
+- Routes: `/` landing, `/giris`, `/kayit`, and signed-in `/oyunlar`, `/lobi`, `/oda/:code`, `/profil` (lazy chunks behind `RequireAuth`, which opens the single Socket.IO connection).
+- `lib/api.ts` (fetch, same-origin cookies) and `lib/socket.tsx` (`emitAck` → resolved data or `AppError`; `useSocketEvent`). Error codes map to Turkish text in `lib/errors.ts`.
+- Room page: on every (re)connect it calls `room:sync`, auto-joins by code when not seated, and calls `game:sync`. `room:state`/`game:state` updates are applied only if their version is newer. Game actions send `gameSessionId`, a fresh `actionId` and `expectedVersion`; STALE_VERSION triggers a resync.
+- Game boards render the projection only. The fixture table declares its own view type, because the web app never imports game packages.
+- Design: dark felt surfaces, cream text, one brass accent, Fraunces for headings and Inter for body text, flat surfaces, motion only for state feedback, and `prefers-reduced-motion` respected. Every form control is labelled, errors use `role="alert"`, and seat changes are announced politely.

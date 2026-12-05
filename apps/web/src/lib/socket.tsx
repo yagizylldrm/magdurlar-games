@@ -1,0 +1,125 @@
+import type { Ack, AckFn, ClientToServerEvents, ServerToClientEvents } from "@magdurlar/shared";
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { io, type Socket } from "socket.io-client";
+import { ME_KEY } from "./auth.ts";
+import { AppError } from "./errors.ts";
+
+export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "offline";
+
+type ClientEvent = keyof ClientToServerEvents;
+type PayloadOf<E extends ClientEvent> = Parameters<ClientToServerEvents[E]>[0];
+type AckOf<E extends ClientEvent> = Parameters<ClientToServerEvents[E]>[1] extends AckFn<infer T> ? T : never;
+
+interface SocketContextValue {
+  socket: AppSocket;
+  status: ConnectionStatus;
+  reconnect(): void;
+}
+
+const SocketContext = createContext<SocketContextValue | null>(null);
+
+/** One Socket.IO connection for the signed-in part of the app (same origin, cookie auth). */
+export function SocketProvider({ children }: { children: ReactNode }) {
+  const [socket] = useState<AppSocket>(() => io({ autoConnect: false, reconnectionDelayMax: 5_000 }));
+  const [status, setStatus] = useState<ConnectionStatus>("connecting");
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const onConnect = () => setStatus("connected");
+    const onDisconnect = (reason: Socket.DisconnectReason) => {
+      if (reason === "io client disconnect") return;
+      if (reason === "io server disconnect") {
+        // The server ended the connection (e.g. the session ended): re-check who we are.
+        setStatus("offline");
+        void queryClient.invalidateQueries({ queryKey: ME_KEY });
+        return;
+      }
+      setStatus("reconnecting");
+    };
+    const onConnectError = (error: Error) => {
+      setStatus("reconnecting");
+      if (error.message === "UNAUTHENTICATED") {
+        socket.disconnect();
+        setStatus("offline");
+        void queryClient.invalidateQueries({ queryKey: ME_KEY });
+      }
+    };
+    const onSessionEnded = ({ reason }: { reason: "signed_out" | "expired" }) => {
+      queryClient.setQueryData(ME_KEY, null);
+      void navigate(`/giris?neden=${reason === "expired" ? "sure" : "cikis"}`, { replace: true });
+    };
+    socket.on("connect", onConnect);
+    socket.on("disconnect", onDisconnect);
+    socket.on("connect_error", onConnectError);
+    socket.on("session:ended", onSessionEnded);
+    socket.connect();
+    return () => {
+      socket.off("connect", onConnect);
+      socket.off("disconnect", onDisconnect);
+      socket.off("connect_error", onConnectError);
+      socket.off("session:ended", onSessionEnded);
+      socket.disconnect();
+    };
+  }, [socket, queryClient, navigate]);
+
+  const value: SocketContextValue = {
+    socket,
+    status,
+    reconnect: () => {
+      setStatus("connecting");
+      socket.connect();
+    },
+  };
+  return <SocketContext.Provider value={value}>{children}</SocketContext.Provider>;
+}
+
+export function useSocket(): SocketContextValue {
+  const value = useContext(SocketContext);
+  if (!value) throw new Error("useSocket must be used inside <SocketProvider>");
+  return value;
+}
+
+/** Emit a client event and resolve with the acknowledged data, or reject with an AppError. */
+export function emitAck<E extends ClientEvent>(
+  socket: AppSocket,
+  event: E,
+  payload: PayloadOf<E>,
+  timeoutMs = 10_000,
+): Promise<AckOf<E>> {
+  return new Promise((resolve, reject) => {
+    // socket.io's timeout() typing does not compose with generic event maps; the shape is fixed by ClientToServerEvents.
+    const emitter = socket.timeout(timeoutMs) as unknown as {
+      emit(event: E, payload: PayloadOf<E>, callback: (error: Error | null, response: Ack<AckOf<E>>) => void): void;
+    };
+    emitter.emit(event, payload, (error, response) => {
+      if (error) {
+        reject(new AppError("INTERNAL", "Sunucu yanıt vermedi. Bağlantınızı kontrol edin."));
+      } else if (response.ok) {
+        resolve(response.data);
+      } else {
+        reject(new AppError(response.error.code, response.error.message, 0, response.error.details));
+      }
+    });
+  });
+}
+
+/** Subscribe to a server event for the lifetime of the component; the latest handler is always used. */
+export function useSocketEvent<E extends keyof ServerToClientEvents>(event: E, handler: ServerToClientEvents[E]): void {
+  const { socket } = useSocket();
+  const ref = useRef(handler);
+  useLayoutEffect(() => {
+    ref.current = handler;
+  });
+  useEffect(() => {
+    const listener = (...args: Parameters<ServerToClientEvents[E]>) =>
+      (ref.current as (...a: Parameters<ServerToClientEvents[E]>) => void)(...args);
+    socket.on(event, listener as never);
+    return () => {
+      socket.off(event, listener as never);
+    };
+  }, [socket, event]);
+}

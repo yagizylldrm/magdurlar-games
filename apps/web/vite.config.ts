@@ -25,5 +25,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
+    // The entry chunk is React DOM + router + query + zod (~170 kB gzip); signed-in pages are lazy chunks.
+    chunkSizeWarningLimit: 600,
   },
 });

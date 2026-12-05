@@ -256,6 +256,7 @@ export class GameService implements GameLauncher {
     if (!session) return null;
     const def = this.deps.registry.get(session.gameId)?.definition;
     if (!def) return null;
+    const players = (session.players as unknown as StoredPlayer[]).map((p) => ({ seat: p.seat, userId: p.userId }));
     const runtime = session.status === "ACTIVE" ? await this.load(session.id) : null;
     if (runtime && runtime.version >= session.version) {
       // Everything from the runtime's single in-memory snapshot (it is at least as new as the row).
@@ -266,6 +267,7 @@ export class GameService implements GameLauncher {
         version: runtime.version,
         status: outcome ? "COMPLETED" : "ACTIVE",
         seat,
+        players,
         view: runtime.projectFor(seat),
         outcome,
       };
@@ -277,6 +279,7 @@ export class GameService implements GameLauncher {
       version: session.version,
       status: session.status as GameSessionStatus,
       seat,
+      players,
       view: project(def, session.state, seat),
       outcome: (session.outcome as unknown as GameOutcome | null) ?? null,
     };
