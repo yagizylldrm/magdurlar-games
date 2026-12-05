@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { SeededRng } from "@magdurlar/game-engine";
+import { type Rng, SeededRng } from "@magdurlar/game-engine";
 import type { GameStateMessage, RoomSnapshot } from "@magdurlar/shared";
 import type { TavlaAction, TavlaView } from "@magdurlar/shared/games/tavla";
 import { assertPrivateDelivery, type GameTable, startGame, until } from "../helpers/game-flow.ts";
@@ -210,6 +210,37 @@ describe("tavla over the API", () => {
     } finally {
       for (const s of sockets) s.close();
       await restarted.stop();
+    }
+  });
+
+  test("an opening tie stays visible and either player re-rolls", async () => {
+    // Scripted dice: 3 and 3 (tie), then 4 and 1; afterwards seeded.
+    const queue = [2, 2, 3, 0];
+    const fallback = new SeededRng(5);
+    const rng: Rng = {
+      kind: "seeded",
+      int: (max) => queue.shift() ?? fallback.int(max),
+      shuffle: (items) => fallback.shuffle(items),
+    };
+    const own = await startTestServer({}, { rng, socketRateLimit: { capacity: 500, refillPerSecond: 500 } });
+    try {
+      await resetState(own);
+      const table = await startGame<TavlaView>(own, "tavla", 2);
+      tables.push(table);
+      await table.actOk(0, { type: "roll" });
+      await table.actOk(1, { type: "roll" });
+      expect(view(table).phase).toBe("opening");
+      expect(view(table).openingRolls).toEqual([3, 3]);
+      await table.actOk(1, { type: "roll" });
+      expect(view(table).openingRolls).toEqual([null, 4]);
+      expect(errorCode(await table.act(1, { type: "roll" }))).toBe("NOT_YOUR_TURN");
+      await table.actOk(0, { type: "roll" });
+      expect(view(table).phase).toBe("roll");
+      expect(view(table).turn).toBe(1);
+      assertPrivateDelivery(table);
+    } finally {
+      for (const t of tables.splice(0)) t.close();
+      await own.stop();
     }
   });
 });

@@ -152,8 +152,11 @@ test("two players start Tavla and see each other's moves", async ({ browser }) =
 test("resigning ends the match for both players", async () => {
   await b.page.getByTestId("tavla-resign").click();
   await b.page.getByTestId("tavla-resign-confirm").click();
+  // Once the session completes the room shows its result panel instead of the board.
   for (const p of [a, b]) {
-    await expect(p.page.getByTestId("turn-indicator")).toHaveText("Oyun bitti");
+    const result = p.page.getByRole("region", { name: "Oyun bitti" });
+    await expect(result).toBeVisible();
+    await expect(result).toContainText(`Kazanan: ${a.displayName}`);
   }
   for (const p of [a, b]) await ownGameMessages(p);
   expect(cspErrors).toEqual([]);
