@@ -56,3 +56,25 @@ ok
 
 Results: lint, typecheck, build pass; `bun test` 116/0; `bun run test:integration` 71/0; `bun run test:e2e` 5/5; `bun run smoke` passed.
 Report only remaining or newly introduced defects.
+
+### Follow-up round 2 (fixes in `ok 8 files changed, 124 insertions(+), 66 deletions(-)
+ok
+cfd6e38`, final round)
+
+Verify these fixes (diff `ok 13 files changed, 333 insertions(+), 106 deletions(-)
+ok
+764dc0e..ok 8 files changed, 124 insertions(+), 66 deletions(-)
+ok
+cfd6e38`):
+
+1. e2e and smoke refuse an explicit project that exists in `docker compose ls -a` or owns project-labelled volumes, and abort if either inventory command fails. Verified with a throwaway labelled volume: both scripts exit 1 and the volume is untouched.
+2. `emitAck` drops any packet Socket.IO puts in `sendBuffer` (heartbeat-expired state) and rejects immediately.
+3. `GameStateMessage.startedAt` (session start). The client applies pushes and sync replies through `newerGame`: same session by version, otherwise the newer session wins. A delayed message from an earlier game cannot replace a rematch.
+4. `room:state` pushes for the target code that arrive while attaching are kept and merged with the sync/join ack by version.
+5. Login and register cancel any in-flight `/api/me` before writing the new user.
+6. `room:closed` with reason `left`/`expired`/`removed` leads to the explicit rejoin state.
+7. Restoring a settings field to its live value removes it from the draft.
+8. e2e awaits every polling body read (`response.finished()` then `text()`), fails on read errors, and ignores aborted requests.
+
+Results: lint, typecheck pass; `bun test` 116/0; `bun run test:integration` 71/0; `bun run test:e2e` 5/5; `bun run smoke` passed.
+Report only remaining or newly introduced defects of high or critical severity, plus medium ones in the changed lines.
