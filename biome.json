@@ -60,8 +60,40 @@
                 "paths": {
                   "@magdurlar/game-engine": "Game engine is server-only; use @magdurlar/shared types.",
                   "@magdurlar/game-engine/testing": "Game engine is server-only.",
+                  "@magdurlar/database": "Database access is server-only.",
                   "@magdurlar/game-fixture": "Games are server-only.",
-                  "@magdurlar/database": "Database access is server-only."
+                  "@magdurlar/game-pisti": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-satranc": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-tavla": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-dama": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-okey": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-batak": "Games are server-only; import view types from @magdurlar/shared/games/*."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/shared/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@magdurlar/game-engine": "Game engine is server-only; use @magdurlar/shared types.",
+                  "@magdurlar/game-engine/testing": "Game engine is server-only.",
+                  "@magdurlar/database": "Database access is server-only.",
+                  "@magdurlar/game-fixture": "Games are server-only.",
+                  "@magdurlar/game-pisti": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-satranc": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-tavla": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-dama": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-okey": "Games are server-only; import view types from @magdurlar/shared/games/*.",
+                  "@magdurlar/game-batak": "Games are server-only; import view types from @magdurlar/shared/games/*."
                 }
               }
             }

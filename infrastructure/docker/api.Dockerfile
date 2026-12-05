@@ -13,6 +13,12 @@ COPY packages/database/package.json packages/database/
 COPY packages/database/prisma packages/database/prisma
 COPY packages/database/prisma.config.ts packages/database/
 COPY games/fixture/package.json games/fixture/
+COPY games/pisti/package.json games/pisti/
+COPY games/satranc/package.json games/satranc/
+COPY games/tavla/package.json games/tavla/
+COPY games/dama/package.json games/dama/
+COPY games/okey/package.json games/okey/
+COPY games/batak/package.json games/batak/
 RUN bun install --frozen-lockfile --filter '@magdurlar/api'
 
 # Development: sources are bind-mounted over these copies by compose.dev.yaml.

@@ -18,8 +18,14 @@
         "@fastify/helmet": "13.2.1",
         "@fastify/rate-limit": "11.3.0",
         "@magdurlar/database": "workspace:*",
+        "@magdurlar/game-batak": "workspace:*",
+        "@magdurlar/game-dama": "workspace:*",
         "@magdurlar/game-engine": "workspace:*",
         "@magdurlar/game-fixture": "workspace:*",
+        "@magdurlar/game-okey": "workspace:*",
+        "@magdurlar/game-pisti": "workspace:*",
+        "@magdurlar/game-satranc": "workspace:*",
+        "@magdurlar/game-tavla": "workspace:*",
         "@magdurlar/shared": "workspace:*",
         "better-auth": "1.7.29",
         "fastify": "5.12.8",
@@ -62,8 +68,86 @@
         "vite": "8.4.1",
       },
     },
+    "games/batak": {
+      "name": "@magdurlar/game-batak",
+      "version": "0.0.0",
+      "dependencies": {
+        "@magdurlar/game-engine": "workspace:*",
+        "@magdurlar/shared": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@magdurlar/config": "workspace:*",
+        "@types/bun": "1.4.5",
+      },
+    },
+    "games/dama": {
+      "name": "@magdurlar/game-dama",
+      "version": "0.0.0",
+      "dependencies": {
+        "@magdurlar/game-engine": "workspace:*",
+        "@magdurlar/shared": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@magdurlar/config": "workspace:*",
+        "@types/bun": "1.4.5",
+      },
+    },
     "games/fixture": {
       "name": "@magdurlar/game-fixture",
+      "version": "0.0.0",
+      "dependencies": {
+        "@magdurlar/game-engine": "workspace:*",
+        "@magdurlar/shared": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@magdurlar/config": "workspace:*",
+        "@types/bun": "1.4.5",
+      },
+    },
+    "games/okey": {
+      "name": "@magdurlar/game-okey",
+      "version": "0.0.0",
+      "dependencies": {
+        "@magdurlar/game-engine": "workspace:*",
+        "@magdurlar/shared": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@magdurlar/config": "workspace:*",
+        "@types/bun": "1.4.5",
+      },
+    },
+    "games/pisti": {
+      "name": "@magdurlar/game-pisti",
+      "version": "0.0.0",
+      "dependencies": {
+        "@magdurlar/game-engine": "workspace:*",
+        "@magdurlar/shared": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@magdurlar/config": "workspace:*",
+        "@types/bun": "1.4.5",
+      },
+    },
+    "games/satranc": {
+      "name": "@magdurlar/game-satranc",
+      "version": "0.0.0",
+      "dependencies": {
+        "@magdurlar/game-engine": "workspace:*",
+        "@magdurlar/shared": "workspace:*",
+        "zod": "4.6.7",
+      },
+      "devDependencies": {
+        "@magdurlar/config": "workspace:*",
+        "@types/bun": "1.4.5",
+      },
+    },
+    "games/tavla": {
+      "name": "@magdurlar/game-tavla",
       "version": "0.0.0",
       "dependencies": {
         "@magdurlar/game-engine": "workspace:*",
@@ -207,9 +291,21 @@
 
     "@magdurlar/database": ["@magdurlar/database@workspace:packages/database"],
 
+    "@magdurlar/game-batak": ["@magdurlar/game-batak@workspace:games/batak"],
+
+    "@magdurlar/game-dama": ["@magdurlar/game-dama@workspace:games/dama"],
+
     "@magdurlar/game-engine": ["@magdurlar/game-engine@workspace:packages/game-engine"],
 
     "@magdurlar/game-fixture": ["@magdurlar/game-fixture@workspace:games/fixture"],
+
+    "@magdurlar/game-okey": ["@magdurlar/game-okey@workspace:games/okey"],
+
+    "@magdurlar/game-pisti": ["@magdurlar/game-pisti@workspace:games/pisti"],
+
+    "@magdurlar/game-satranc": ["@magdurlar/game-satranc@workspace:games/satranc"],
+
+    "@magdurlar/game-tavla": ["@magdurlar/game-tavla@workspace:games/tavla"],
 
     "@magdurlar/shared": ["@magdurlar/shared@workspace:packages/shared"],
 
