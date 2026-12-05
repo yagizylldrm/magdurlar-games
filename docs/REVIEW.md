@@ -35,3 +35,24 @@ Reviewer: Codex. Read this file, inspect `git diff <base>..<target>` and the sur
 6. Missing tests for the above.
 
 Report format: severity / file:line / failure scenario / minimal fix, at most 700 words.
+
+### Follow-up round 1 (fixes in `ok 13 files changed, 333 insertions(+), 106 deletions(-)
+ok
+764dc0e`)
+
+Verify these fixes (diff `c13334b..ok 13 files changed, 333 insertions(+), 106 deletions(-)
+ok
+764dc0e`):
+
+1. Logout clears client state only after success (or a 401). Otherwise it shows a retryable error. `queryClient.clear()` runs on sign-out and session end.
+2. `emitAck` refuses to send while disconnected, so nothing is buffered and flushed after a reconnect. Room commands (`leave`, `setReady`, `updateSettings`, `start`) carry `roomId`, verified after the room lock in `lockMembership`. Controls stay disabled until the room has resynced on the current connection. Integration test: "room commands addressed to a previous room are refused under the lock".
+3. e2e and smoke default to a random compose project name and refuse an explicit name that already exists.
+4. `SocketProvider` is keyed by user id. Late profile responses for another account are ignored.
+5. Room acks and pushes go through one newer-version rule. Game sync replies are dropped when superseded by a newer sync or when a push for another session arrived meanwhile.
+6. A seat lost after being seated shows an explicit "Tekrar otur" (sit again) state. Auto-join happens only on first visit via link.
+7. Settings submit only fields that differ from the live snapshot. Untouched fields follow the snapshot.
+8. e2e captures WebSocket frames and long-polling responses for both players from page creation. It asserts every observed `hand` belongs to its receiver and that no `hands`/`deck`/`state` keys appear.
+9. Clipboard failure shows an alert with a selectable invite URL.
+
+Results: lint, typecheck, build pass; `bun test` 116/0; `bun run test:integration` 71/0; `bun run test:e2e` 5/5; `bun run smoke` passed.
+Report only remaining or newly introduced defects.
