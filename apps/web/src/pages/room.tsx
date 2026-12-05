@@ -22,6 +22,7 @@ import type { BoardProps } from "@/games/common/types.ts";
 import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
+import { canAct, newerGame, tableMode } from "@/lib/game-session.ts";
 import { findGame, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { emitAck, useSocket, useSocketEvent } from "@/lib/socket.tsx";
@@ -189,7 +190,8 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
   const announcement = useAnnouncements(room, myId);
   const { message, act, pending, actionError } = useGame(room, live);
 
-  const showTable = message && (room.status === "IN_GAME" || message.status === "ACTIVE");
+  // A finished game stays on the table (read-only) until a rematch starts or the player leaves.
+  const mode = tableMode(room, message);
   const nameOf = (seat: number) => {
     const userId = message?.players.find((p) => p.seat === seat)?.userId;
     return room.members.find((m) => m.userId === userId)?.displayName ?? "Ayrılan oyuncu";
@@ -206,11 +208,16 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
       ) : null}
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="flex flex-col gap-6">
-          {showTable && message ? (
-            <Panel aria-labelledby="oyun-masasi">
+          {mode !== "hidden" && message ? (
+            <Panel aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
               <PanelTitle id="oyun-masasi">{game?.name ?? "Oyun"}</PanelTitle>
               <div className="mt-4">
-                <GameBoard message={message} nameOf={nameOf} onAction={act} pending={pending || !live} />
+                <GameBoard
+                  message={message}
+                  nameOf={nameOf}
+                  onAction={act}
+                  pending={pending || !live || mode !== "live"}
+                />
                 {actionError ? (
                   <Notice tone="error" className="mt-4">
                     {actionError}
@@ -631,22 +638,6 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
 }
 
 /**
- * Which of two projections is current. Within a session, the higher version. Across sessions, the
- * room snapshot's active session is authoritative; otherwise the later-started session wins.
- */
-function newerGame(
-  prev: GameStateMessage | null,
-  next: GameStateMessage,
-  activeSessionId: string | null,
-): GameStateMessage {
-  if (!prev) return next;
-  if (prev.gameSessionId === next.gameSessionId) return next.version >= prev.version ? next : prev;
-  if (activeSessionId === next.gameSessionId) return next;
-  if (activeSessionId === prev.gameSessionId) return prev;
-  return next.startedAt > prev.startedAt ? next : prev;
-}
-
-/**
  * Latest game projection for this room, kept in sync across reconnects. Pushes and sync replies go
  * through the same ordering rule, so a delayed message from an earlier game never replaces a rematch.
  */
@@ -680,7 +671,7 @@ function useGame(room: RoomSnapshot, live: boolean) {
 
   const act = useCallback(
     async (action: Record<string, unknown>) => {
-      if (!message || pending) return;
+      if (!canAct(message) || pending) return;
       setPending(true);
       setActionError(null);
       try {

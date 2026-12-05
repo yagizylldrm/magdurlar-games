@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { SeededRng } from "@magdurlar/game-engine";
 import type { FixturePlayerView } from "@magdurlar/game-fixture";
 import type { RoomSnapshot } from "@magdurlar/shared";
-import { assertPrivateDelivery, type GameTable, startGame } from "./helpers/game-flow.ts";
+import { assertPrivateDelivery, type GameTable, startGame, until } from "./helpers/game-flow.ts";
 import { emitOk, errorCode, resetState, startTestServer, type TestContext } from "./helpers/server.ts";
 
 /** Exercises the shared Phase 2 game-flow helpers against the fixture game. */
@@ -68,5 +68,46 @@ describe("game-flow helpers", () => {
     if (!a?.latest || !b?.latest) throw new Error("missing projections");
     a.pushes.push({ ...b.latest, version: a.latest.version + 1 });
     expect(() => assertPrivateDelivery(table)).toThrow(/addressed to seat 1/);
+  });
+
+  test("after completion the final projection stays readable, actions are refused, and a rematch takes over", async () => {
+    const table = await startGame<FixturePlayerView>(ctx, "fixture", 2, {
+      gameConfig: { bidding: false, handSize: 1 },
+    });
+    tables.push(table);
+    const turn = () => table.seats[0]?.latest?.view.turn as number;
+    while (table.seats[0]?.latest?.status === "ACTIVE") {
+      const seat = turn();
+      await table.actOk(seat, { type: "play", card: table.seats[seat]?.latest?.view.hand[0] });
+    }
+    const final = table.version();
+    const [first, second] = table.seats;
+    if (!first || !second) throw new Error("missing seats");
+
+    // The finished game is still what game:sync returns (the client keeps its board on screen).
+    const synced = await table.sync(0);
+    expect(synced).toMatchObject({ gameSessionId: table.gameSessionId, status: "COMPLETED", version: final, seat: 0 });
+    expect(synced?.outcome?.winnerSeats.length).toBeGreaterThan(0);
+
+    // Any action on the finished game is refused and changes nothing.
+    const late = await table.act(0, { type: "play", card: 0 });
+    expect(errorCode(late)).toBe("INVALID_STATE");
+    expect((await table.sync(1))?.version).toBe(final);
+
+    // Rematch: a new session starts; the old session id is refused and sync moves to the new game.
+    for (const s of table.seats) await emitOk(s.socket, "room:setReady", { ready: true });
+    const { gameSessionId: rematchId } = await emitOk<{ gameSessionId: string }>(first.socket, "room:start", {});
+    expect(rematchId).not.toBe(table.gameSessionId);
+    await until(() => table.seats.every((s) => s.latest?.gameSessionId === rematchId));
+    const stale = await table.act(
+      0,
+      { type: "play", card: 0 },
+      { gameSessionId: table.gameSessionId, expectedVersion: final },
+    );
+    expect(errorCode(stale)).toBe("STALE_VERSION");
+    expect((await table.sync(1))?.gameSessionId).toBe(rematchId);
+    // No push for the old session arrived after the rematch started.
+    const firstRematchPush = second.pushes.findIndex((m) => m.gameSessionId === rematchId);
+    expect(second.pushes.slice(firstRematchPush).every((m) => m.gameSessionId === rematchId)).toBe(true);
   });
 });
