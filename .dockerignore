@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/src/generated
+.git
+.env
+.env.*
+!.env.example
+playwright-report
+test-results
+graphify-out
+**/*.tsbuildinfo

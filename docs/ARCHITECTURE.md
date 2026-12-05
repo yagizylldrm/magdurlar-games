@@ -1,0 +1,113 @@
+# Architecture
+
+Bun workspace monorepo, modular monolith. See `docs/DECISIONS.md` for why.
+
+```
+apps/web             React SPA (Vite, Tailwind, shadcn-style components). Talks to /api and /socket.io only.
+apps/api             Composition root: Fastify HTTP, Better Auth, Socket.IO, lobby and game services.
+packages/shared      Zod schemas, socket event contracts, error codes, game catalog. Safe for browser and server.
+packages/game-engine Pure game runtime: definitions, RNG, turn/round/team/bidding helpers. Server-only.
+packages/database    Prisma schema, migrations, generated client, client factory. Server-only.
+packages/config      Shared tsconfig presets.
+games/fixture        Test-only game used to validate the engine. Never registered in production.
+infrastructure       Dockerfiles, nginx templates, smoke and leak-check scripts.
+e2e                  Playwright specs against the compose stack.
+```
+
+## Runtime topology
+
+```
+Cloudflare Tunnel → 127.0.0.1:HTTP_PORT → nginx ─┬─ /            static SPA (prod) | Vite + HMR (dev)
+                                                 ├─ /api/*       → api:3000 (Fastify)
+                                                 └─ /socket.io/* → api:3000 (Socket.IO, WebSocket upgrade)
+api ── internal network ── postgres (source of truth), redis (rate limits, auth secondary storage)
+migrate: one-shot `prisma migrate deploy` that api waits for.
+```
+
+## API lifecycle
+
+- `src/env.ts` validates configuration with Zod and fails fast.
+- `src/app.ts` (`createAppServer`) builds Fastify, plugins, routes and realtime from injected dependencies (Prisma, Redis). Integration tests use the same factory.
+- `src/main.ts` wires real dependencies. On SIGTERM/SIGINT it closes sockets, then HTTP, Prisma and Redis, with a 10 s hard cap. `/api/health/ready` returns 503 while shutting down.
+- Health: `/api/health/live` (process) and `/api/health/ready` (DB + Redis, 2 s timeouts).
+
+## Authentication (apps/api/src/auth)
+
+- Better Auth is used as a library only: its HTTP handler is **not** mounted. First-party routes call `auth.api.*` and forward `Set-Cookie`:
+  `POST /api/register`, `POST /api/login`, `POST /api/logout`, `GET|PATCH /api/me`, `POST /api/me/password`, `GET /api/config`.
+- `SessionResolver` turns request/handshake headers into an `AuthContext` (`userId`, `sessionId`, `expiresAt`, profile). `requireSession` is the Fastify preHandler.
+- Sessions: Postgres (truth) plus Redis secondary storage. No cookie cache, so revocation is immediate for HTTP. Sockets are re-validated every 60 s and dropped on sign-out or password change.
+- HTTP errors: `{ error: { code, message, details? } }` with `ErrorCode` from `@magdurlar/shared`. Messages are Turkish and user-safe.
+
+## Realtime and lobby (apps/api/src/realtime, apps/api/src/lobby)
+
+- Handshake: same-origin check (`realtime/origin.ts`), then session middleware. Each socket joins `user:<id>` and `session:<id>`, plus `room:<id>` while seated and `lobby` while browsing.
+- `createEventBinder` wraps every client event: requires an ack, checks session expiry, applies a per-user token bucket, parses with the event's strict Zod schema, and maps `DomainError` to `{ ok:false, error }` acks. Identity is always `socket.data.userId`.
+- Events (see `packages/shared/src/socket.ts`): `room:create|join|leave|setReady|updateSettings|start|sync`, `lobby:subscribe|unsubscribe`, `game:action|sync`. Server pushes `room:state` (full snapshot + version), `room:closed`, `lobby:rooms`, `game:state`, `session:ended`.
+- `RoomService`: every mutation is one transaction that row-locks the room (`SELECT … FOR UPDATE`) and re-verifies membership under the lock. `room_member.userId` is unique (one seat per user, globally) and `(roomId, seat)` is unique. Membership rows exist only while seated; closing a room deletes them and clears its code.
+- Lifecycle: `WAITING → IN_GAME → WAITING` (game finished or aborted) `→ CLOSED` (last member left or idle with nobody connected). A leave during a game aborts the game (Phase 1 rule). The owner leaving transfers ownership to the earliest joiner.
+- Presence: per-user serialized (`KeyedQueue`) and evaluated against live sockets. On disconnect, `disconnectedAt` is set. Members of `WAITING` rooms are removed after `ROOM_RECONNECT_GRACE_SEC`; `IN_GAME` seats are held. The sweeper runs every 15 s.
+- Restart: on boot every member gets `disconnectedAt = now` (a fresh grace period). Reconnecting sockets re-bind to their existing seat via `room:sync`.
+- `GameLauncher` (`games/launcher.ts`) is the seam to the game layer. The lobby calls `start`/`abortActive` inside its room-locked transaction, so room status and game sessions change atomically.
+
+## Game engine (packages/game-engine)
+
+Pure TypeScript with no I/O. A game is a `GameDefinition` (`src/types.ts`):
+
+| Member                                                        | Purpose                                                              |
+| ------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `id`, `minPlayers`, `maxPlayers`, `meta?`                     | identity and limits (`meta` only for games outside `GAME_CATALOG`)   |
+| `configSchema`, `actionSchema`                                | Zod schemas for rule options and player actions (use strict objects) |
+| `checkSeats?`, `assignTeams?`                                 | config-dependent seat rules, team layout (`oppositePartners`)        |
+| `setup({ seats, config, rng })`                               | initial state (must be JSON-serializable)                            |
+| `activeSeats(state)`                                          | who may act now (turns, simultaneous phases)                         |
+| `validate(state, seat, action)`                               | rule check → `ALLOWED` / `reject(code, message)`                     |
+| `apply(state, seat, action, { rng })`                         | transition on a private copy, plus `EngineEvent`s for history        |
+| `outcome(state)`                                              | `GameOutcome` once complete (winners, seat and team scores)          |
+| `projectForPlayer(state, seat)`, `projectForSpectator(state)` | the only data that reaches clients                                   |
+
+Helpers (`src/helpers.ts`): `nextSeat`/`rotation` (turns), `oppositePartners`/`teamTotals`/`leaders` (teams, scoring), `createAuction`/`validateBid`/`applyBid` (bidding).
+
+**RNG** (`src/rng.ts`): `CryptoRng` (Web Crypto + rejection sampling, unbiased) in production. `SeededRng` (sfc32) for tests. `assertProductionRng` refuses non-crypto RNGs when `NODE_ENV=production`.
+
+**GameRuntime** (`src/runtime.ts`): one per active session. `submit(seat, { actionId, expectedVersion, action })` runs strictly one at a time:
+seat check → duplicate `actionId` (last 512 in memory) → version check → action schema → `activeSeats` → `validate` → `apply` on a JSON clone → `persistence.commit` → swap in the new state. Any failure leaves state and version unchanged. A `StaleStateError` from persistence marks the runtime stale so the service reloads it.
+
+## Game service (apps/api/src/games)
+
+- `GameService` implements the lobby's `GameLauncher`. `start` runs inside the lobby's room-locked transaction: it validates config and seats, maps room seats to contiguous game seats (stored in `game_session.players`), calls `setup`, and writes the session plus a version-0 `game_started` event.
+- Actions (`game:action`): identity → membership → active session → seat from stored players (never from the client) → runtime. Each commit is one transaction: lock room (same order as the lobby: room → session), `UPDATE game_session … WHERE version = previous AND status = ACTIVE`, insert `game_event` (unique `(session, version)` and `(session, actor, actionId)`), and on completion reset the room to `WAITING`.
+- Broadcast: after each accepted action, every seated player gets `game:state` with **their own projection** on their private `user:<id>` channel. Raw state and `game_event` payloads are never sent.
+- `game:sync` returns the caller's current projection (reconnect snapshot): the room's active session if there is one, otherwise the latest session by creation time (also after completion or abort). The reply is sent only while the caller's session row is held under `FOR SHARE` (`realtime.replyPrivately`), like private pushes.
+- Registry: production games go in `productionGames` in `app.ts`. `games/fixture` is registered only with `ENABLE_TEST_GAMES=true`, which env validation refuses in production.
+
+## Persistence and restart behavior
+
+- Every accepted action is persisted (state snapshot + history event) **before** it is broadcast. Nothing game-related exists only in memory.
+- On restart, runtimes are rebuilt lazily from the latest snapshot on the first `game:action`/`game:sync`. Recent action ids are reloaded from history, and the DB unique constraint catches older duplicates. Randomness already drawn is part of the snapshot, so no RNG state is persisted.
+- Lobby: on boot all members get `disconnectedAt = now` and rooms get `lastActivityAt = now` (a fresh grace period). `IN_GAME` seats are held until players return or the room is idle with nobody connected (then the game is aborted and the room closed).
+- A player leaving an `IN_GAME` room aborts the game (Phase 1 rule; a later phase may add substitutes or bots).
+
+## Adding a production game (Phase 2+)
+
+1. Create `games/<id>/` (package `@magdurlar/game-<id>`) exporting a `defineGame(...)` whose `id` matches the `GAME_CATALOG` entry. Depend only on `@magdurlar/game-engine` and `zod`.
+2. Keep state JSON-serializable. Put every hidden item (hands, tile racks, draw piles) only behind `projectForPlayer`.
+3. Tests (see `games/fixture/test`): full seeded games for every variant, invariants (piece/card conservation), illegal moves, outcome, and the **non-interference test** (permuting hidden information must not change any other player's or spectator's view).
+4. Register it in `productionGames` (`apps/api/src/app.ts`) and add it to `apps/api` dependencies. The catalog then reports it as available, and the web client needs a board component that renders its view type.
+
+## Web client (apps/web)
+
+- Routes: `/` landing, `/giris`, `/kayit`, and signed-in `/oyunlar`, `/lobi`, `/oda/:code`, `/profil` (lazy chunks behind `RequireAuth`, which opens the single Socket.IO connection).
+- `lib/api.ts` (fetch, same-origin cookies) and `lib/socket.tsx` (`emitAck` → resolved data or `AppError`; `useSocketEvent`). Error codes map to Turkish text in `lib/errors.ts`.
+- Room page: on every (re)connect it calls `room:sync` and re-binds to the existing seat; the server holds the seat through the reconnect grace (`WAITING`) or the whole game (`IN_GAME`). It auto-joins by code only on the first attach of a page load (opening or reloading an invite link) and only if the account holds no seat. If the seat was lost later in the same page load (left in another tab, grace expired, removed), or a `room:closed` arrived while attaching, the page shows an explicit "Tekrar otur" (sit again) action and never rejoins automatically. `room:closed` for a room that really closed (idle, finished) shows a closure notice instead. A seat in a different room shows that room instead. It then calls `game:sync`. `room:state` updates (pushes and acks) are applied if their version is at least the current one. `game:state` pushes and sync replies compare session first: within one session the higher or equal version wins; across sessions the room snapshot's active `gameSessionId` wins, and only without one does the later `startedAt`. Game actions send `gameSessionId`, a fresh `actionId` and `expectedVersion`; STALE_VERSION triggers a resync.
+- Game boards render the projection only. The fixture table declares its own view type, because the web app never imports game packages.
+- Design: dark felt surfaces, cream text, one brass accent, Fraunces for headings and Inter for body text, flat surfaces, motion only for state feedback, and `prefers-reduced-motion` respected. Every form control is labelled, errors use `role="alert"`, and seat changes are announced politely.
+
+## Known limitations (Phase 1)
+
+- Single API instance by design: Socket.IO has no Redis adapter, and game runtimes live in one process. Correctness still holds if a second instance starts (row locks, version checks), but realtime fan-out would be split.
+- A player leaving an `IN_GAME` room aborts the game for everyone (no substitutes or bots yet).
+- No production games are registered. All eight catalog games show "Yakında" (coming soon). Only the test fixture game, enabled by `ENABLE_TEST_GAMES` outside production, can be played.
+- Spectators: `projectForSpectator` exists in the engine, but rooms have no spectator seats or UI yet.
+- Accounts are username-only: no email, so no password reset by email. An operator resets passwords directly in the database.
+- The client bundle's entry chunk is about 170 kB gzip (React, router, query, zod). Signed-in pages load lazily.

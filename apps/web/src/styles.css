@@ -1,0 +1,64 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/fraunces/600.css";
+
+/*
+ * Dark-first tabletop palette: felt greens for surfaces, warm cream for text,
+ * a single brass accent. Contrast pairs used for text meet WCAG AA on felt-900/800.
+ */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+
+  --color-felt-950: #0d1612;
+  --color-felt-900: #14201b;
+  --color-felt-800: #1a2a23;
+  --color-felt-700: #22362d;
+  --color-felt-600: #2c4539;
+  --color-line: #33503f;
+
+  --color-cream-50: #f7f0e1;
+  --color-cream-100: #efe6d2;
+  --color-cream-300: #d2c5a6;
+  --color-cream-500: #a89c80;
+
+  --color-brass-300: #e6bf72;
+  --color-brass-400: #d8a64e;
+  --color-brass-500: #c28e35;
+
+  --color-danger-300: #f0a294;
+  --color-danger-500: #c9533f;
+  --color-ok-300: #9fd3a8;
+  --color-ok-500: #4f9a5d;
+}
+
+:root {
+  color-scheme: dark;
+  background: var(--color-felt-900);
+  color: var(--color-cream-100);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--color-brass-400);
+  color: var(--color-felt-950);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brass-300);
+  outline-offset: 2px;
+}
+
+/* Unlayered, so it wins over Tailwind's layered utilities without. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}

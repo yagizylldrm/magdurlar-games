@@ -1,0 +1,32 @@
+{
+  "name": "magdurlar-games",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "games/*"
+  ],
+  "scripts": {
+    "dev": "docker compose -f compose.yaml -f compose.dev.yaml up --build",
+    "services": "docker compose -f compose.yaml -f compose.dev.yaml up -d --wait postgres redis",
+    "test": "bun test",
+    "test:integration": "bun run --cwd apps/api test:integration",
+    "test:e2e": "bash infrastructure/scripts/e2e.sh",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "bun run --filter '*' typecheck && tsc -p e2e",
+    "build": "bun run --cwd apps/web build && bun run check:engine-leak",
+    "check:engine-leak": "bun infrastructure/scripts/check-engine-leak.ts",
+    "smoke": "bash infrastructure/scripts/smoke.sh",
+    "db:generate": "bun run --cwd packages/database generate",
+    "db:migrate": "bun run --cwd packages/database migrate:dev",
+    "postinstall": "bun run --cwd packages/database generate"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.65.2",
+    "@types/bun": "1.4.5",
+    "typescript": "6.0.3"
+  }
+}
