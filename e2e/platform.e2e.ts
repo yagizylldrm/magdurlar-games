@@ -148,6 +148,12 @@ test("a full game where each browser sees only its own hand", async () => {
   for (const page of pages) {
     await expect(page.getByTestId("game-result")).toContainText("Oyun bitti");
     await expect(page.getByTestId("game-result")).toContainText("Kazanan");
+    // The finished board stays on screen read-only until a rematch starts or the player leaves.
+    await expect(page.getByTestId("game-table")).toHaveAttribute("data-mode", "finished");
+    await expect(page.getByTestId("fixture-table")).toBeVisible();
+    for (const button of await page.getByTestId("fixture-table").getByRole("button").all()) {
+      await expect(button).toBeDisabled();
+    }
   }
   // Network level, for both players and both transports: no raw state keys, and every hand that
   // reached a browser contains only that player's own cards.
