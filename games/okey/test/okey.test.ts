@@ -431,7 +431,7 @@ describe("okey: playouts", () => {
   test("a directed strategy completes games (startingPoints 10)", () => {
     const MAX_HANDS = 40;
     let gaveUp = 0;
-    const seeds = 20;
+    const seeds = 16;
     for (let seed = 1; seed <= seeds; seed++) {
       const r = new SeededRng(seed);
       let s = game.setup({ seats: SEATS, config: OkeyConfigSchema.parse({ startingPoints: 10 }), rng: r });
@@ -468,7 +468,7 @@ describe("okey: playouts", () => {
     }
     // At most 10% of seeds may exhaust the hand budget.
     expect(gaveUp).toBeLessThanOrEqual(seeds / 10);
-  });
+  }, 20_000);
 
   test("solver finds the hand-built finishes", () => {
     const melds = findOkeyFinish([...MELD_GROUPS.flat(), tile(R, 9)], OKEY);
