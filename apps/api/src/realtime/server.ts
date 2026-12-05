@@ -40,6 +40,15 @@ export interface Realtime {
   /** Re-check all connected sockets' sessions. */
   revalidateAll(): Promise<void>;
   isUserOnline(userId: string): boolean;
+  /**
+   * Emit private data (e.g. a player's hand) to each of the user's sockets whose session has not
+   * expired; sockets with an expired session are disconnected instead of receiving it.
+   */
+  emitPrivate<E extends keyof ServerToClientEvents>(
+    userId: string,
+    event: E,
+    ...args: Parameters<ServerToClientEvents[E]>
+  ): void;
   close(): Promise<void>;
 }
 
@@ -133,6 +142,20 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
     revalidateAll: () => revalidate(io.of("/").sockets.values()),
     isUserOnline(userId) {
       return (io.of("/").adapter.rooms.get(userChannel(userId))?.size ?? 0) > 0;
+    },
+    emitPrivate(userId, event, ...args) {
+      const ids = io.of("/").adapter.rooms.get(userChannel(userId));
+      if (!ids) return;
+      const now = Date.now();
+      for (const id of [...ids]) {
+        const socket = io.of("/").sockets.get(id);
+        if (!socket) continue;
+        if (socket.data.sessionExpiresAt <= now) {
+          endSession(socket.data.sessionId, "expired");
+          continue;
+        }
+        socket.emit(event, ...args);
+      }
     },
     async close() {
       clearInterval(interval);

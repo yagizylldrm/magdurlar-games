@@ -109,6 +109,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     registry,
     rng: deps.rng ?? new CryptoRng(),
     realtime,
+    sessions,
     log: app.log,
     production,
   });

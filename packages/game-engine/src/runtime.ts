@@ -38,6 +38,11 @@ export interface SubmitRequest {
   actionId: string;
   expectedVersion: number;
   action: unknown;
+  /**
+   * Optional precondition evaluated inside the serialized queue, immediately before processing
+   * (e.g. "the caller's session is still valid"). Returning false rejects with UNAUTHENTICATED.
+   */
+  guard?: () => Promise<boolean>;
 }
 
 export type SubmitResult =
@@ -50,11 +55,15 @@ export interface RuntimeInit {
   seats: readonly SeatInfo[];
   rng: Rng;
   persistence: RuntimePersistence;
-  /** Recently accepted action ids (e.g. loaded from history after a restart). */
-  recentActionIds?: Iterable<string>;
+  /** Recently accepted actions (e.g. loaded from history after a restart), scoped per seat like the DB constraint. */
+  recentActions?: Iterable<{ seat: number; actionId: string }>;
 }
 
 const RECENT_ACTION_LIMIT = 512;
+
+function actionKey(seat: number, actionId: string): string {
+  return `${seat}:${actionId}`;
+}
 
 /** JSON round-trip: the in-memory state is always exactly what persistence stores. */
 function cloneState(state: unknown): unknown {
@@ -80,7 +89,7 @@ export class GameRuntime {
   ) {
     this.state = cloneState(init.state);
     this.currentVersion = init.version;
-    for (const id of init.recentActionIds ?? []) this.remember(id);
+    for (const entry of init.recentActions ?? []) this.remember(actionKey(entry.seat, entry.actionId));
   }
 
   get version(): number {
@@ -120,10 +129,10 @@ export class GameRuntime {
     return { ok: false, code, message, version: this.currentVersion };
   }
 
-  private remember(actionId: string): void {
-    if (this.recentSet.has(actionId)) return;
-    this.recent.push(actionId);
-    this.recentSet.add(actionId);
+  private remember(key: string): void {
+    if (this.recentSet.has(key)) return;
+    this.recent.push(key);
+    this.recentSet.add(key);
     if (this.recent.length > RECENT_ACTION_LIMIT) {
       const evicted = this.recent.shift();
       if (evicted !== undefined) this.recentSet.delete(evicted);
@@ -134,7 +143,9 @@ export class GameRuntime {
     const def = this.definition;
     if (this.stale) return this.fail("STALE_VERSION", "Oyun durumu güncellendi; yeniden senkronize edin.");
     if (!this.init.seats.some((s) => s.seat === seat)) return this.fail("FORBIDDEN", "Bu oyunda koltuğunuz yok.");
-    if (this.recentSet.has(request.actionId)) return this.fail("DUPLICATE_ACTION", "Bu hamle zaten işlendi.");
+    if (request.guard && !(await request.guard())) return this.fail("UNAUTHENTICATED", "Oturum sona erdi.");
+    const key = actionKey(seat, request.actionId);
+    if (this.recentSet.has(key)) return this.fail("DUPLICATE_ACTION", "Bu hamle zaten işlendi.");
     if (request.expectedVersion !== this.currentVersion) {
       return this.fail("STALE_VERSION", "Oyun durumu değişti; yeniden senkronize edin.");
     }
@@ -169,7 +180,7 @@ export class GameRuntime {
       });
     } catch (error) {
       if (error instanceof DuplicateActionError) {
-        this.remember(request.actionId);
+        this.remember(key);
         return this.fail("DUPLICATE_ACTION", "Bu hamle zaten işlendi.");
       }
       if (error instanceof StaleStateError) {
@@ -181,7 +192,7 @@ export class GameRuntime {
 
     this.state = nextState;
     this.currentVersion = version;
-    this.remember(request.actionId);
+    this.remember(key);
     return { ok: true, version, events: next.events, outcome };
   }
 }

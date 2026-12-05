@@ -70,7 +70,7 @@ class MemoryPersistence implements RuntimePersistence {
   }
 }
 
-function makeRuntime(overrides: Partial<CountState> = {}, recentActionIds: string[] = []) {
+function makeRuntime(overrides: Partial<CountState> = {}, recentActions: { seat: number; actionId: string }[] = []) {
   const persistence = new MemoryPersistence();
   const rng = new SeededRng(1);
   const state = { ...countGame.setup({ seats: [], config: { target: 10 }, rng }), ...overrides };
@@ -83,7 +83,7 @@ function makeRuntime(overrides: Partial<CountState> = {}, recentActionIds: strin
     ],
     rng,
     persistence,
-    recentActionIds,
+    recentActions,
   });
   return { runtime, persistence };
 }
@@ -116,17 +116,40 @@ describe("GameRuntime", () => {
   });
 
   test("duplicate action ids are rejected, including ids known from history", async () => {
-    const { runtime } = makeRuntime({}, ["seen-before"]);
+    const { runtime } = makeRuntime({}, [{ seat: 0, actionId: "seen-before" }]);
     expect(await runtime.submit(0, { actionId: "seen-before", expectedVersion: 0, action: { add: 1 } })).toMatchObject({
       ok: false,
       code: "DUPLICATE_ACTION",
     });
     const actionId = id();
     expect((await runtime.submit(0, { actionId, expectedVersion: 0, action: { add: 1 } })).ok).toBe(true);
-    expect(await runtime.submit(1, { actionId, expectedVersion: 1, action: { add: 1 } })).toMatchObject({
+    // Same seat replaying the id: duplicate. Another seat using the same id: independent (matches the DB constraint).
+    expect((await runtime.submit(1, { actionId, expectedVersion: 1, action: { add: 1 } })).ok).toBe(true);
+    expect(await runtime.submit(0, { actionId, expectedVersion: 2, action: { add: 1 } })).toMatchObject({
       ok: false,
       code: "DUPLICATE_ACTION",
     });
+  });
+
+  test("a failing guard rejects inside the queue without changing state", async () => {
+    const { runtime, persistence } = makeRuntime();
+    let valid = true;
+    const first = runtime.submit(0, {
+      actionId: id(),
+      expectedVersion: 0,
+      action: { add: 1 },
+      guard: async () => valid,
+    });
+    const second = runtime.submit(1, {
+      actionId: id(),
+      expectedVersion: 1,
+      action: { add: 1 },
+      guard: async () => valid,
+    });
+    valid = false;
+    expect(await first).toMatchObject({ ok: false, code: "UNAUTHENTICATED" });
+    expect(await second).toMatchObject({ ok: false, code: "UNAUTHENTICATED" });
+    expect(persistence.commits).toHaveLength(0);
   });
 
   test("a throwing apply or failing persistence leaves state untouched", async () => {

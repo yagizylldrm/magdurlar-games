@@ -21,9 +21,10 @@ import {
 } from "@magdurlar/shared";
 import type { FastifyBaseLogger } from "fastify";
 import type { z } from "zod";
+import type { SessionResolver } from "../auth/session.ts";
 import { DomainError } from "../errors.ts";
 import { finishRoomGame, lockRoomById } from "../lobby/room-service.ts";
-import { type Realtime, userChannel } from "../realtime/server.ts";
+import type { Realtime } from "../realtime/server.ts";
 import type { GameLauncher, GameLimits, GamePlayer } from "./launcher.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -42,6 +43,7 @@ export interface GameServiceDeps {
   registry: GameRegistry;
   rng: Rng;
   realtime: Realtime;
+  sessions: SessionResolver;
   log: FastifyBaseLogger;
   production: boolean;
 }
@@ -100,9 +102,11 @@ export class GameService implements GameLauncher {
       if (raw && Object.keys(raw).length > 0) throw new DomainError("VALIDATION_ERROR", "Bu oyunun ayarı yok.");
       return {};
     }
-    const parsed = def.configSchema.safeParse(raw ?? {});
-    if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Oyun ayarları geçersiz.");
-    return parsed.data as Prisma.InputJsonValue;
+    const input = raw ?? {};
+    if (!def.configSchema.safeParse(input).success)
+      throw new DomainError("VALIDATION_ERROR", "Oyun ayarları geçersiz.");
+    // Store the validated *input*; it is parsed into the game's config at start (schemas may transform).
+    return input as Prisma.InputJsonValue;
   }
 
   async start(
@@ -149,8 +153,13 @@ export class GameService implements GameLauncher {
   }
 
   async afterStart(gameSessionId: string): Promise<void> {
-    await this.load(gameSessionId);
-    await this.broadcast(gameSessionId);
+    // Runs after the start transaction committed: notification failures must not surface as a failed start.
+    try {
+      await this.load(gameSessionId);
+      await this.broadcast(gameSessionId);
+    } catch (error) {
+      this.deps.log.error({ err: error, gameSessionId }, "game start broadcast failed");
+    }
   }
 
   async abortActive(tx: Tx, roomId: string, reason: string): Promise<string | null> {
@@ -174,18 +183,41 @@ export class GameService implements GameLauncher {
 
   async afterAbort(gameSessionId: string): Promise<void> {
     this.runtimes.delete(gameSessionId);
-    await this.broadcast(gameSessionId);
+    // Runs after the abort committed: never throw, so callers always finish their cleanup.
+    try {
+      await this.broadcast(gameSessionId);
+    } catch (error) {
+      this.deps.log.error({ err: error, gameSessionId }, "game abort broadcast failed");
+    }
   }
 
   // ---------------------------------------------------------------------------
   // Player-facing operations (socket handlers)
   // ---------------------------------------------------------------------------
 
-  async handleAction(userId: string, envelope: z.output<typeof GameActionEnvelopeSchema>): Promise<GameActionResult> {
+  async handleAction(
+    userId: string,
+    sessionId: string,
+    envelope: z.output<typeof GameActionEnvelopeSchema>,
+  ): Promise<GameActionResult> {
     const { session, player } = await this.activeSessionFor(userId);
-    const runtime = await this.load(session.id);
+    if (envelope.gameSessionId !== session.id) {
+      throw new DomainError("STALE_VERSION", "Bu hamle başka bir oyuna ait.", { gameSessionId: session.id });
+    }
+    let runtime = await this.load(session.id);
+    // Another writer advanced the stored state (e.g. a second process): drop the cached runtime.
+    if (runtime && runtime.version < session.version) {
+      this.runtimes.delete(session.id);
+      runtime = await this.load(session.id);
+    }
     if (!runtime) throw new DomainError("INVALID_STATE", "Aktif oyun yok.");
-    const result = await runtime.submit(player.seat, envelope);
+    const result = await runtime.submit(player.seat, {
+      actionId: envelope.actionId,
+      expectedVersion: envelope.expectedVersion,
+      action: envelope.action,
+      // Re-checked inside the runtime queue, right before the action is processed.
+      guard: async () => (await this.deps.sessions.currentExpiry(sessionId)) !== null,
+    });
     if (runtime.isStale) this.runtimes.delete(session.id);
     if (!result.ok) throw new DomainError(result.code, result.message, { version: result.version });
 
@@ -199,10 +231,9 @@ export class GameService implements GameLauncher {
 
   /** Current game state for the caller's room (reconnect snapshot), or null if the room never had a game. */
   async sync(userId: string): Promise<GameStateMessage | null> {
-    const member = await this.deps.prisma.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
-    if (!member) return null;
+    // Membership is part of the same query, so a caller who just left cannot read the room's next game.
     const session = await this.deps.prisma.gameSession.findFirst({
-      where: { roomId: member.roomId },
+      where: { room: { members: { some: { userId } } } },
       orderBy: { createdAt: "desc" },
     });
     if (!session) return null;
@@ -217,14 +248,27 @@ export class GameService implements GameLauncher {
     const def = this.deps.registry.get(session.gameId)?.definition;
     if (!def) return null;
     const runtime = session.status === "ACTIVE" ? await this.load(session.id) : null;
-    const view = runtime ? runtime.projectFor(seat) : project(def, session.state, seat);
+    if (runtime && runtime.version >= session.version) {
+      // Everything from the runtime's single in-memory snapshot (it is at least as new as the row).
+      const outcome = runtime.outcome();
+      return {
+        gameSessionId: session.id,
+        gameId: session.gameId,
+        version: runtime.version,
+        status: outcome ? "COMPLETED" : "ACTIVE",
+        seat,
+        view: runtime.projectFor(seat),
+        outcome,
+      };
+    }
+    // Everything from the single persisted row.
     return {
       gameSessionId: session.id,
       gameId: session.gameId,
-      version: runtime ? runtime.version : session.version,
+      version: session.version,
       status: session.status as GameSessionStatus,
       seat,
-      view,
+      view: project(def, session.state, seat),
       outcome: (session.outcome as unknown as GameOutcome | null) ?? null,
     };
   }
@@ -238,7 +282,7 @@ export class GameService implements GameLauncher {
     if (!session) return;
     for (const player of session.players as unknown as StoredPlayer[]) {
       const message = await this.messageFor(gameSessionId, player.seat);
-      if (message) this.deps.realtime.io.to(userChannel(player.userId)).emit("game:state", message);
+      if (message) this.deps.realtime.emitPrivate(player.userId, "game:state", message);
     }
   }
 
@@ -282,8 +326,9 @@ export class GameService implements GameLauncher {
       where: { gameSessionId, actionId: { not: null } },
       orderBy: { version: "desc" },
       take: 512,
-      select: { actionId: true },
+      select: { actionId: true, actorUserId: true },
     });
+    const seatOf = new Map(players.map((p) => [p.userId, p.seat]));
     const runtime = new GameRuntime(def, {
       state: session.state,
       version: session.version,
@@ -294,7 +339,10 @@ export class GameService implements GameLauncher {
       ),
       rng: this.deps.rng,
       persistence: { commit: (request) => this.commit(session.id, session.roomId, players, request) },
-      recentActionIds: recent.flatMap((r) => (r.actionId ? [r.actionId] : [])),
+      recentActions: recent.flatMap((r) => {
+        const seat = r.actorUserId ? seatOf.get(r.actorUserId) : undefined;
+        return r.actionId && seat !== undefined ? [{ seat, actionId: r.actionId }] : [];
+      }),
     });
     this.runtimes.set(gameSessionId, runtime);
     return runtime;

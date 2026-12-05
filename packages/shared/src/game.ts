@@ -2,6 +2,8 @@ import { z } from "zod";
 
 /** Envelope for every player action. The action body is validated by the game's own schema on the server. */
 export const GameActionEnvelopeSchema = z.strictObject({
+  /** The session the client is acting in; protects against delayed actions landing in a rematch. */
+  gameSessionId: z.uuid(),
   actionId: z.uuid(),
   expectedVersion: z.number().int().min(0),
   action: z.unknown(),

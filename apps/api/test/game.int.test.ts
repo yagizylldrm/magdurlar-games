@@ -27,6 +27,8 @@ interface Seat {
 
 let ctx: TestContext;
 const sockets: ClientSocket[] = [];
+/** Session id of the most recent game:state seen by any test client. */
+let currentSessionId: string = crypto.randomUUID();
 
 beforeAll(async () => {
   ctx = await startTestServer(
@@ -51,6 +53,7 @@ async function seat(user: TestUser, target: TestContext = ctx): Promise<Seat> {
   socket.onAny((event: string, payload: unknown) => entry.received.push({ event, payload }));
   socket.on("game:state", (m) => {
     entry.latest = m as Msg;
+    currentSessionId = m.gameSessionId;
   });
   return entry;
 }
@@ -102,6 +105,7 @@ async function playOne(seats: Seat[]): Promise<number> {
   const actor = active(seats);
   const msg = actor.latest as Msg;
   const res = await emitOk<{ version: number }>(actor.socket, "game:action", {
+    gameSessionId: msg.gameSessionId,
     actionId: crypto.randomUUID(),
     expectedVersion: msg.version,
     action: chooseAction(msg.view),
@@ -195,11 +199,13 @@ describe("playing", () => {
     const version = (turnSeat.latest as Msg).version;
     const otherCard = (waiting.latest as Msg).view.hand[0];
     const myCard = (turnSeat.latest as Msg).view.hand[0];
-    const act = (s: Seat, body: Record<string, unknown>) => emit(s.socket, "game:action", body);
+    const act = (s: Seat, body: Record<string, unknown>) =>
+      emit(s.socket, "game:action", { gameSessionId: currentSessionId, ...body });
 
     expect(
       errorCode(
         await act(waiting, {
+          gameSessionId: currentSessionId,
           actionId: crypto.randomUUID(),
           expectedVersion: version,
           action: { type: "play", card: otherCard },
@@ -209,6 +215,7 @@ describe("playing", () => {
     expect(
       errorCode(
         await act(turnSeat, {
+          gameSessionId: currentSessionId,
           actionId: crypto.randomUUID(),
           expectedVersion: version + 3,
           action: { type: "play", card: myCard },
@@ -218,6 +225,7 @@ describe("playing", () => {
     expect(
       errorCode(
         await act(turnSeat, {
+          gameSessionId: currentSessionId,
           actionId: crypto.randomUUID(),
           expectedVersion: version,
           action: { type: "play", card: otherCard },
@@ -226,12 +234,18 @@ describe("playing", () => {
     ).toBe("ILLEGAL_ACTION");
     expect(
       errorCode(
-        await act(turnSeat, { actionId: crypto.randomUUID(), expectedVersion: version, action: { type: "teleport" } }),
+        await act(turnSeat, {
+          gameSessionId: currentSessionId,
+          actionId: crypto.randomUUID(),
+          expectedVersion: version,
+          action: { type: "teleport" },
+        }),
       ),
     ).toBe("VALIDATION_ERROR");
     expect(
       errorCode(
         await act(turnSeat, {
+          gameSessionId: currentSessionId,
           actionId: crypto.randomUUID(),
           expectedVersion: version,
           action: { type: "play", card: myCard },
@@ -242,6 +256,7 @@ describe("playing", () => {
     expect(
       errorCode(
         await act(turnSeat, {
+          gameSessionId: currentSessionId,
           actionId: "not-a-uuid",
           expectedVersion: version,
           action: { type: "play", card: myCard },
@@ -264,6 +279,7 @@ describe("playing", () => {
     expect(
       errorCode(
         await emit(outsider.socket, "game:action", {
+          gameSessionId: currentSessionId,
           actionId: crypto.randomUUID(),
           expectedVersion: 0,
           action: { type: "pass" },
@@ -279,6 +295,7 @@ describe("playing", () => {
     const results = await Promise.all(
       msg.view.hand.map((card) =>
         emit(actor.socket, "game:action", {
+          gameSessionId: currentSessionId,
           actionId: crypto.randomUUID(),
           expectedVersion: msg.version,
           action: { type: "play", card },
@@ -302,6 +319,7 @@ describe("playing", () => {
     expect(
       errorCode(
         await emit(b.socket, "game:action", {
+          gameSessionId: currentSessionId,
           actionId: crypto.randomUUID(),
           expectedVersion: 0,
           action: { type: "pass" },
@@ -311,12 +329,61 @@ describe("playing", () => {
   });
 });
 
+describe("review checkpoint 3 regressions", () => {
+  test("an action addressed to a previous game is rejected in the rematch", async () => {
+    const { seats } = await startFixture(2, { bidding: false, handSize: 1 });
+    const first = seats[0] as Seat;
+    const oldSession = (first.latest as Msg).gameSessionId;
+    // Play the 1-card game to completion, then start a rematch.
+    for (let i = 0; i < 10 && seats[0]?.latest?.status === "ACTIVE"; i++) await playOne(seats);
+    for (const s of seats) await emitOk(s.socket, "room:setReady", { ready: true });
+    // startFixture makes the first seat's user the owner.
+    await emitOk(first.socket, "room:start", {});
+    await until(() => seats.every((s) => s.latest?.gameSessionId !== oldSession && s.latest?.status === "ACTIVE"));
+    const actor = active(seats);
+    const res = await emit(actor.socket, "game:action", {
+      gameSessionId: oldSession,
+      actionId: crypto.randomUUID(),
+      expectedVersion: (actor.latest as Msg).version,
+      action: chooseAction((actor.latest as Msg).view),
+    });
+    expect(errorCode(res)).toBe("STALE_VERSION");
+  });
+
+  test("a former member cannot sync the room's game", async () => {
+    const { seats } = await startFixture(2);
+    const [a] = seats as [Seat, Seat];
+    await emitOk(a.socket, "room:leave", {});
+    expect(await emitOk(a.socket, "game:sync", {})).toBeNull();
+  });
+
+  test("sockets with an expired session never receive private projections", async () => {
+    const { seats } = await startFixture(2, { bidding: false });
+    const actor = active(seats);
+    const victim = seats.find((s) => s !== actor) as Seat;
+    // White-box: mark the victim's socket session as expired in the server's socket data.
+    for (const socket of ctx.server.realtime.io.of("/").sockets.values()) {
+      if (socket.data.userId === victim.user.id) socket.data.sessionExpiresAt = 0;
+    }
+    const before = victim.received.filter((r) => r.event === "game:state").length;
+    const msg = actor.latest as Msg;
+    await emitOk(actor.socket, "game:action", {
+      gameSessionId: msg.gameSessionId,
+      actionId: crypto.randomUUID(),
+      expectedVersion: msg.version,
+      action: chooseAction(msg.view),
+    });
+    await until(() => victim.socket.disconnected);
+    expect(victim.received.filter((r) => r.event === "game:state").length).toBe(before);
+  });
+});
+
 describe("restart and reconnection", () => {
   test("a restarted server rehydrates the game; snapshots and duplicate protection survive", async () => {
     const { seats } = await startFixture(2, { handSize: 4 });
     await playOne(seats);
     const lastEvent = await ctx.prisma.gameEvent.findFirstOrThrow({
-      where: { actionId: { not: null } },
+      where: { gameSessionId: currentSessionId, actionId: { not: null } },
       orderBy: { version: "desc" },
     });
     const before = seats.map((s) => s.latest as Msg);
@@ -330,10 +397,12 @@ describe("restart and reconnection", () => {
         expect(snapshot.view).toEqual(before[i]?.view as FixturePlayerView);
         s.latest = snapshot;
       }
+      const original = reconnected.find((s) => s.user.id === lastEvent.actorUserId) as Seat;
       const actor = active(reconnected);
       expect(
         errorCode(
-          await emit(actor.socket, "game:action", {
+          await emit(original.socket, "game:action", {
+            gameSessionId: (actor.latest as Msg).gameSessionId,
             actionId: lastEvent.actionId,
             expectedVersion: (actor.latest as Msg).version,
             action: chooseAction((actor.latest as Msg).view),
@@ -341,6 +410,7 @@ describe("restart and reconnection", () => {
         ),
       ).toBe("DUPLICATE_ACTION");
       const res = await emitOk<{ version: number }>(actor.socket, "game:action", {
+        gameSessionId: (actor.latest as Msg).gameSessionId,
         actionId: crypto.randomUUID(),
         expectedVersion: (actor.latest as Msg).version,
         action: chooseAction((actor.latest as Msg).view),
