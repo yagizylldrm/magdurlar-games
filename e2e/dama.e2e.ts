@@ -121,7 +121,12 @@ test("two players play Türk Daması through the UI", async ({ browser }) => {
   await expectPiece([white, black], "e8", "W");
   for (const name of ["e5", "e7"]) {
     await expectPiece([white, black], name, "");
-    for (const p of [white, black]) await expect(square(p, name)).toHaveAttribute("data-captured", "true");
+    for (const p of [white, black]) {
+      await expect(square(p, name)).toHaveAttribute("data-captured", "true");
+      // The visible cue, not just the hook: a red tint and a × marker.
+      await expect(square(p, name)).toHaveClass(/bg-danger-500\/20/);
+      await expect(square(p, name)).toContainText("×");
+    }
   }
   await expect(black.page.getByTestId("turn-indicator")).toHaveText("Sıra sende");
 
