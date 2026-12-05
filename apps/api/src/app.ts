@@ -98,6 +98,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     env,
     log: app.log,
     realtime,
+    sessions,
     rooms,
     bind,
     buckets,

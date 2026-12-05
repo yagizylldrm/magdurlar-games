@@ -91,7 +91,11 @@ export class SessionResolver {
     app.decorateRequest("authContext", null);
     app.decorateRequest("sessionCookies", null);
     app.addHook("onSend", async (request, reply, payload) => {
-      if (request.sessionCookies && !reply.hasHeader("set-cookie")) reply.header("set-cookie", request.sessionCookies);
+      const ctx = request.authContext;
+      if (request.sessionCookies && ctx && !reply.hasHeader("set-cookie")) {
+        // Don't resurrect a session that was revoked (e.g. by a concurrent password change) mid-request.
+        if (await this.currentExpiry(ctx.sessionId)) reply.header("set-cookie", request.sessionCookies);
+      }
       return payload;
     });
   }

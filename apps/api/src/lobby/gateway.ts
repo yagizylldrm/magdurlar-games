@@ -7,7 +7,9 @@ import {
   UpdateRoomSettingsSchema,
 } from "@magdurlar/shared";
 import type { FastifyBaseLogger } from "fastify";
+import type { SessionResolver } from "../auth/session.ts";
 import type { Env } from "../env.ts";
+import { DomainError } from "../errors.ts";
 import type { KeyedQueue } from "../infra/keyed-queue.ts";
 import type { TokenBuckets } from "../infra/token-bucket.ts";
 import type { EventBinder } from "../realtime/events.ts";
@@ -21,6 +23,7 @@ export interface LobbyGatewayDeps {
   env: Env;
   log: FastifyBaseLogger;
   realtime: Realtime;
+  sessions: SessionResolver;
   rooms: RoomService;
   bind: EventBinder;
   presenceQueue: KeyedQueue;
@@ -103,9 +106,17 @@ export class LobbyGateway {
     if (changed) await this.publishRoom(changed);
   }
 
-  /** Membership-changing work for one user runs strictly in order with their presence updates. */
-  private serial<T>(userId: string, task: () => Promise<T>): Promise<T> {
-    return this.deps.presenceQueue.run(userId, task);
+  /**
+   * Membership-changing work for one user runs strictly in order with their presence updates.
+   * The session is re-checked when the queued task starts, so work queued before a sign-out never runs.
+   */
+  private serial<T>(socket: AppSocket, task: () => Promise<T>): Promise<T> {
+    return this.deps.presenceQueue.run(socket.data.userId, async () => {
+      if (!(await this.deps.sessions.currentExpiry(socket.data.sessionId))) {
+        throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
+      }
+      return task();
+    });
   }
 
   private leaveChannel(userId: string, roomId: string, reason: RoomClosedReason): void {
@@ -125,7 +136,7 @@ export class LobbyGateway {
     const userId = socket.data.userId;
 
     bind(socket, "room:create", CreateRoomSchema, (input) =>
-      this.serial(userId, async () => {
+      this.serial(socket, async () => {
         const created = await rooms.create(userId, input);
         this.joinChannel(userId, created.id);
         await this.reconcilePresence(userId);
@@ -135,7 +146,7 @@ export class LobbyGateway {
     );
 
     bind(socket, "room:join", JoinRoomSchema, (input) =>
-      this.serial(userId, async () => {
+      this.serial(socket, async () => {
         const joined = await rooms.join(userId, input.code);
         this.joinChannel(userId, joined.id);
         await this.reconcilePresence(userId);
@@ -147,7 +158,7 @@ export class LobbyGateway {
     );
 
     bind(socket, "room:leave", EmptyPayloadSchema, () =>
-      this.serial(userId, async () => {
+      this.serial(socket, async () => {
         const result = await rooms.leave(userId);
         await this.afterLeave(userId, result, "left");
         return null;
@@ -175,7 +186,7 @@ export class LobbyGateway {
     });
 
     bind(socket, "room:sync", EmptyPayloadSchema, () =>
-      this.serial(userId, async () => {
+      this.serial(socket, async () => {
         const roomId = await this.subscribeVerified(socket, userId);
         return roomId ? rooms.snapshot(roomId) : null;
       }),

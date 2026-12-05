@@ -297,7 +297,10 @@ export class RoomService {
 
   /** On boot nobody is connected: start a fresh reconnect grace period for every member (online or not). */
   async markAllDisconnected(): Promise<number> {
-    const result = await this.prisma.roomMember.updateMany({ data: { disconnectedAt: new Date() } });
+    const now = new Date();
+    // Also refresh room activity so idle cleanup cannot cut the restart grace period short.
+    await this.prisma.room.updateMany({ where: { status: { not: "CLOSED" } }, data: { lastActivityAt: now } });
+    const result = await this.prisma.roomMember.updateMany({ data: { disconnectedAt: now } });
     return result.count;
   }
 

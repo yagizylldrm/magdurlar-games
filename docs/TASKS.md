@@ -22,7 +22,7 @@
 - [x] RoomService (create/join/leave/ready/settings/start) with locking
 - [x] Presence, reconnect grace, sweeper; typed socket handlers
 - [x] Concurrency and authorization tests (25)
-- [ ] Codex review #2
+- [x] Codex review #2 (9 findings: 2 high, 6 medium, 1 low → fixed; follow-up round: 1 high (test safety), 3 medium, 1 low → fixed)
 
 ## M4 — Game engine
 

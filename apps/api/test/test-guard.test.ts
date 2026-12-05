@@ -28,6 +28,9 @@ describe("assertSafeTestTargets", () => {
     [{ TEST_DATABASE_URL: "postgresql://u:p@localhost:5432/app" }, /_test/],
     [{ TEST_REDIS_URL: "redis://localhost:6379" }, /non-zero/],
     [{ TEST_REDIS_URL: "redis://localhost:6379/0" }, /non-zero/],
+    [{ TEST_REDIS_URL: "redis://localhost:6379/00" }, /non-zero/],
+    [{ TEST_REDIS_URL: "redis://localhost:6379/99" }, /non-zero/],
+    [{ TEST_REDIS_URL: "redis://localhost:6379/1x" }, /invalid/],
     [{ REDIS_URL: "redis://localhost:6379/15" }, /REDIS_URL/],
   ])("rejects unsafe configuration %#", (override, message) => {
     const env = { ...ok, ...override };

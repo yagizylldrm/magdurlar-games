@@ -328,15 +328,49 @@ describe("presence and reconnection", () => {
     const room = await emitOk<RoomSnapshot>(host.socket, "room:create", okeyRoom());
     const user = await createUser(ctx, "mid");
     const socket = await connect(user);
-    (socket as unknown as { emit(e: string, p: unknown, cb: () => void): void }).emit(
-      "room:join",
-      { code: room.code },
-      () => {},
+    // Hold the room row lock so the join blocks inside its transaction, then disconnect.
+    let release: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => {};
+    const isLocked = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holder = ctx.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM room WHERE id = ${room.id}::uuid FOR UPDATE`;
+        locked();
+        await released;
+      },
+      { timeout: 10_000 },
     );
+    await isLocked;
+    const joinAck = emit(socket, "room:join", { code: room.code }).catch(() => null);
+    await Bun.sleep(150);
     socket.close();
+    await Bun.sleep(100);
+    release();
+    await holder;
+    await joinAck;
     await Bun.sleep(300);
-    const member = await ctx.prisma.roomMember.findUnique({ where: { userId: user.id } });
-    if (member) expect(member.disconnectedAt).not.toBeNull();
+    const member = await ctx.prisma.roomMember.findUniqueOrThrow({ where: { userId: user.id } });
+    expect(member.disconnectedAt).not.toBeNull();
+  });
+
+  test("idle cleanup right after a restart respects the fresh grace period", async () => {
+    const a = await player("ig");
+    const room = await emitOk<RoomSnapshot>(a.socket, "room:create", okeyRoom());
+    a.socket.close();
+    await Bun.sleep(100);
+    await ctx.prisma.room.update({ where: { id: room.id }, data: { lastActivityAt: new Date(0) } });
+    const restarted = await startTestServer();
+    try {
+      await restarted.server.lobby.sweep();
+      expect((await restarted.prisma.room.findUniqueOrThrow({ where: { id: room.id } })).status).toBe("WAITING");
+    } finally {
+      await restarted.stop();
+    }
   });
 
   test("a server restart starts a fresh grace period and members reconnect to their seats", async () => {

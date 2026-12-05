@@ -24,25 +24,37 @@ function requireEnv(name: string): string {
 }
 
 /** Tests truncate tables and flush Redis: refuse anything that could be application data. */
-export function assertSafeTestTargets(env: Record<string, string | undefined> = process.env): void {
-  const db = new URL(requireEnv("TEST_DATABASE_URL"));
+function redisDbIndex(url: URL): number {
+  const raw = url.pathname.replace(/^\//, "");
+  if (raw === "") return 0;
+  if (!/^\d+$/.test(raw)) throw new Error(`invalid Redis database index: ${raw}`);
+  return Number(raw);
+}
+
+function sameRedisTarget(a: URL, b: URL): boolean {
+  return a.hostname === b.hostname && (a.port || "6379") === (b.port || "6379") && redisDbIndex(a) === redisDbIndex(b);
+}
+
+function samePostgresTarget(a: URL, b: URL): boolean {
+  return a.hostname === b.hostname && (a.port || "5432") === (b.port || "5432") && a.pathname === b.pathname;
+}
+
+/** Tests truncate tables and flush Redis: refuse anything that could be application data. */
+export function assertSafeTestTargets(
+  env: Record<string, string | undefined> = process.env,
+  targets: { databaseUrl?: string; redisUrl?: string } = {},
+): void {
+  const db = new URL(targets.databaseUrl ?? requireEnv("TEST_DATABASE_URL"));
   const dbName = decodeURIComponent(db.pathname.slice(1));
   if (!dbName.endsWith("_test")) throw new Error(`TEST_DATABASE_URL database must end with _test (got ${dbName})`);
-  if (
-    env.DATABASE_URL &&
-    new URL(env.DATABASE_URL).pathname === db.pathname &&
-    new URL(env.DATABASE_URL).host === db.host
-  ) {
+  if (env.DATABASE_URL && samePostgresTarget(new URL(env.DATABASE_URL), db)) {
     throw new Error("TEST_DATABASE_URL must not point at DATABASE_URL");
   }
-  const redis = new URL(requireEnv("TEST_REDIS_URL"));
-  const redisDb = redis.pathname.replace("/", "") || "0";
-  if (redisDb === "0") throw new Error("TEST_REDIS_URL must select a dedicated non-zero Redis database");
-  if (env.REDIS_URL) {
-    const app = new URL(env.REDIS_URL);
-    if (app.host === redis.host && (app.pathname.replace("/", "") || "0") === redisDb) {
-      throw new Error("TEST_REDIS_URL must not point at REDIS_URL's database");
-    }
+  const redis = new URL(targets.redisUrl ?? requireEnv("TEST_REDIS_URL"));
+  const index = redisDbIndex(redis);
+  if (index < 1 || index > 15) throw new Error("TEST_REDIS_URL must select a dedicated non-zero Redis database (1-15)");
+  if (env.REDIS_URL && sameRedisTarget(new URL(env.REDIS_URL), redis)) {
+    throw new Error("TEST_REDIS_URL must not point at REDIS_URL's database");
   }
 }
 
@@ -54,7 +66,6 @@ export async function startTestServer(
     socketRateLimit?: { capacity: number; refillPerSecond: number };
   } = {},
 ): Promise<TestContext> {
-  assertSafeTestTargets();
   const env = loadEnv({
     NODE_ENV: "test",
     HOST: "127.0.0.1",
@@ -69,9 +80,14 @@ export async function startTestServer(
     ROOM_RECONNECT_GRACE_SEC: "60",
     ...overrides,
   });
+  // Validate the final targets (after overrides) before anything can truncate or flush them.
+  assertSafeTestTargets(process.env, { databaseUrl: env.DATABASE_URL, redisUrl: env.REDIS_URL });
   const prisma = createPrismaClient(env.DATABASE_URL);
   const redis = createRedis(env.REDIS_URL);
   await redis.connect();
+  if (redis.options.db !== redisDbIndex(new URL(env.REDIS_URL)) || (redis.options.db ?? 0) === 0) {
+    throw new Error("test Redis connection is not on the dedicated database");
+  }
   const server = await createAppServer({ env, prisma, redis, logger: false, ...options });
   const baseUrl = await server.listen();
   return {
