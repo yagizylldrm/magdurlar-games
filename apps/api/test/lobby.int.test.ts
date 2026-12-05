@@ -441,8 +441,13 @@ describe("protocol robustness", () => {
     const gone = waitForDisconnect(a.socket);
     await http(ctx, "POST", "/api/logout", { cookie: a.user.cookie });
     await gone;
-    await Bun.sleep(100);
-    const member = await ctx.prisma.roomMember.findUniqueOrThrow({ where: { userId: a.user.id } });
+    // The presence write runs asynchronously after the disconnect; poll with a deadline instead of a fixed sleep.
+    const deadline = Date.now() + 5_000;
+    let member = await ctx.prisma.roomMember.findUniqueOrThrow({ where: { userId: a.user.id } });
+    while (member.disconnectedAt === null && Date.now() < deadline) {
+      await Bun.sleep(25);
+      member = await ctx.prisma.roomMember.findUniqueOrThrow({ where: { userId: a.user.id } });
+    }
     expect(member.disconnectedAt).not.toBeNull();
   });
 });
