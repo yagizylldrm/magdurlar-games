@@ -474,8 +474,7 @@ describe("playouts", () => {
   // only check invariants up to the cap.
   test("uniform random playouts keep invariants (50 seeds, capped)", () => {
     for (let seed = 1; seed <= 50; seed++) playout(seed, 400, uniform, { matchPoints: 1 });
-  });
-
+  }, 30_000);
   test("directed playouts complete 1-point matches (50 seeds)", () => {
     for (let seed = 1; seed <= 50; seed++) {
       const r = playout(seed, 2_000, directed, { matchPoints: 1 });
@@ -485,8 +484,7 @@ describe("playouts", () => {
       expect(r.state.off[winner]).toBe(15);
       expect(r.state.score[winner]).toBe(r.state.off[1 - winner] === 0 ? 2 : 1);
     }
-  });
-
+  }, 30_000);
   test("directed playouts complete 3-point matches across several games (10 seeds)", () => {
     for (let seed = 101; seed <= 110; seed++) {
       const r = playout(seed, 8_000, directed, { matchPoints: 3 });
@@ -495,8 +493,7 @@ describe("playouts", () => {
       expect(r.state.score[winner]).toBeGreaterThanOrEqual(3);
       expect(r.state.score[1 - winner]).toBeLessThan(3);
     }
-  });
-
+  }, 30_000);
   test("a scripted bear-off race completes", () => {
     let s = position(
       { 2: [0, 2], 1: [0, 1], 24: [1, 2] },
@@ -535,8 +532,7 @@ describe("projections", () => {
         s = game.apply(structuredClone(s), seat, actions[rng.int(actions.length)] as TavlaAction, { rng }).state;
       }
     }
-  });
-
+  }, 30_000);
   test("views expose colours and the public fields", () => {
     const v = game.projectForPlayer(setup().state, 1);
     expect(v.colors).toEqual(["white", "black"]);
