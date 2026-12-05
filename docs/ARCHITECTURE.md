@@ -102,3 +102,12 @@ seat check → duplicate `actionId` (last 512 in memory) → version check → a
 - Room page: on every (re)connect it calls `room:sync`, auto-joins by code when not seated, and calls `game:sync`. `room:state`/`game:state` updates are applied only if their version is newer. Game actions send `gameSessionId`, a fresh `actionId` and `expectedVersion`; STALE_VERSION triggers a resync.
 - Game boards render the projection only. The fixture table declares its own view type, because the web app never imports game packages.
 - Design: dark felt surfaces, cream text, one brass accent, Fraunces for headings and Inter for body text, flat surfaces, motion only for state feedback, and `prefers-reduced-motion` respected. Every form control is labelled, errors use `role="alert"`, and seat changes are announced politely.
+
+## Known limitations (Phase 1)
+
+- Single API instance by design: Socket.IO has no Redis adapter, and game runtimes live in one process. Correctness still holds if a second instance starts (row locks, version checks), but realtime fan-out would be split.
+- A player leaving an `IN_GAME` room aborts the game for everyone (no substitutes or bots yet).
+- No production games are registered. All eight catalog games show "Yakında" (coming soon). Only the test fixture game, enabled by `ENABLE_TEST_GAMES` outside production, can be played.
+- Spectators: `projectForSpectator` exists in the engine, but rooms have no spectator seats or UI yet.
+- Accounts are username-only: no email, so no password reset by email. An operator resets passwords directly in the database.
+- The client bundle's entry chunk is about 170 kB gzip (React, router, query, zod). Signed-in pages load lazily.

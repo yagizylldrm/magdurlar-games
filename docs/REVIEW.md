@@ -78,3 +78,16 @@ cfd6e38`):
 
 Results: lint, typecheck pass; `bun test` 116/0; `bun run test:integration` 71/0; `bun run test:e2e` 5/5; `bun run smoke` passed.
 Report only remaining or newly introduced defects of high or critical severity, plus medium ones in the changed lines.
+
+### Checkpoint 4 outcome
+
+Follow-up round 2 reported 1 high and 3 medium findings. All were verified and fixed in `ok 4 files changed, 38 insertions(+), 15 deletions(-)
+ok
+898b682` without a further round (the limit was reached):
+
+1. Test scripts also refuse unlabelled volumes named `<project>_*`. Verified with a throwaway `<project>_pgdata` volume: both scripts exit 1 and the volume is untouched.
+2. A room closure received while a room page is still attaching leads to the explicit rejoin state, never an automatic join.
+3. e2e reads polling bodies on `requestfinished`; failed or cancelled requests are ignored, so a read can't hang.
+4. Game projections prefer the room snapshot's active `gameSessionId`; `startedAt` is only a fallback, so a clock rollback can't pin an old game.
+
+Results: lint, typecheck, build plus leak scan pass; `bun test` 116/0; `bun run test:integration` 71/0; `bun run test:e2e` 5/5; `bun run smoke` passed.

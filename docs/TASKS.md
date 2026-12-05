@@ -40,4 +40,4 @@
 ## M6 — Integration
 
 - [x] Full suite, builds, compose smoke, Playwright two-browser flows (CI runs e2e after smoke)
-- [ ] Codex review #4; final report
+- [x] Codex review #4 (+2 follow-up rounds, all findings fixed); final report
