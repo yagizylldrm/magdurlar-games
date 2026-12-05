@@ -53,3 +53,19 @@ ok
 
 Results: lint pass, typecheck pass, `bun test` 115/0, `bun run test:integration` 69/0, build plus leak check pass.
 Report only remaining or newly introduced defects.
+
+### Follow-up round 2 (fixes in `ok 5 files changed, 112 insertions(+), 30 deletions(-)
+ok
+d078730`, final round)
+
+Verify these fixes (diff `6e48317..ok 5 files changed, 112 insertions(+), 30 deletions(-)
+ok
+d078730`):
+
+1. `emitPrivate` is async and runs the batched Postgres `revalidate` on the recipient sockets right before emitting. Revoked or expired sockets are disconnected, and valid ones get their cached expiry refreshed. Test: session rows deleted in DB → victim disconnected and receives no `game:state`.
+2. `SubmitRequest.context` is passed through to `CommitRequest.context`. The commit transaction, after locking the room, runs `SELECT … FROM session WHERE id = $1 FOR SHARE` and rejects with UNAUTHENTICATED if the row is missing or expired. Test: another transaction holds the room lock, the move blocks, the session is deleted, then the lock is released → UNAUTHENTICATED and the version is unchanged. A mutation check confirmed the test fails without the re-check.
+3. After a successful commit, `handleAction` evicts the completed runtime first. Broadcast and room notification failures are then logged independently, and the committed version is always acknowledged.
+4. Runtime test now holds the first action at persistence, queues a second, revokes it while queued, then releases. Only the first commits.
+
+Results: lint pass, typecheck pass, `bun test` 116/0, `bun run test:integration` 70/0, build plus leak check pass.
+Report only remaining or newly introduced defects of high or critical severity, plus medium ones in the changed lines.
