@@ -36,3 +36,11 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - Seats come only from `game_session.players` for the authenticated user. Actions must name the current `gameSessionId`, so a delayed action cannot land in a rematch. Duplicate ids are scoped per seat (memory and DB constraint).
 - The actor's auth session is checked when the action enters the runtime queue, and again inside the commit transaction after the room lock (`FOR SHARE` on the session row orders the commit against sign-out).
 - Private projections go only to the owner's `user:<id>` sockets, after a Postgres check of each socket's session held under `FOR SHARE` while emitting. Revoked or expired sockets are disconnected instead. `game:sync` requires current membership in the same query.
+
+## Web client
+
+- Auth state lives only in httpOnly cookies; the client never stores tokens (no localStorage/sessionStorage) and renders user text only through React text nodes (no `dangerouslySetInnerHTML`).
+- The post-login redirect (`?sonra=`) accepts only same-site relative paths (`/…`, not `//` or backslashes).
+- Strict CSP from nginx (`default-src 'self'`, no inline scripts or styles); fonts are self-hosted.
+- The client sends no identity, seat or owner fields; game actions carry only `gameSessionId`, `actionId`, `expectedVersion` and the action body.
+- e2e verifies at the WebSocket-frame level that a player never receives another player's cards.

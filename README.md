@@ -32,7 +32,8 @@ bun run lint && bun run typecheck && bun test
 bun run test:integration    # needs bun run services + migrations
 bun run build               # web bundle + server-only leak check
 bun run smoke               # builds and probes the production compose stack
-bun run test:e2e            # Playwright against the compose stack
+bun run test:e2e            # isolated compose stack (test games on) + two-browser Playwright suite
+E2E_BASE_URL=http://localhost:8080 bun run test:e2e   # reuse a running stack (needs ENABLE_TEST_GAMES=true)
 ```
 
 ## Production
