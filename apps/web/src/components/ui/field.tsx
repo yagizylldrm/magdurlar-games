@@ -33,7 +33,7 @@ export function Field({ label, hint, error, className, ...props }: FieldProps) {
         </p>
       ) : null}
       {error ? (
-        <p id={errorId} className="text-sm text-danger-300">
+        <p id={errorId} role="alert" className="text-sm text-danger-300">
           {error}
         </p>
       ) : null}
