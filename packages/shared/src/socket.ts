@@ -6,6 +6,7 @@ import type {
   RoomClosedReason,
   RoomListItem,
   RoomSnapshot,
+  RoomTargetInput,
   SetReadyInput,
   UpdateRoomSettingsInput,
 } from "./room.ts";
@@ -16,10 +17,10 @@ type Empty = Record<string, never>;
 export interface ClientToServerEvents {
   "room:create": (payload: CreateRoomInput, ack: AckFn<RoomSnapshot>) => void;
   "room:join": (payload: JoinRoomInput, ack: AckFn<RoomSnapshot>) => void;
-  "room:leave": (payload: Empty, ack: AckFn<null>) => void;
+  "room:leave": (payload: RoomTargetInput, ack: AckFn<null>) => void;
   "room:setReady": (payload: SetReadyInput, ack: AckFn<RoomSnapshot>) => void;
   "room:updateSettings": (payload: UpdateRoomSettingsInput, ack: AckFn<RoomSnapshot>) => void;
-  "room:start": (payload: Empty, ack: AckFn<{ gameSessionId: string }>) => void;
+  "room:start": (payload: RoomTargetInput, ack: AckFn<{ gameSessionId: string }>) => void;
   "room:sync": (payload: Empty, ack: AckFn<RoomSnapshot | null>) => void;
   "lobby:subscribe": (payload: Empty, ack: AckFn<RoomListItem[]>) => void;
   "lobby:unsubscribe": (payload: Empty, ack: AckFn<null>) => void;

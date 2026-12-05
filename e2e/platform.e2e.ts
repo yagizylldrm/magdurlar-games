@@ -14,11 +14,32 @@ interface Player {
   page: Page;
   username: string;
   displayName: string;
+  /** Every Socket.IO payload this browser received, over WebSocket frames or HTTP long-polling. */
+  traffic: string[];
+}
+
+/** Record all realtime traffic of a page from the start, whichever transport carries it. */
+function captureRealtime(page: Page): string[] {
+  const traffic: string[] = [];
+  page.on("websocket", (ws) => {
+    ws.on("framereceived", (frame) => {
+      if (typeof frame.payload === "string") traffic.push(frame.payload);
+    });
+  });
+  page.on("response", (response) => {
+    if (!response.url().includes("/socket.io/") || response.request().method() !== "GET") return;
+    response.text().then(
+      (body) => traffic.push(body),
+      () => undefined,
+    );
+  });
+  return traffic;
 }
 
 async function register(browser: Browser, base: string, displayName: string): Promise<Player> {
   const context = await browser.newContext();
   const page = await context.newPage();
+  const traffic = captureRealtime(page);
   const username = `${base}_${suffix}`;
   await page.goto("/kayit");
   await page.getByLabel("Kullanıcı adı").fill(username);
@@ -26,7 +47,7 @@ async function register(browser: Browser, base: string, displayName: string): Pr
   await page.getByLabel("Şifre").fill(PASSWORD);
   await page.getByRole("button", { name: "Hesap oluştur" }).click();
   await expect(page).toHaveURL(/\/lobi$/);
-  return { context, page, username, displayName };
+  return { context, page, username, displayName, traffic };
 }
 
 function seat(page: Page, username: string) {
@@ -42,8 +63,6 @@ test.describe.configure({ mode: "serial" });
 let owner: Player;
 let guest: Player;
 let code = "";
-/** Raw Socket.IO frames received by the guest after reconnecting (checked for leaks). */
-const guestFrames: string[] = [];
 
 test.afterAll(async () => {
   await owner?.context.close();
@@ -125,11 +144,6 @@ test("a disconnected player keeps their seat and comes back to it", async () => 
   await guest.page.goto("about:blank");
   await expect(seat(owner.page, guest.username)).toHaveAttribute("data-online", "false");
 
-  guest.page.on("websocket", (ws) => {
-    ws.on("framereceived", (frame) => {
-      if (typeof frame.payload === "string") guestFrames.push(frame.payload);
-    });
-  });
   await guest.page.goto(`/oda/${code}`);
   await expect(seat(owner.page, guest.username)).toHaveAttribute("data-online", "true");
   const seatAfter = await seat(owner.page, guest.username).evaluate((el) =>
@@ -176,21 +190,25 @@ test("a full game where each browser sees only its own hand", async () => {
     await expect(page.getByTestId("game-result")).toContainText("Oyun bitti");
     await expect(page.getByTestId("game-result")).toContainText("Kazanan");
   }
-  // Network level: every game payload the guest received carries only the guest's own cards.
-  const states = guestFrames
-    .filter((f) => f.startsWith('42["game:state"') || f.includes('"gameSessionId"'))
-    .map((f) => f.replace(/^\d+/, ""));
-  expect(states.length).toBeGreaterThan(0);
-  for (const frame of guestFrames) {
-    expect(frame).not.toContain('"hands":');
-    expect(frame).not.toContain('"deck":');
-  }
-  for (const raw of states) {
-    const text = JSON.stringify(JSON.parse(raw));
-    for (const match of text.matchAll(/"hand":\[([0-9,]*)\]/g)) {
-      const cards = (match[1] ?? "").split(",").filter(Boolean).map(Number);
-      expect(cards.every((c) => guestHand.includes(c))).toBe(true);
-      expect(cards.some((c) => ownerHand.includes(c))).toBe(false);
+  // Network level, for both players and both transports: no raw state keys, and every hand that
+  // reached a browser contains only that player's own cards.
+  const checks: [Player, number[], number[]][] = [
+    [owner, ownerHand, guestHand],
+    [guest, guestHand, ownerHand],
+  ];
+  for (const [player, own, other] of checks) {
+    const handsSeen = player.traffic.flatMap((payload) =>
+      [...payload.matchAll(/"hand":\[([0-9,]*)\]/g)].map((m) => (m[1] ?? "").split(",").filter(Boolean).map(Number)),
+    );
+    expect(handsSeen.length).toBeGreaterThan(0);
+    for (const cards of handsSeen) {
+      expect(cards.every((c) => own.includes(c))).toBe(true);
+      expect(cards.some((c) => other.includes(c))).toBe(false);
+    }
+    for (const payload of player.traffic) {
+      expect(payload).not.toContain('"hands":');
+      expect(payload).not.toContain('"deck":');
+      expect(payload).not.toContain('"state":');
     }
   }
 

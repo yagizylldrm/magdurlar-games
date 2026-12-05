@@ -31,8 +31,9 @@ export function RequireAuth() {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/giris?sonra=${next}`} replace />;
   }
+  // Keyed by user: a different account in this tab always gets a fresh connection and fresh page state.
   return (
-    <SocketProvider>
+    <SocketProvider key={me.data.id}>
       <Outlet />
     </SocketProvider>
   );

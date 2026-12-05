@@ -49,6 +49,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       }
     };
     const onSessionEnded = ({ reason }: { reason: "signed_out" | "expired" }) => {
+      // Drop every cached query so nothing from this account survives into the next sign-in.
+      queryClient.clear();
       queryClient.setQueryData(ME_KEY, null);
       void navigate(`/giris?neden=${reason === "expired" ? "sure" : "cikis"}`, { replace: true });
     };
@@ -90,6 +92,10 @@ export function emitAck<E extends ClientEvent>(
   payload: PayloadOf<E>,
   timeoutMs = 10_000,
 ): Promise<AckOf<E>> {
+  if (!socket.connected) {
+    // Socket.IO would buffer the command and flush it after reconnecting, before the UI has resynced.
+    return Promise.reject(new AppError("INTERNAL", "Sunucuya bağlı değilsiniz. Bağlantı kurulunca tekrar deneyin."));
+  }
   return new Promise((resolve, reject) => {
     // socket.io's timeout() typing does not compose with generic event maps; the shape is fixed by ClientToServerEvents.
     const emitter = socket.timeout(timeoutMs) as unknown as {

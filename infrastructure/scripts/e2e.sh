@@ -9,7 +9,13 @@ if [[ -n "${E2E_BASE_URL:-}" ]]; then
   exec bunx playwright test "$@"
 fi
 
-PROJECT=${E2E_PROJECT:-magdurlar-e2e}
+# A fresh project name per run; an explicit name must not belong to an existing project,
+# because cleanup runs `down -v` on it.
+PROJECT=${E2E_PROJECT:-magdurlar-e2e-$(openssl rand -hex 4)}
+if docker compose ls -a -q | grep -qx "$PROJECT"; then
+  echo "refusing to use existing compose project '$PROJECT' (cleanup would delete its volumes)" >&2
+  exit 1
+fi
 PORT=${E2E_HTTP_PORT:-18081}
 ENV_FILE=$(mktemp)
 cat >"$ENV_FILE" <<EOF

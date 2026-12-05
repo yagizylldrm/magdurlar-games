@@ -1,4 +1,4 @@
-import { ChangePasswordSchema, PASSWORD_MIN, UpdateProfileSchema } from "@magdurlar/shared";
+import { ChangePasswordSchema, type MeResponse, PASSWORD_MIN, UpdateProfileSchema } from "@magdurlar/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
@@ -49,6 +49,9 @@ function DisplayNameForm({ current }: { current: string }) {
   const update = useMutation({
     mutationFn: api.updateProfile,
     onSuccess: ({ user }) => {
+      // Ignore a late response if the tab has since switched accounts.
+      const current = queryClient.getQueryData<MeResponse | null>(ME_KEY);
+      if (current?.id !== user.id) return;
       queryClient.setQueryData(ME_KEY, user);
       setSaved(true);
     },

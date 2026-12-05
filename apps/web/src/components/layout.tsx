@@ -1,13 +1,15 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router";
 import { api } from "@/lib/api.ts";
 import { ME_KEY, useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
+import { AppError, describeError } from "@/lib/errors.ts";
 import { type ConnectionStatus, useSocket } from "@/lib/socket.tsx";
 import { Brand } from "./brand.tsx";
 import { Button } from "./ui/button.tsx";
+import { Notice } from "./ui/notice.tsx";
 
 function SkipLink() {
   return (
@@ -107,11 +109,20 @@ export function AppLayout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { status, reconnect } = useSocket();
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const signedOut = () => {
+    queryClient.clear();
+    queryClient.setQueryData(ME_KEY, null);
+    void navigate("/", { replace: true });
+  };
   const logout = useMutation({
     mutationFn: api.logout,
-    onSettled: () => {
-      queryClient.setQueryData(ME_KEY, null);
-      void navigate("/", { replace: true });
+    onMutate: () => setLogoutError(null),
+    onSuccess: signedOut,
+    onError: (error) => {
+      // Already signed out on the server: same outcome as success. Otherwise keep the session and say so.
+      if (error instanceof AppError && error.status === 401) signedOut();
+      else setLogoutError(`Çıkış yapılamadı: ${describeError(error)}`);
     },
   });
 
@@ -166,6 +177,11 @@ export function AppLayout() {
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {logoutError ? (
+        <Notice tone="error" className="mb-6">
+          {logoutError}
+        </Notice>
       ) : null}
       <Outlet />
     </Frame>

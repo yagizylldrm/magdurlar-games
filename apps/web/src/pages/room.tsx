@@ -5,6 +5,7 @@ import {
   type RoomMemberView,
   type RoomSnapshot,
   type RoomVisibility,
+  type UpdateRoomSettingsInput,
 } from "@magdurlar/shared";
 import { Check, Copy, Crown, LogOut } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -27,6 +28,7 @@ type Load =
   | { kind: "loading" }
   | { kind: "room"; room: RoomSnapshot }
   | { kind: "elsewhere"; room: RoomSnapshot }
+  | { kind: "lost" }
   | { kind: "closed"; message: string }
   | { kind: "error"; message: string };
 
@@ -37,27 +39,50 @@ const CLOSED_TEXT: Record<string, string> = {
   removed: "Masadan çıkarıldın.",
 };
 
+/** Keep the newer of two snapshots of the same room (acks and pushes can arrive out of order). */
+function withSnapshot(prev: Load, snapshot: RoomSnapshot): Load {
+  if (prev.kind === "room" && prev.room.id === snapshot.id && prev.room.version > snapshot.version) return prev;
+  return { kind: "room", room: snapshot };
+}
+
 export function RoomPage() {
   const params = useParams();
   const code = (params.code ?? "").toUpperCase();
   const validCode = RoomCodeSchema.safeParse(code).success;
   const { socket, status } = useSocket();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
+  /** True once the room has been resynced on the current connection; commands wait for it. */
+  const [synced, setSynced] = useState(false);
+  const [rejoinBusy, setRejoinBusy] = useState(false);
+  const hadSeat = useRef(false);
   const room = load.kind === "room" ? load.room : null;
   usePageTitle(room ? room.name : "Masa");
 
+  useEffect(() => {
+    if (load.kind === "room") hadSeat.current = true;
+  }, [load.kind]);
+
   // (Re)attach to the room whenever the connection is (re)established.
   useEffect(() => {
+    setSynced(false);
     if (status !== "connected" || !validCode) return;
     let active = true;
     (async () => {
       try {
         const current = await emitAck(socket, "room:sync", {});
         if (!active) return;
-        if (current && current.code === code) return setLoad({ kind: "room", room: current });
+        if (current && current.code === code) {
+          setLoad((prev) => withSnapshot(prev, current));
+          setSynced(true);
+          return;
+        }
         if (current) return setLoad({ kind: "elsewhere", room: current });
+        // Joining from a link happens once; a seat lost later (left elsewhere, grace expired) needs an explicit rejoin.
+        if (hadSeat.current) return setLoad({ kind: "lost" });
         const joined = await emitAck(socket, "room:join", { code });
-        if (active) setLoad({ kind: "room", room: joined });
+        if (!active) return;
+        setLoad((prev) => withSnapshot(prev, joined));
+        setSynced(true);
       } catch (e) {
         if (active) setLoad({ kind: "error", message: describeError(e) });
       }
@@ -68,11 +93,7 @@ export function RoomPage() {
   }, [socket, status, code, validCode]);
 
   useSocketEvent("room:state", (snapshot) => {
-    setLoad((prev) =>
-      prev.kind === "room" && prev.room.id === snapshot.id && snapshot.version >= prev.room.version
-        ? { kind: "room", room: snapshot }
-        : prev,
-    );
+    setLoad((prev) => (prev.kind === "room" && prev.room.id === snapshot.id ? withSnapshot(prev, snapshot) : prev));
   });
   useSocketEvent("room:closed", ({ roomId, reason }) => {
     setLoad((prev) =>
@@ -81,6 +102,19 @@ export function RoomPage() {
         : prev,
     );
   });
+
+  const rejoin = async () => {
+    setRejoinBusy(true);
+    try {
+      const joined = await emitAck(socket, "room:join", { code });
+      setLoad((prev) => withSnapshot(prev, joined));
+      setSynced(true);
+    } catch (e) {
+      setLoad({ kind: "error", message: describeError(e) });
+    } finally {
+      setRejoinBusy(false);
+    }
+  };
 
   if (!validCode) return <Notice tone="error">Geçersiz oda kodu.</Notice>;
   if (load.kind === "loading") return <Spinner label="Masaya bağlanılıyor" />;
@@ -91,6 +125,21 @@ export function RoomPage() {
         <Link to="/lobi" className="text-brass-300 underline underline-offset-4">
           Lobiye dön
         </Link>
+      </div>
+    );
+  }
+  if (load.kind === "lost") {
+    return (
+      <div className="flex max-w-lg flex-col gap-4">
+        <Notice>Bu masadaki koltuğun artık senin değil (masadan ayrıldın ya da bağlantın uzun süre koptu).</Notice>
+        <div className="flex flex-wrap gap-3">
+          <Button onClick={rejoin} busy={rejoinBusy} disabled={status !== "connected"}>
+            Tekrar otur
+          </Button>
+          <Link to="/lobi" className="inline-flex h-10 items-center text-brass-300 underline underline-offset-4">
+            Lobiye dön
+          </Link>
+        </div>
       </div>
     );
   }
@@ -107,10 +156,10 @@ export function RoomPage() {
       </div>
     );
   }
-  return <RoomView room={load.room} />;
+  return <RoomView room={load.room} live={synced && status === "connected"} />;
 }
 
-function RoomView({ room }: { room: RoomSnapshot }) {
+function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
   const me = useMe();
   const games = useGames();
   const game = findGame(games.data, room.gameId);
@@ -118,7 +167,7 @@ function RoomView({ room }: { room: RoomSnapshot }) {
   const self = room.members.find((m) => m.userId === myId);
   const isOwner = room.ownerId === myId;
   const announcement = useAnnouncements(room, myId);
-  const { message, act, pending, actionError } = useGame(room);
+  const { message, act, pending, actionError } = useGame(room, live);
 
   const showTable = message && (room.status === "IN_GAME" || message.status === "ACTIVE");
   const nameOf = (seat: number) => {
@@ -147,7 +196,7 @@ function RoomView({ room }: { room: RoomSnapshot }) {
                     view={message.view}
                     nameOf={nameOf}
                     onAction={act}
-                    pending={pending}
+                    pending={pending || !live}
                   />
                 ) : (
                   <p className="text-cream-300">Bu oyunun masası henüz hazır değil.</p>
@@ -163,8 +212,8 @@ function RoomView({ room }: { room: RoomSnapshot }) {
           <Seats room={room} myId={myId} />
         </div>
         <div className="flex flex-col gap-6">
-          <Controls room={room} game={game} self={self} isOwner={isOwner} />
-          {isOwner && room.status === "WAITING" ? <Settings room={room} game={game} /> : null}
+          <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />
+          {isOwner && room.status === "WAITING" ? <Settings room={room} game={game} live={live} /> : null}
         </div>
       </div>
     </div>
@@ -172,36 +221,51 @@ function RoomView({ room }: { room: RoomSnapshot }) {
 }
 
 function RoomHeader({ room, game }: { room: RoomSnapshot; game: GameListItem | undefined }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
+  const inviteUrl = `${window.location.origin}/oda/${room.code}`;
+  const onCopy = async () => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/oda/${room.code}`);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2_000);
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopy("copied");
+      window.setTimeout(() => setCopy("idle"), 2_000);
     } catch {
-      setCopied(false);
+      setCopy("failed");
     }
   };
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="flex flex-col gap-1">
-        <p className="text-sm text-cream-500">
-          {game?.name ?? room.gameId} · {room.visibility === "PUBLIC" ? "Herkese açık" : "Özel"}
-        </p>
-        <h1 className="font-display text-3xl text-cream-50">{room.name}</h1>
-      </div>
-      <div className="flex items-center gap-3">
-        <div className="text-right">
-          <p className="text-xs text-cream-500">Oda kodu</p>
-          <p className="font-mono text-xl tracking-[0.25em] text-brass-300" data-testid="room-code">
-            {room.code}
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-cream-500">
+            {game?.name ?? room.gameId} · {room.visibility === "PUBLIC" ? "Herkese açık" : "Özel"}
           </p>
+          <h1 className="font-display text-3xl text-cream-50">{room.name}</h1>
         </div>
-        <Button variant="secondary" size="sm" onClick={copy}>
-          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          {copied ? "Kopyalandı" : "Bağlantıyı kopyala"}
-        </Button>
+        <div className="flex items-center gap-3">
+          <div className="text-right">
+            <p className="text-xs text-cream-500">Oda kodu</p>
+            <p className="font-mono text-xl tracking-[0.25em] text-brass-300" data-testid="room-code">
+              {room.code}
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={onCopy}>
+            {copy === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            {copy === "copied" ? "Kopyalandı" : "Bağlantıyı kopyala"}
+          </Button>
+        </div>
       </div>
+      {copy === "failed" ? (
+        <div role="alert" className="flex flex-col gap-1.5 text-sm text-cream-300">
+          <span>Kopyalanamadı. Davet bağlantısını elle kopyalayabilirsin:</span>
+          <input
+            readOnly
+            aria-label="Davet bağlantısı"
+            value={inviteUrl}
+            onFocus={(e) => e.currentTarget.select()}
+            className={cn(inputClass, "font-mono text-sm")}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -273,11 +337,13 @@ function Controls({
   game,
   self,
   isOwner,
+  live,
 }: {
   room: RoomSnapshot;
   game: GameListItem | undefined;
   self: RoomMemberView | undefined;
   isOwner: boolean;
+  live: boolean;
 }) {
   const { socket } = useSocket();
   const navigate = useNavigate();
@@ -316,8 +382,11 @@ function Controls({
           <Button
             variant={self.ready ? "secondary" : "primary"}
             busy={busy === "ready"}
+            disabled={!live}
             aria-pressed={self.ready}
-            onClick={() => run("ready", () => emitAck(socket, "room:setReady", { ready: !self.ready }))}
+            onClick={() =>
+              run("ready", () => emitAck(socket, "room:setReady", { ready: !self.ready, roomId: room.id }))
+            }
           >
             {self.ready ? "Hazır değilim" : "Hazırım"}
           </Button>
@@ -326,8 +395,8 @@ function Controls({
           <>
             <Button
               busy={busy === "start"}
-              disabled={startBlocker !== null}
-              onClick={() => run("start", () => emitAck(socket, "room:start", {}))}
+              disabled={startBlocker !== null || !live}
+              onClick={() => run("start", () => emitAck(socket, "room:start", { roomId: room.id }))}
             >
               Oyunu başlat
             </Button>
@@ -347,9 +416,10 @@ function Controls({
                 variant="danger"
                 size="sm"
                 busy={busy === "leave"}
+                disabled={!live}
                 onClick={() =>
                   run("leave", async () => {
-                    await emitAck(socket, "room:leave", {});
+                    await emitAck(socket, "room:leave", { roomId: room.id });
                     void navigate("/lobi");
                   })
                 }
@@ -373,25 +443,44 @@ function Controls({
   );
 }
 
-function Settings({ room, game }: { room: RoomSnapshot; game: GameListItem | undefined }) {
+/**
+ * Owner settings. Untouched fields follow the live snapshot, and only fields that differ from it
+ * are submitted, so a stale tab cannot revert changes made elsewhere.
+ */
+function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem | undefined; live: boolean }) {
   const { socket } = useSocket();
   const ids = { capacity: useId() };
-  const [name, setName] = useState(room.name);
-  const [visibility, setVisibility] = useState<RoomVisibility>(room.visibility);
-  const [capacity, setCapacity] = useState(room.capacity);
+  const [draft, setDraft] = useState<{ name?: string; visibility?: RoomVisibility; capacity?: number }>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const name = draft.name ?? room.name;
+  const visibility = draft.visibility ?? room.visibility;
+  const capacity = draft.capacity ?? room.capacity;
   const minCapacity = Math.max(game?.minPlayers ?? 2, ...room.members.map((m) => m.seat + 1));
   const maxCapacity = game?.maxPlayers ?? room.capacity;
 
+  const edit = (patch: typeof draft) => {
+    setSaved(false);
+    setDraft((d) => ({ ...d, ...patch }));
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
     setError(null);
     setSaved(false);
+    const changes: UpdateRoomSettingsInput = { roomId: room.id };
+    if (name.trim() !== room.name) changes.name = name.trim();
+    if (visibility !== room.visibility) changes.visibility = visibility;
+    if (capacity !== room.capacity) changes.capacity = capacity;
+    if (Object.keys(changes).length === 1) {
+      setDraft({});
+      return;
+    }
+    setBusy(true);
     try {
-      await emitAck(socket, "room:updateSettings", { name: name.trim(), visibility, capacity });
+      await emitAck(socket, "room:updateSettings", changes);
+      setDraft({});
       setSaved(true);
     } catch (e) {
       setError(describeError(e));
@@ -404,12 +493,18 @@ function Settings({ room, game }: { room: RoomSnapshot; game: GameListItem | und
     <Panel aria-labelledby="masa-ayarlari">
       <PanelTitle id="masa-ayarlari">Masa ayarları</PanelTitle>
       <form onSubmit={submit} className="mt-4 flex flex-col gap-4" noValidate>
-        <Field label="Masa adı" name="roomName" maxLength={32} value={name} onChange={(e) => setName(e.target.value)} />
+        <Field
+          label="Masa adı"
+          name="roomName"
+          maxLength={32}
+          value={name}
+          onChange={(e) => edit({ name: e.target.value })}
+        />
         <label className="flex items-center gap-2.5 text-sm">
           <input
             type="checkbox"
             checked={visibility === "PUBLIC"}
-            onChange={(e) => setVisibility(e.target.checked ? "PUBLIC" : "PRIVATE")}
+            onChange={(e) => edit({ visibility: e.target.checked ? "PUBLIC" : "PRIVATE" })}
             className="accent-brass-400"
           />
           Lobide herkese açık listele
@@ -423,7 +518,7 @@ function Settings({ room, game }: { room: RoomSnapshot; game: GameListItem | und
               id={ids.capacity}
               className={inputClass}
               value={capacity}
-              onChange={(e) => setCapacity(Number(e.target.value))}
+              onChange={(e) => edit({ capacity: Number(e.target.value) })}
             >
               {Array.from({ length: maxCapacity - minCapacity + 1 }, (_, i) => minCapacity + i).map((n) => (
                 <option key={n} value={n}>
@@ -437,7 +532,7 @@ function Settings({ room, game }: { room: RoomSnapshot; game: GameListItem | und
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         {saved ? <Notice tone="success">Ayarlar kaydedildi.</Notice> : null}
-        <Button type="submit" variant="secondary" busy={busy}>
+        <Button type="submit" variant="secondary" busy={busy} disabled={!live}>
           Kaydet
         </Button>
       </form>
@@ -487,8 +582,9 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
       const prev = old.get(m.userId);
       if (!prev) messages.push(`${m.displayName} masaya oturdu.`);
       else {
-        if (prev.ready !== m.ready && m.userId !== myId)
+        if (prev.ready !== m.ready && m.userId !== myId) {
           messages.push(`${m.displayName} ${m.ready ? "hazır" : "hazır değil"}.`);
+        }
         if (prev.online !== m.online)
           messages.push(`${m.displayName} ${m.online ? "geri döndü" : "bağlantısı koptu"}.`);
       }
@@ -502,28 +598,44 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
   return text;
 }
 
-/** Latest game projection for this room, kept in sync across reconnects; submits actions with idempotency ids. */
-function useGame(room: RoomSnapshot) {
-  const { socket, status } = useSocket();
+/**
+ * Latest game projection for this room, kept in sync across reconnects. Sync replies never replace
+ * newer data: same-session replies must not be older, and a reply is dropped if a newer sync was
+ * requested or a push for another session arrived meanwhile.
+ */
+function useGame(room: RoomSnapshot, live: boolean) {
+  const { socket } = useSocket();
   const [message, setMessage] = useState<GameStateMessage | null>(null);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const syncSeq = useRef(0);
+  const pushes = useRef(0);
 
   const sync = useCallback(async () => {
+    const seq = ++syncSeq.current;
+    const pushesAtRequest = pushes.current;
+    let latest: GameStateMessage | null;
     try {
-      const latest = await emitAck(socket, "game:sync", {});
-      setMessage(latest);
+      latest = await emitAck(socket, "game:sync", {});
     } catch {
-      // Keep the last known state; the next broadcast or reconnect refreshes it.
+      return; // Keep the last known state; the next broadcast or reconnect refreshes it.
     }
+    if (seq !== syncSeq.current) return;
+    setMessage((prev) => {
+      if (!latest) return pushes.current === pushesAtRequest ? null : prev;
+      if (!prev) return latest;
+      if (prev.gameSessionId === latest.gameSessionId) return latest.version >= prev.version ? latest : prev;
+      return pushes.current === pushesAtRequest ? latest : prev;
+    });
   }, [socket]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: resync when a new game session starts in this room
   useEffect(() => {
-    if (status === "connected") void sync();
-  }, [status, sync, room.gameSessionId]);
+    if (live) void sync();
+  }, [live, sync, room.gameSessionId]);
 
   useSocketEvent("game:state", (next) => {
+    pushes.current += 1;
     setMessage((prev) => {
       if (prev && prev.gameSessionId === next.gameSessionId && next.version < prev.version) return prev;
       return next;

@@ -3,6 +3,7 @@ import {
   EmptyPayloadSchema,
   JoinRoomSchema,
   type RoomClosedReason,
+  RoomTargetSchema,
   SetReadySchema,
   UpdateRoomSettingsSchema,
 } from "@magdurlar/shared";
@@ -157,16 +158,16 @@ export class LobbyGateway {
       }),
     );
 
-    bind(socket, "room:leave", EmptyPayloadSchema, () =>
+    bind(socket, "room:leave", RoomTargetSchema, (input) =>
       this.serial(socket, async () => {
-        const result = await rooms.leave(userId);
+        const result = await rooms.leave(userId, input.roomId);
         await this.afterLeave(userId, result, "left");
         return null;
       }),
     );
 
     bind(socket, "room:setReady", SetReadySchema, async (input) => {
-      const snapshot = await rooms.setReady(userId, input.ready);
+      const snapshot = await rooms.setReady(userId, input.ready, input.roomId);
       realtime.io.to(roomChannel(snapshot.id)).emit("room:state", snapshot);
       return snapshot;
     });
@@ -178,8 +179,8 @@ export class LobbyGateway {
       return snapshot;
     });
 
-    bind(socket, "room:start", EmptyPayloadSchema, async () => {
-      const { gameSessionId, snapshot } = await rooms.start(userId);
+    bind(socket, "room:start", RoomTargetSchema, async (input) => {
+      const { gameSessionId, snapshot } = await rooms.start(userId, input.roomId);
       realtime.io.to(roomChannel(snapshot.id)).emit("room:state", snapshot);
       this.scheduleLobbyBroadcast();
       return { gameSessionId };

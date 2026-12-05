@@ -38,7 +38,16 @@ export type CreateRoomInput = z.input<typeof CreateRoomSchema>;
 export const JoinRoomSchema = z.strictObject({ code: RoomCodeSchema });
 export type JoinRoomInput = z.input<typeof JoinRoomSchema>;
 
-export const SetReadySchema = z.strictObject({ ready: z.boolean() });
+/**
+ * Optional target room for room mutations. When present, the server verifies under the room lock
+ * that the caller is still in this room, so a stale or delayed command cannot act on another room.
+ */
+const TargetRoomId = z.uuid().optional();
+
+export const RoomTargetSchema = z.strictObject({ roomId: TargetRoomId });
+export type RoomTargetInput = z.input<typeof RoomTargetSchema>;
+
+export const SetReadySchema = z.strictObject({ ready: z.boolean(), roomId: TargetRoomId });
 export type SetReadyInput = z.input<typeof SetReadySchema>;
 
 export const UpdateRoomSettingsSchema = z
@@ -46,6 +55,7 @@ export const UpdateRoomSettingsSchema = z
     name: RoomNameSchema.optional(),
     visibility: RoomVisibilitySchema.optional(),
     capacity: CapacitySchema.optional(),
+    roomId: TargetRoomId,
   })
   .refine((v) => v.name !== undefined || v.visibility !== undefined || v.capacity !== undefined, {
     message: "empty_update",

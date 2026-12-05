@@ -5,7 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-PROJECT=${SMOKE_PROJECT:-magdurlar-smoke}
+# A fresh project name per run; an explicit name must not belong to an existing project,
+# because cleanup runs `down -v` on it.
+PROJECT=${SMOKE_PROJECT:-magdurlar-smoke-$(openssl rand -hex 4)}
+if docker compose ls -a -q | grep -qx "$PROJECT"; then
+  echo "refusing to use existing compose project '$PROJECT' (cleanup would delete its volumes)" >&2
+  exit 1
+fi
 PORT=${SMOKE_HTTP_PORT:-18080}
 ORIGIN="http://localhost:${PORT}"
 ENV_FILE=$(mktemp)

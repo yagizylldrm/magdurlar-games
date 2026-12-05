@@ -188,18 +188,18 @@ export class RoomService {
     }
   }
 
-  async leave(userId: string): Promise<LeaveResult> {
+  async leave(userId: string, expectedRoomId?: string): Promise<LeaveResult> {
     const result = await this.prisma.$transaction(async (tx) => {
-      const { room } = await this.lockMembership(tx, userId);
+      const { room } = await this.lockMembership(tx, userId, expectedRoomId);
       return this.removeMemberLocked(tx, room, userId, "player_left");
     }, TX_OPTIONS);
     if (result.abortedGameId) await this.games.afterAbort(result.abortedGameId);
     return result;
   }
 
-  async setReady(userId: string, ready: boolean): Promise<RoomSnapshot> {
+  async setReady(userId: string, ready: boolean, expectedRoomId?: string): Promise<RoomSnapshot> {
     return this.prisma.$transaction(async (tx) => {
-      const { room } = await this.lockMembership(tx, userId);
+      const { room } = await this.lockMembership(tx, userId, expectedRoomId);
       if (room.status !== "WAITING") throw new DomainError("INVALID_STATE", "Oyun sırasında hazır durumu değişmez.");
       await tx.roomMember.update({ where: { userId }, data: { ready } });
       await touch(tx, room.id);
@@ -209,7 +209,7 @@ export class RoomService {
 
   async updateSettings(userId: string, input: UpdateSettings): Promise<RoomSnapshot> {
     return this.prisma.$transaction(async (tx) => {
-      const { room } = await this.lockMembership(tx, userId);
+      const { room } = await this.lockMembership(tx, userId, input.roomId);
       if (room.ownerId !== userId) throw new DomainError("NOT_OWNER", "Bu işlemi yalnızca oda sahibi yapabilir.");
       if (room.status !== "WAITING") throw new DomainError("INVALID_STATE", "Oyun sırasında ayarlar değişmez.");
       if (input.capacity !== undefined) {
@@ -235,9 +235,9 @@ export class RoomService {
     }, TX_OPTIONS);
   }
 
-  async start(userId: string): Promise<{ gameSessionId: string; snapshot: RoomSnapshot }> {
+  async start(userId: string, expectedRoomId?: string): Promise<{ gameSessionId: string; snapshot: RoomSnapshot }> {
     const result = await this.prisma.$transaction(async (tx) => {
-      const { room } = await this.lockMembership(tx, userId);
+      const { room } = await this.lockMembership(tx, userId, expectedRoomId);
       if (room.ownerId !== userId) throw new DomainError("NOT_OWNER", "Oyunu yalnızca oda sahibi başlatabilir.");
       if (room.status !== "WAITING") throw new DomainError("INVALID_STATE", "Oyun zaten başladı.");
       if (!this.games.isAvailable(room.gameId)) {
@@ -361,13 +361,19 @@ export class RoomService {
     if (await tx.roomMember.findUnique({ where: { userId }, select: { id: true } })) throw alreadyInRoom();
   }
 
-  /** Find the caller's room, lock it, and re-verify membership under the lock. */
-  private async lockMembership(tx: Tx, userId: string): Promise<{ room: RoomRow }> {
+  /**
+   * Find the caller's room, lock it, and re-verify membership under the lock. With
+   * `expectedRoomId`, the caller must still be in that specific room.
+   */
+  private async lockMembership(tx: Tx, userId: string, expectedRoomId?: string): Promise<{ room: RoomRow }> {
     const member = await tx.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
     if (!member) throw new DomainError("NOT_IN_ROOM", "Bir odada değilsiniz.");
     const room = await lockRoomById(tx, member.roomId);
     const still = await tx.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
     if (!room || !still || still.roomId !== room.id) throw new DomainError("NOT_IN_ROOM", "Bir odada değilsiniz.");
+    if (expectedRoomId !== undefined && room.id !== expectedRoomId) {
+      throw new DomainError("NOT_IN_ROOM", "Artık bu masada değilsiniz.");
+    }
     return { room };
   }
 

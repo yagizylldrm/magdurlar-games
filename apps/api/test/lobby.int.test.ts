@@ -446,3 +446,44 @@ describe("protocol robustness", () => {
     expect(member.disconnectedAt).not.toBeNull();
   });
 });
+
+describe("review checkpoint 4 regressions", () => {
+  test("room commands addressed to a previous room are refused under the lock", async () => {
+    const [a, b] = await Promise.all([createUser(ctx, "exp_a"), createUser(ctx, "exp_b")]);
+    const sa = await connectSocket(ctx, a.cookie);
+    const sb = await connectSocket(ctx, b.cookie);
+    try {
+      const first = await emitOk<RoomSnapshot>(sa, "room:create", {
+        name: "Birinci",
+        gameId: "tavla",
+        visibility: "PUBLIC",
+        capacity: 2,
+      });
+      await emitOk(sa, "room:leave", { roomId: first.id });
+      const second = await emitOk<RoomSnapshot>(sa, "room:create", {
+        name: "İkinci",
+        gameId: "tavla",
+        visibility: "PRIVATE",
+        capacity: 2,
+      });
+      await emitOk(sb, "room:join", { code: second.code });
+      // A delayed command for the first room must not touch the second one.
+      expect(errorCode(await emit(sa, "room:leave", { roomId: first.id }))).toBe("NOT_IN_ROOM");
+      expect(errorCode(await emit(sa, "room:setReady", { ready: true, roomId: first.id }))).toBe("NOT_IN_ROOM");
+      expect(errorCode(await emit(sa, "room:updateSettings", { visibility: "PUBLIC", roomId: first.id }))).toBe(
+        "NOT_IN_ROOM",
+      );
+      expect(errorCode(await emit(sa, "room:start", { roomId: first.id }))).toBe("NOT_IN_ROOM");
+      const row = await ctx.prisma.room.findUniqueOrThrow({ where: { id: second.id }, include: { members: true } });
+      expect(row.visibility).toBe("PRIVATE");
+      expect(row.members.map((m) => m.userId).sort()).toEqual([a.id, b.id].sort());
+      expect(row.members.every((m) => !m.ready)).toBe(true);
+      // The matching room id works.
+      expect(errorCode(await emit(sa, "room:setReady", { ready: true, roomId: second.id }))).toBeNull();
+      expect(errorCode(await emit(sa, "room:leave", { roomId: "not-a-uuid" }))).toBe("VALIDATION_ERROR");
+    } finally {
+      sa.close();
+      sb.close();
+    }
+  });
+});
