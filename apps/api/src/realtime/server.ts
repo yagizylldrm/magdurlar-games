@@ -2,6 +2,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from "@magdurlar/shar
 import type { FastifyInstance } from "fastify";
 import { Server } from "socket.io";
 import type { Env } from "../env.ts";
+import { isAllowedSocketOrigin } from "./origin.ts";
 
 export interface SocketData {
   userId: string;
@@ -23,9 +24,8 @@ export function createRealtime({ app, env }: { app: FastifyInstance; env: Env })
     pingInterval: 20_000,
     pingTimeout: 20_000,
     cors: undefined,
-    // Same-origin only: reject handshakes from any other Origin (CSWSH protection).
     allowRequest: (req, callback) => {
-      callback(null, req.headers.origin === env.PUBLIC_ORIGIN);
+      callback(null, isAllowedSocketOrigin(req.headers, env.PUBLIC_ORIGIN));
     },
   });
 

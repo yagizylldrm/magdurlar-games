@@ -1,5 +1,21 @@
 import { z } from "zod";
 
+function urlWithProtocols(protocols: string[], label: string) {
+  return z.string().refine(
+    (value) => {
+      try {
+        const url = new URL(value);
+        return protocols.includes(url.protocol) && url.hostname.length > 0;
+      } catch {
+        return false;
+      }
+    },
+    {
+      message: `${label} must be a valid ${protocols.join(" or ")} URL with a host (percent-encode special characters)`,
+    },
+  );
+}
+
 const booleanString = z
   .enum(["true", "false", "1", "0", ""])
   .default("false")
@@ -10,9 +26,9 @@ export const EnvSchema = z
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     HOST: z.string().default("0.0.0.0"),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
-    PUBLIC_ORIGIN: z.url().transform((u) => new URL(u).origin),
-    DATABASE_URL: z.string().min(1),
-    REDIS_URL: z.string().min(1),
+    PUBLIC_ORIGIN: urlWithProtocols(["http:", "https:"], "PUBLIC_ORIGIN").transform((u) => new URL(u).origin),
+    DATABASE_URL: urlWithProtocols(["postgresql:", "postgres:"], "DATABASE_URL"),
+    REDIS_URL: urlWithProtocols(["redis:", "rediss:"], "REDIS_URL"),
     BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
     REGISTRATION_MODE: z.enum(["open", "invite", "closed"]).default("open"),
     REGISTRATION_INVITE_CODE: z.string().default(""),

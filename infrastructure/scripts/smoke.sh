@@ -59,6 +59,13 @@ pass "websocket upgrade through nginx"
 [[ "$(ws_status "https://evil.example")" != "101" ]] || fail "foreign-origin websocket accepted"
 pass "foreign-origin websocket rejected"
 
+poll_status() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$@" "$BASE/socket.io/?EIO=4&transport=polling" || true
+}
+[[ "$(poll_status -H "Sec-Fetch-Site: same-origin")" == "200" ]] || fail "originless same-origin polling handshake"
+[[ "$(poll_status -H "Sec-Fetch-Site: cross-site")" != "200" ]] || fail "cross-site polling handshake accepted"
+pass "polling handshake honours Fetch Metadata"
+
 for svc in postgres redis; do
   cid=$("${COMPOSE[@]}" ps -q "$svc")
   [[ -z "$(docker port "$cid")" ]] || fail "$svc publishes ports"

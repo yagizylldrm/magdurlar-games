@@ -23,7 +23,7 @@ services:
       dockerfile: infrastructure/docker/web.Dockerfile
       target: runtime
     environment:
-      NGINX_REAL_IP_FROM: ${NGINX_REAL_IP_FROM:-0.0.0.0/0}
+      NGINX_REAL_IP_FROM: ${NGINX_REAL_IP_FROM:-172.31.89.1/32}
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     depends_on:
@@ -118,7 +118,13 @@ services:
     restart: unless-stopped
 
 networks:
-  edge: {}
+  edge:
+    ipam:
+      config:
+        # Fixed subnet so nginx can trust CF-Connecting-IP only from the gateway, i.e. traffic
+        # arriving through the host-published port (cloudflared). Containers on this network are not trusted.
+        - subnet: ${EDGE_SUBNET:-172.31.89.0/24}
+          gateway: ${EDGE_GATEWAY:-172.31.89.1}
   internal:
     internal: true
 

@@ -17,6 +17,16 @@ describe("loadEnv", () => {
     expect(env.PORT).toBe(3000);
   });
 
+  test.each([
+    ["PUBLIC_ORIGIN", "file:///tmp/example"],
+    ["PUBLIC_ORIGIN", "javascript:alert(1)"],
+    ["DATABASE_URL", "not a url"],
+    ["DATABASE_URL", "postgresql://u:pa#ss@db:5432/d"],
+    ["REDIS_URL", "http://redis:6379"],
+  ])("rejects unusable %s %p", (key, value) => {
+    expect(() => loadEnv({ ...base, [key]: value })).toThrow(new RegExp(key));
+  });
+
   test("rejects short secrets", () => {
     expect(() => loadEnv({ ...base, BETTER_AUTH_SECRET: "short" })).toThrow(/BETTER_AUTH_SECRET/);
   });
