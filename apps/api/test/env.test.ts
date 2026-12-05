@@ -1,0 +1,44 @@
+import { describe, expect, test } from "bun:test";
+import { loadEnv } from "../src/env.ts";
+
+const base = {
+  PUBLIC_ORIGIN: "https://games.example.test/some/path",
+  DATABASE_URL: "postgresql://u:p@db:5432/d",
+  REDIS_URL: "redis://redis:6379",
+  BETTER_AUTH_SECRET: "x".repeat(40),
+};
+
+describe("loadEnv", () => {
+  test("applies defaults and normalizes the public origin", () => {
+    const env = loadEnv(base);
+    expect(env.PUBLIC_ORIGIN).toBe("https://games.example.test");
+    expect(env.REGISTRATION_MODE).toBe("open");
+    expect(env.ENABLE_TEST_GAMES).toBe(false);
+    expect(env.PORT).toBe(3000);
+  });
+
+  test("rejects short secrets", () => {
+    expect(() => loadEnv({ ...base, BETTER_AUTH_SECRET: "short" })).toThrow(/BETTER_AUTH_SECRET/);
+  });
+
+  test("invite mode requires an invite code", () => {
+    expect(() => loadEnv({ ...base, REGISTRATION_MODE: "invite" })).toThrow(/REGISTRATION_INVITE_CODE/);
+    const env = loadEnv({ ...base, REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "abcdefgh" });
+    expect(env.REGISTRATION_MODE).toBe("invite");
+  });
+
+  test("refuses test games and placeholder secrets in production", () => {
+    expect(() => loadEnv({ ...base, NODE_ENV: "production", ENABLE_TEST_GAMES: "true" })).toThrow(/ENABLE_TEST_GAMES/);
+    const placeholder = `change-me-${"x".repeat(30)}`;
+    expect(() => loadEnv({ ...base, NODE_ENV: "production", BETTER_AUTH_SECRET: placeholder })).toThrow(/placeholder/);
+  });
+
+  test("error messages never echo secret values", () => {
+    expect(() => loadEnv({ ...base, BETTER_AUTH_SECRET: "tiny-secret" })).toThrow();
+    try {
+      loadEnv({ ...base, BETTER_AUTH_SECRET: "tiny-secret" });
+    } catch (error) {
+      expect(String(error)).not.toContain("tiny-secret");
+    }
+  });
+});
