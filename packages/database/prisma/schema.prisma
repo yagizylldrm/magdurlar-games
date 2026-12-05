@@ -1,0 +1,184 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth core tables (+ username plugin fields)
+// ---------------------------------------------------------------------------
+
+model User {
+  id              String    @id
+  name            String
+  email           String    @unique
+  emailVerified   Boolean   @default(false)
+  image           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  username        String?   @unique
+  displayUsername String?
+  sessions        Session[]
+  accounts        Account[]
+  ownedRooms      Room[]
+  membership      RoomMember?
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// Lobby
+// ---------------------------------------------------------------------------
+
+enum RoomVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum RoomStatus {
+  WAITING
+  IN_GAME
+  CLOSED
+}
+
+model Room {
+  id             String         @id @default(uuid()) @db.Uuid
+  /// Join code. Cleared when the room closes so codes can be reused.
+  code           String?        @unique
+  name           String
+  gameId         String
+  visibility     RoomVisibility
+  capacity       Int
+  ownerId        String
+  owner          User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  status         RoomStatus     @default(WAITING)
+  config         Json           @default("{}")
+  version        Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  lastActivityAt DateTime       @default(now())
+  closedAt       DateTime?
+  members        RoomMember[]
+  games          GameSession[]
+
+  @@index([status, visibility])
+  @@map("room")
+}
+
+/// Active membership only. Rows are deleted on leave and when a room closes,
+/// so the unique userId enforces "one seat per user across all rooms".
+model RoomMember {
+  id             String    @id @default(uuid()) @db.Uuid
+  roomId         String    @db.Uuid
+  room           Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seat           Int
+  ready          Boolean   @default(false)
+  joinedAt       DateTime  @default(now())
+  disconnectedAt DateTime?
+
+  @@unique([roomId, seat])
+  @@map("room_member")
+}
+
+// ---------------------------------------------------------------------------
+// Games
+// ---------------------------------------------------------------------------
+
+enum GameStatus {
+  ACTIVE
+  COMPLETED
+  ABORTED
+}
+
+model GameSession {
+  id        String      @id @default(uuid()) @db.Uuid
+  roomId    String      @db.Uuid
+  room      Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  gameId    String
+  status    GameStatus  @default(ACTIVE)
+  /// Monotonic state version; equals the number of accepted actions.
+  version   Int         @default(0)
+  /// Full authoritative state. Server-only: never sent to clients.
+  state     Json
+  config    Json
+  /// [{ seat, userId }] at game start.
+  players   Json
+  outcome   Json?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  endedAt   DateTime?
+  events    GameEvent[]
+
+  @@index([roomId, status])
+  @@map("game_session")
+}
+
+model GameEvent {
+  id            BigInt      @id @default(autoincrement())
+  gameSessionId String      @db.Uuid
+  gameSession   GameSession @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
+  /// State version produced by this event.
+  version       Int
+  actorUserId   String?
+  actionId      String?
+  type          String
+  payload       Json
+  createdAt     DateTime    @default(now())
+
+  @@unique([gameSessionId, version])
+  @@unique([gameSessionId, actorUserId, actionId])
+  @@map("game_event")
+}
