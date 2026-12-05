@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/fraunces/600.css";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+}
+
+:root {
+  color-scheme: dark;
+  background: #14201b;
+  color: #efe6d2;
+}
