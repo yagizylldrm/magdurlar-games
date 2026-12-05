@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type Rng, SeededRng } from "@magdurlar/game-engine";
 import { assertJsonRoundTrip, collectLeaves, findKeyPaths } from "@magdurlar/game-engine/testing";
 import { type CardCode, standardDeck } from "@magdurlar/shared/games/cards";
+import type { PistiHandBreakdown } from "@magdurlar/shared/games/pisti";
 import {
   handBreakdown,
   PistiActionSchema,
@@ -582,6 +583,31 @@ describe("projections", () => {
     expect(findKeyPaths(events.find((e) => e.type === "hand_scored")?.payload, "clubTwo").length).toBe(2);
   });
 
+  test("a stored breakdown with per-card fields (older format) is projected without them", () => {
+    const legacy = {
+      cards: 4,
+      aces: 1,
+      vales: 0,
+      clubTwo: 2,
+      diamondTen: 3,
+      majority: 3,
+      pisti: 10,
+      valePisti: 0,
+      total: 19,
+    } as unknown as PistiHandBreakdown;
+    const s = makeState({ hands: [["C5"], ["C6"]], lastHand: { handNumber: 1, sides: [legacy, legacy] } });
+    const view = game.projectForSpectator(s);
+    expect(view.lastHand?.sides[0]).toEqual({
+      cards: 4,
+      cardPoints: 6,
+      majority: 3,
+      pisti: 10,
+      valePisti: 0,
+      total: 19,
+    });
+    for (const key of ["aces", "vales", "clubTwo", "diamondTen"]) expect(findKeyPaths(view, key)).toEqual([]);
+  });
+
   test("the face-down cards stay hidden before and after they are captured", () => {
     const s = makeState({
       pile: ["C2", "C3", "C4", "H5"],
@@ -633,8 +659,8 @@ describe("projections", () => {
  * Why games end: every hand plays all 52 cards in 48 plays and hands out the 13 fixed card points, so the
  * total score grows by at least 13 per hand and some side reaches any target (at most 151) within a bounded
  * number of hands. The only way to continue past that is an exact tie at the top, which the tie rule plays
- * on; repeated exact ties are possible in principle (so termination holds with probability 1, not by a hard
- * bound), but each needs equal hand totals. The cap is therefore a test budget: the fixed seeds below are
+ * on; repeated exact ties at the top of the cumulative scores are possible in principle (so termination holds
+ * with probability 1, not by a hard bound). The cap is therefore a test budget: the fixed seeds below are
  * deterministic, and exceeding the cap on any of them fails the test.
  */
 const MAX_HANDS = 120;

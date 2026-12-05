@@ -219,6 +219,25 @@ function finishHand(state: PistiState, events: EngineEvent[], rng: Rng): void {
   events.push({ type: "hand_dealt", payload: { handNumber: state.handNumber, dealer: state.dealer } });
 }
 
+/**
+ * Copies only the public breakdown fields out of stored state (never spreads it), so a stored row with
+ * extra per-card fields cannot leak them; a missing subtotal is derived from the other public fields.
+ */
+function projectBreakdown(stored: PistiHandBreakdown): PistiHandBreakdown {
+  const cardPoints =
+    typeof stored.cardPoints === "number"
+      ? stored.cardPoints
+      : stored.total - stored.majority - stored.pisti - stored.valePisti;
+  return {
+    cards: stored.cards,
+    cardPoints,
+    majority: stored.majority,
+    pisti: stored.pisti,
+    valePisti: stored.valePisti,
+    total: stored.total,
+  };
+}
+
 function publicView(state: PistiState): PistiSpectatorView {
   return {
     phase: state.phase,
@@ -238,7 +257,7 @@ function publicView(state: PistiState): PistiSpectatorView {
     pistis: state.pistis.map((p) => ({ ...p })),
     scores: [...state.scores],
     lastHand: state.lastHand
-      ? { handNumber: state.lastHand.handNumber, sides: state.lastHand.sides.map((s) => ({ ...s })) }
+      ? { handNumber: state.lastHand.handNumber, sides: state.lastHand.sides.map(projectBreakdown) }
       : null,
     lastCapture: state.lastCapture ? { ...state.lastCapture } : null,
   };
