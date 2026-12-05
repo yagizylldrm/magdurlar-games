@@ -13,7 +13,11 @@ fi
 # project-labelled volume, because cleanup runs `down -v` on it. Abort if Docker can't be queried.
 PROJECT=${E2E_PROJECT:-magdurlar-e2e-$(openssl rand -hex 4)}
 existing_projects=$(docker compose ls -a -q) || { echo "cannot list compose projects" >&2; exit 1; }
-existing_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT") || {
+# Labelled volumes, plus unlabelled ones Compose would adopt by name (<project>_<volume>).
+existing_volumes=$(
+  docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" &&
+    docker volume ls -q --filter "name=^${PROJECT}_"
+) || {
   echo "cannot list docker volumes" >&2
   exit 1
 }

@@ -62,6 +62,8 @@ export function RoomPage() {
   const [synced, setSynced] = useState(false);
   const [rejoinBusy, setRejoinBusy] = useState(false);
   const hadSeat = useRef(false);
+  /** Set when this account leaves a room (e.g. in another tab) while this page is still attaching. */
+  const leftWhileAttaching = useRef(false);
   /** Newest push for this room received while still attaching; applied when the sync ack lands. */
   const early = useRef<RoomSnapshot | null>(null);
   const attach = useCallback((snapshot: RoomSnapshot) => {
@@ -92,7 +94,7 @@ export function RoomPage() {
         if (current && current.code === code) return attach(current);
         if (current) return setLoad({ kind: "elsewhere", room: current });
         // Joining from a link happens once; a seat lost later (left elsewhere, grace expired) needs an explicit rejoin.
-        if (hadSeat.current) return setLoad({ kind: "lost", message: LOST_TEXT.default });
+        if (hadSeat.current || leftWhileAttaching.current) return setLoad({ kind: "lost", message: LOST_TEXT.default });
         const joined = await emitAck(socket, "room:join", { code });
         if (active) attach(joined);
       } catch (e) {
@@ -110,6 +112,7 @@ export function RoomPage() {
     setLoad((prev) => (prev.kind === "room" && prev.room.id === snapshot.id ? withSnapshot(prev, snapshot) : prev));
   });
   useSocketEvent("room:closed", ({ roomId, reason }) => {
+    if (!synced) leftWhileAttaching.current = true;
     setLoad((prev) => {
       if (prev.kind !== "room" || prev.room.id !== roomId) return prev;
       // The room may still be open (left in another tab, grace expired): offer an explicit rejoin.
@@ -618,10 +621,19 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
   return text;
 }
 
-/** Which of two projections is current: a newer session wins; within a session, the higher version. */
-function newerGame(prev: GameStateMessage | null, next: GameStateMessage): GameStateMessage {
+/**
+ * Which of two projections is current. Within a session, the higher version. Across sessions, the
+ * room snapshot's active session is authoritative; otherwise the later-started session wins.
+ */
+function newerGame(
+  prev: GameStateMessage | null,
+  next: GameStateMessage,
+  activeSessionId: string | null,
+): GameStateMessage {
   if (!prev) return next;
   if (prev.gameSessionId === next.gameSessionId) return next.version >= prev.version ? next : prev;
+  if (activeSessionId === next.gameSessionId) return next;
+  if (activeSessionId === prev.gameSessionId) return prev;
   return next.startedAt > prev.startedAt ? next : prev;
 }
 
@@ -635,10 +647,13 @@ function useGame(room: RoomSnapshot, live: boolean) {
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const activeSession = useRef(room.gameSessionId);
+  activeSession.current = room.gameSessionId;
+
   const sync = useCallback(async () => {
     try {
       const latest = await emitAck(socket, "game:sync", {});
-      if (latest) setMessage((prev) => newerGame(prev, latest));
+      if (latest) setMessage((prev) => newerGame(prev, latest, activeSession.current));
     } catch {
       // Keep the last known state; the next broadcast or reconnect refreshes it.
     }
@@ -650,7 +665,7 @@ function useGame(room: RoomSnapshot, live: boolean) {
   }, [live, sync, room.gameSessionId]);
 
   useSocketEvent("game:state", (next) => {
-    setMessage((prev) => newerGame(prev, next));
+    setMessage((prev) => newerGame(prev, next, activeSession.current));
     setActionError(null);
   });
 

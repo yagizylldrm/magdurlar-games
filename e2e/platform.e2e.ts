@@ -40,18 +40,18 @@ function captureRealtime(page: Page): Capture {
       if (typeof frame.payload === "string") capture.traffic.push(frame.payload);
     });
   });
-  page.on("response", (response) => {
-    if (!response.url().includes("/socket.io/") || response.request().method() !== "GET") return;
+  // Bodies are read only for requests that finished; failed or cancelled ones delivered nothing.
+  page.on("requestfinished", (request) => {
+    if (!request.url().includes("/socket.io/") || request.method() !== "GET") return;
     capture.reads.push(
-      response.finished().then(async (failed) => {
-        // An aborted request (e.g. navigating away) delivered nothing to the page either.
-        if (failed) return;
+      (async () => {
         try {
-          capture.traffic.push(await response.text());
+          const response = await request.response();
+          if (response) capture.traffic.push(await response.text());
         } catch (error) {
-          capture.failures.push(`${response.url()}: ${String(error)}`);
+          capture.failures.push(`${request.url()}: ${String(error)}`);
         }
-      }),
+      })(),
     );
   });
   return capture;
