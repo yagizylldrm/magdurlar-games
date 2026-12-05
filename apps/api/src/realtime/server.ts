@@ -41,14 +41,14 @@ export interface Realtime {
   revalidateAll(): Promise<void>;
   isUserOnline(userId: string): boolean;
   /**
-   * Emit private data (e.g. a player's hand) to each of the user's sockets whose session has not
-   * expired; sockets with an expired session are disconnected instead of receiving it.
+   * Emit private data (e.g. a player's hand) only to the user's sockets whose session is still valid
+   * in Postgres at send time; sockets with a revoked or expired session are disconnected instead.
    */
   emitPrivate<E extends keyof ServerToClientEvents>(
     userId: string,
     event: E,
     ...args: Parameters<ServerToClientEvents[E]>
-  ): void;
+  ): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -143,18 +143,18 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
     isUserOnline(userId) {
       return (io.of("/").adapter.rooms.get(userChannel(userId))?.size ?? 0) > 0;
     },
-    emitPrivate(userId, event, ...args) {
+    async emitPrivate(userId, event, ...args) {
       const ids = io.of("/").adapter.rooms.get(userChannel(userId));
       if (!ids) return;
-      const now = Date.now();
-      for (const id of [...ids]) {
+      const recipients = [...ids].flatMap((id) => {
         const socket = io.of("/").sockets.get(id);
-        if (!socket) continue;
-        if (socket.data.sessionExpiresAt <= now) {
-          endSession(socket.data.sessionId, "expired");
-          continue;
-        }
-        socket.emit(event, ...args);
+        return socket ? [socket] : [];
+      });
+      // Authoritative check against Postgres (also refreshes cached expiries of valid sockets).
+      await revalidate(recipients);
+      const now = Date.now();
+      for (const socket of recipients) {
+        if (socket.connected && socket.data.sessionExpiresAt > now) socket.emit(event, ...args);
       }
     },
     async close() {

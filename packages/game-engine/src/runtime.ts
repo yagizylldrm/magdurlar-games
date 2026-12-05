@@ -11,6 +11,8 @@ export interface CommitRequest {
   state: unknown;
   events: EngineEvent[];
   outcome: GameOutcome | null;
+  /** Opaque caller context from `SubmitRequest.context` (e.g. the server-derived auth session id). */
+  context?: Readonly<Record<string, string>>;
 }
 
 /** Thrown by persistence when the stored version moved on (another writer or an abort). */
@@ -43,6 +45,8 @@ export interface SubmitRequest {
    * (e.g. "the caller's session is still valid"). Returning false rejects with UNAUTHENTICATED.
    */
   guard?: () => Promise<boolean>;
+  /** Passed through unchanged to `CommitRequest.context` so persistence can re-check it atomically. */
+  context?: Readonly<Record<string, string>>;
 }
 
 export type SubmitResult =
@@ -177,6 +181,7 @@ export class GameRuntime {
         state: nextState,
         events: next.events,
         outcome,
+        ...(request.context ? { context: request.context } : {}),
       });
     } catch (error) {
       if (error instanceof DuplicateActionError) {

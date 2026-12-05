@@ -215,16 +215,18 @@ export class GameService implements GameLauncher {
       actionId: envelope.actionId,
       expectedVersion: envelope.expectedVersion,
       action: envelope.action,
-      // Re-checked inside the runtime queue, right before the action is processed.
+      // Early check inside the runtime queue; the commit transaction re-checks it under lock.
       guard: async () => (await this.deps.sessions.currentExpiry(sessionId)) !== null,
+      context: { sessionId },
     });
     if (runtime.isStale) this.runtimes.delete(session.id);
     if (!result.ok) throw new DomainError(result.code, result.message, { version: result.version });
 
-    await this.broadcast(session.id);
+    // The move is committed: from here on, failures are logged and never turn into an error ack.
+    if (result.outcome) this.runtimes.delete(session.id);
+    await this.notify("game broadcast failed", session.id, () => this.broadcast(session.id));
     if (result.outcome) {
-      this.runtimes.delete(session.id);
-      await this.onRoomChanged(session.roomId);
+      await this.notify("room update after game end failed", session.id, () => this.onRoomChanged(session.roomId));
     }
     return { version: result.version };
   }
@@ -282,13 +284,21 @@ export class GameService implements GameLauncher {
     if (!session) return;
     for (const player of session.players as unknown as StoredPlayer[]) {
       const message = await this.messageFor(gameSessionId, player.seat);
-      if (message) this.deps.realtime.emitPrivate(player.userId, "game:state", message);
+      if (message) await this.deps.realtime.emitPrivate(player.userId, "game:state", message);
     }
   }
 
   // ---------------------------------------------------------------------------
   // Internals
   // ---------------------------------------------------------------------------
+
+  private async notify(message: string, gameSessionId: string, task: () => Promise<void>): Promise<void> {
+    try {
+      await task();
+    } catch (error) {
+      this.deps.log.error({ err: error, gameSessionId }, message);
+    }
+  }
 
   private async activeSessionFor(userId: string) {
     const member = await this.deps.prisma.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
@@ -363,6 +373,17 @@ export class GameService implements GameLauncher {
       await this.deps.prisma.$transaction(async (tx) => {
         const room = await lockRoomById(tx, roomId);
         if (room?.status !== "IN_GAME") throw new StaleStateError("game no longer active");
+        // Re-check the actor's auth session under lock: FOR SHARE orders this write against a
+        // concurrent sign-out/revocation (which deletes the row).
+        const sessionId = request.context?.sessionId;
+        if (sessionId) {
+          const rows = await tx.$queryRaw<{ expiresAt: Date }[]>`
+            SELECT "expiresAt" FROM "session" WHERE "id" = ${sessionId} FOR SHARE`;
+          const expiresAt = rows[0]?.expiresAt;
+          if (!expiresAt || expiresAt.getTime() <= Date.now()) {
+            throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
+          }
+        }
         const updated = await tx.gameSession.updateMany({
           where: { id: gameSessionId, version: request.previousVersion, status: "ACTIVE" },
           data: {

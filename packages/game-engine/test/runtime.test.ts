@@ -57,7 +57,12 @@ class MemoryPersistence implements RuntimePersistence {
   commits: CommitRequest[] = [];
   failNext: Error | null = null;
   delayMs = 0;
+  /** When set, commit waits for it (holds an action in flight). */
+  gate: Promise<void> | null = null;
+  entered = 0;
   async commit(request: CommitRequest): Promise<void> {
+    this.entered += 1;
+    if (this.gate) await this.gate;
     if (this.delayMs) await Bun.sleep(this.delayMs);
     if (this.failNext) {
       const error = this.failNext;
@@ -131,25 +136,39 @@ describe("GameRuntime", () => {
     });
   });
 
-  test("a failing guard rejects inside the queue without changing state", async () => {
+  test("the guard runs inside the queue: an action queued behind one in flight is rejected after revocation", async () => {
     const { runtime, persistence } = makeRuntime();
-    let valid = true;
+    let release = () => {};
+    persistence.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let secondSessionValid = true;
     const first = runtime.submit(0, {
       actionId: id(),
       expectedVersion: 0,
       action: { add: 1 },
-      guard: async () => valid,
+      guard: async () => true,
     });
+    while (persistence.entered === 0) await Bun.sleep(1); // first action is now held at persistence
     const second = runtime.submit(1, {
       actionId: id(),
       expectedVersion: 1,
       action: { add: 1 },
-      guard: async () => valid,
+      guard: async () => secondSessionValid,
     });
-    valid = false;
-    expect(await first).toMatchObject({ ok: false, code: "UNAUTHENTICATED" });
-    expect(await second).toMatchObject({ ok: false, code: "UNAUTHENTICATED" });
-    expect(persistence.commits).toHaveLength(0);
+    await Bun.sleep(5);
+    secondSessionValid = false; // revoked while queued behind the in-flight action
+    persistence.gate = null;
+    release();
+    expect(await first).toMatchObject({ ok: true, version: 1 });
+    expect(await second).toMatchObject({ ok: false, code: "UNAUTHENTICATED", version: 1 });
+    expect(persistence.commits.map((c) => c.version)).toEqual([1]);
+  });
+
+  test("submit context is passed through to persistence", async () => {
+    const { runtime, persistence } = makeRuntime();
+    await runtime.submit(0, { actionId: id(), expectedVersion: 0, action: { add: 1 }, context: { sessionId: "s1" } });
+    expect(persistence.commits[0]?.context).toEqual({ sessionId: "s1" });
   });
 
   test("a throwing apply or failing persistence leaves state untouched", async () => {

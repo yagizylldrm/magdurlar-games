@@ -357,14 +357,12 @@ describe("review checkpoint 3 regressions", () => {
     expect(await emitOk(a.socket, "game:sync", {})).toBeNull();
   });
 
-  test("sockets with an expired session never receive private projections", async () => {
+  test("sockets whose session was revoked in the database never receive private projections", async () => {
     const { seats } = await startFixture(2, { bidding: false });
     const actor = active(seats);
     const victim = seats.find((s) => s !== actor) as Seat;
-    // White-box: mark the victim's socket session as expired in the server's socket data.
-    for (const socket of ctx.server.realtime.io.of("/").sockets.values()) {
-      if (socket.data.userId === victim.user.id) socket.data.sessionExpiresAt = 0;
-    }
+    // Revoke directly in Postgres (no socket revalidation has run yet; the socket's cached expiry is still valid).
+    await ctx.prisma.session.deleteMany({ where: { userId: victim.user.id } });
     const before = victim.received.filter((r) => r.event === "game:state").length;
     const msg = actor.latest as Msg;
     await emitOk(actor.socket, "game:action", {
@@ -375,6 +373,45 @@ describe("review checkpoint 3 regressions", () => {
     });
     await until(() => victim.socket.disconnected);
     expect(victim.received.filter((r) => r.event === "game:state").length).toBe(before);
+  });
+
+  test("a move waiting for the room lock is refused if the session is revoked meanwhile", async () => {
+    const { seats, room } = await startFixture(2, { bidding: false });
+    const actor = active(seats);
+    const msg = actor.latest as Msg;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked = () => {};
+    const lockTaken = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // Another transaction holds the room lock (as a concurrent lobby operation would).
+    const holder = ctx.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM room WHERE id = ${room.id} FOR UPDATE`;
+        locked();
+        await held;
+      },
+      { timeout: 10_000 },
+    );
+    await lockTaken;
+    const pending = emit(actor.socket, "game:action", {
+      gameSessionId: msg.gameSessionId,
+      actionId: crypto.randomUUID(),
+      expectedVersion: msg.version,
+      action: chooseAction(msg.view),
+    });
+    await Bun.sleep(300); // the action passes the queue guard and blocks on the room lock
+    // Sign-out while the move waits: delete the actor's session from a separate connection.
+    const revoke = ctx.prisma.session.deleteMany({ where: { userId: actor.user.id } });
+    await Bun.sleep(50);
+    release();
+    await holder;
+    await revoke;
+    expect(errorCode(await pending)).toBe("UNAUTHENTICATED");
+    expect((await ctx.prisma.gameSession.findFirstOrThrow()).version).toBe(msg.version);
   });
 });
 
