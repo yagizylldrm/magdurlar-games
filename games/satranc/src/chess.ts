@@ -306,7 +306,9 @@ export function parseFen(fen: string): Position {
   if (castling === undefined || !/^(-|K?Q?k?q?)$/.test(castling)) throw new Error("invalid FEN castling");
   if (ep === undefined || !/^(-|[a-h][36])$/.test(ep)) throw new Error("invalid FEN en passant");
   for (const field of [half, full]) {
-    if (field !== undefined && !/^\d{1,4}$/.test(field)) throw new Error("invalid FEN move counter");
+    if (field !== undefined && (!/^\d+$/.test(field) || !Number.isSafeInteger(Number(field)))) {
+      throw new Error("invalid FEN move counter");
+    }
   }
   if (board.filter((p) => p === "K").length !== 1 || board.filter((p) => p === "k").length !== 1) {
     throw new Error("invalid FEN kings");

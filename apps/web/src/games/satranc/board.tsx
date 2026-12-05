@@ -44,6 +44,11 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
     setPromotion(null);
   }, [message.version]);
 
+  // An incoming offer supersedes a draw confirmation this player had open.
+  useEffect(() => {
+    if (view.drawOffer !== null) setConfirm((c) => (c === "draw" ? null : c));
+  }, [view.drawOffer]);
+
   const targets = new Set(
     selected === null
       ? []

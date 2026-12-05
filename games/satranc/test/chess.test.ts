@@ -39,6 +39,12 @@ describe("FEN", () => {
       expect(toFen(parseFen(fen))).toBe(fen);
     }
   });
+  test("accepts large move counters and keeps them round-tripping", () => {
+    const fen = "4k3/8/8/8/8/8/8/4K3 b - - 0 9999";
+    const next = makeMove(parseFen(fen), { from: 60, to: 59, piece: "k", captured: null });
+    expect(toFen(next)).toBe("3k4/8/8/8/8/8/8/4K3 w - - 1 10000");
+    expect(toFen(parseFen(toFen(next)))).toBe(toFen(next));
+  });
   test("defaults missing clocks and records the en passant square", () => {
     const pos = parseFen("4k3/8/8/3pP3/8/8/8/4K3 w - d6");
     expect(pos.halfmove).toBe(0);
