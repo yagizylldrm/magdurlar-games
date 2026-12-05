@@ -79,6 +79,18 @@ async function startFixture(
   return { seats, room };
 }
 
+async function waitForLockWaiter(timeoutMs = 3_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const [row] = await ctx.prisma.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+    if ((row?.n ?? 0n) > 0n) return;
+    if (Date.now() > deadline) throw new Error("no transaction is waiting on a lock");
+    await Bun.sleep(10);
+  }
+}
+
 async function until(predicate: () => boolean, timeoutMs = 3_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!predicate()) {
@@ -403,13 +415,12 @@ describe("review checkpoint 3 regressions", () => {
       expectedVersion: msg.version,
       action: chooseAction(msg.view),
     });
-    await Bun.sleep(300); // the action passes the queue guard and blocks on the room lock
-    // Sign-out while the move waits: delete the actor's session from a separate connection.
-    const revoke = ctx.prisma.session.deleteMany({ where: { userId: actor.user.id } });
-    await Bun.sleep(50);
+    // Wait until the move has passed the queue guard and is observably blocked on the room lock.
+    await waitForLockWaiter();
+    // Sign-out while the move waits (completes before the lock is released).
+    await ctx.prisma.session.deleteMany({ where: { userId: actor.user.id } });
     release();
     await holder;
-    await revoke;
     expect(errorCode(await pending)).toBe("UNAUTHENTICATED");
     expect((await ctx.prisma.gameSession.findFirstOrThrow()).version).toBe(msg.version);
   });

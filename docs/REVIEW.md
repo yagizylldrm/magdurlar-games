@@ -69,3 +69,14 @@ d078730`):
 
 Results: lint pass, typecheck pass, `bun test` 116/0, `bun run test:integration` 70/0, build plus leak check pass.
 Report only remaining or newly introduced defects of high or critical severity, plus medium ones in the changed lines.
+
+### Checkpoint 3 outcome
+
+Follow-up round 2 reported 4 medium findings and no critical or high ones. All four were verified and fixed without a further review round (the round limit was reached):
+
+1. `emitPrivate` holds `FOR SHARE` on recipient session rows while emitting.
+2. Post-commit notifications run after the ack (next macrotask), serialized per game via `KeyedQueue`.
+3. `broadcast` isolates failures per recipient.
+4. The lock regression test waits for a `pg_stat_activity` lock waiter and finishes revocation before releasing. A mutation check confirmed it fails without the commit-time re-check.
+
+Results: lint, typecheck, build and leak check pass; `bun test` 116/0; `bun run test:integration` 70/0 on 3 consecutive runs.

@@ -29,7 +29,7 @@
 - [x] Engine types, runtime, RNG, helpers, registry, fixture game
 - [x] API GameService (persistence, projections, sync, restart rehydration)
 - [x] Integrity, isolation, RNG tests (engine 32, fixture 12, API games 8)
-- [ ] Codex review #3
+- [x] Codex review #3 (+2 follow-up rounds, all findings fixed)
 
 ## M5 — Frontend
 

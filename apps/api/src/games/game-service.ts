@@ -23,6 +23,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { z } from "zod";
 import type { SessionResolver } from "../auth/session.ts";
 import { DomainError } from "../errors.ts";
+import { KeyedQueue } from "../infra/keyed-queue.ts";
 import { finishRoomGame, lockRoomById } from "../lobby/room-service.ts";
 import type { Realtime } from "../realtime/server.ts";
 import type { GameLauncher, GameLimits, GamePlayer } from "./launcher.ts";
@@ -55,6 +56,7 @@ export interface GameServiceDeps {
 export class GameService implements GameLauncher {
   private readonly runtimes = new Map<string, GameRuntime>();
   private readonly loading = new Map<string, Promise<GameRuntime | null>>();
+  private readonly notifications = new KeyedQueue();
   /** Set by the composition root: re-broadcast room state after a game ends. */
   onRoomChanged: (roomId: string) => Promise<void> = async () => {};
 
@@ -222,12 +224,17 @@ export class GameService implements GameLauncher {
     if (runtime.isStale) this.runtimes.delete(session.id);
     if (!result.ok) throw new DomainError(result.code, result.message, { version: result.version });
 
-    // The move is committed: from here on, failures are logged and never turn into an error ack.
+    // The move is committed. Notifications run after the ack is sent (next macrotask), serialized per
+    // game so clients see versions in order; their failures are logged and never affect the ack.
     if (result.outcome) this.runtimes.delete(session.id);
-    await this.notify("game broadcast failed", session.id, () => this.broadcast(session.id));
-    if (result.outcome) {
-      await this.notify("room update after game end failed", session.id, () => this.onRoomChanged(session.roomId));
-    }
+    const outcome = result.outcome;
+    void this.notifications.run(session.id, async () => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await this.notify("game broadcast failed", session.id, () => this.broadcast(session.id));
+      if (outcome) {
+        await this.notify("room update after game end failed", session.id, () => this.onRoomChanged(session.roomId));
+      }
+    });
     return { version: result.version };
   }
 
@@ -283,8 +290,11 @@ export class GameService implements GameLauncher {
     });
     if (!session) return;
     for (const player of session.players as unknown as StoredPlayer[]) {
-      const message = await this.messageFor(gameSessionId, player.seat);
-      if (message) await this.deps.realtime.emitPrivate(player.userId, "game:state", message);
+      // One recipient's failure must not stop delivery to the others.
+      await this.notify("game state delivery failed", gameSessionId, async () => {
+        const message = await this.messageFor(gameSessionId, player.seat);
+        if (message) await this.deps.realtime.emitPrivate(player.userId, "game:state", message);
+      });
     }
   }
 

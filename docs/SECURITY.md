@@ -33,3 +33,6 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - Transitions are serialized per game and persisted atomically (state + event) with a version check before broadcast. Duplicate `actionId`s and stale versions are rejected.
 - Production randomness is `crypto.getRandomValues` with rejection sampling (unbiased). Seeded RNG exists for tests only, and the registry refuses it in production.
 - `apps/web` cannot import the game engine, games or database (Biome rule plus a bundle marker scan in `bun run build`).
+- Seats come only from `game_session.players` for the authenticated user. Actions must name the current `gameSessionId`, so a delayed action cannot land in a rematch. Duplicate ids are scoped per seat (memory and DB constraint).
+- The actor's auth session is checked when the action enters the runtime queue, and again inside the commit transaction after the room lock (`FOR SHARE` on the session row orders the commit against sign-out).
+- Private projections go only to the owner's `user:<id>` sockets, after a Postgres check of each socket's session held under `FOR SHARE` while emitting. Revoked or expired sockets are disconnected instead. `game:sync` requires current membership in the same query.

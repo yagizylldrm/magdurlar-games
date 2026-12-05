@@ -150,12 +150,27 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
         const socket = io.of("/").sockets.get(id);
         return socket ? [socket] : [];
       });
-      // Authoritative check against Postgres (also refreshes cached expiries of valid sockets).
-      await revalidate(recipients);
-      const now = Date.now();
-      for (const socket of recipients) {
-        if (socket.connected && socket.data.sessionExpiresAt > now) socket.emit(event, ...args);
-      }
+      if (recipients.length === 0) return;
+      const sessionIds = [...new Set(recipients.map((s) => s.data.sessionId))];
+      const ended = new Set<string>();
+      // Authoritative check in Postgres. FOR SHARE holds the session rows until the (synchronous)
+      // emits are queued, so a concurrent sign-out/revocation is ordered strictly before or after.
+      await prisma.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<{ id: string; expiresAt: Date }[]>`
+          SELECT "id", "expiresAt" FROM "session" WHERE "id" = ANY(${sessionIds}) FOR SHARE`;
+        const valid = new Map(rows.map((r) => [r.id, r.expiresAt.getTime()]));
+        const now = Date.now();
+        for (const socket of recipients) {
+          const expiresAt = valid.get(socket.data.sessionId);
+          if (expiresAt === undefined || expiresAt <= now) {
+            ended.add(socket.data.sessionId);
+            continue;
+          }
+          socket.data.sessionExpiresAt = expiresAt;
+          if (socket.connected) socket.emit(event, ...args);
+        }
+      });
+      for (const sessionId of ended) endSession(sessionId, "expired");
     },
     async close() {
       clearInterval(interval);
