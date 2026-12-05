@@ -27,15 +27,14 @@ export interface PistiCounts {
   vale: number;
 }
 
-/** Points one side earned in a finished hand. */
+/**
+ * Points one side earned in a finished hand. Card points are given only as a subtotal (As, Vale, ♣2, ♦10)
+ * so the breakdown never tells which side holds a specific card (e.g. a face-down ♣2).
+ */
 export interface PistiHandBreakdown {
   cards: number;
-  aces: number;
-  vales: number;
-  /** Sinek 2 (♣2): 2 points when captured. */
-  clubTwo: number;
-  /** Karo 10 (♦10): 3 points when captured. */
-  diamondTen: number;
+  /** As 1 each, Vale 1 each, Sinek 2 (♣2) 2, Karo 10 (♦10) 3. */
+  cardPoints: number;
   /** 3 for the unique card majority, else 0. */
   majority: number;
   /** 10 per pişti. */

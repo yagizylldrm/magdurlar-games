@@ -101,14 +101,12 @@ test("two players play Pişti with private hands", async ({ browser }) => {
     const otherHands = new Map(
       (own.get(other)?.messages ?? []).map((m) => [m.version, (m.view as PistiViewLike).hand]),
     );
-    for (const m of own.get(p)?.messages ?? []) {
-      const json = JSON.stringify(m.view);
-      for (const card of otherHands.get(m.version) ?? [])
-        expect(json, `v${m.version} leaks ${card}`).not.toContain(`"${card}"`);
-    }
+    // Every captured push and sync reply (not the per-version deduplicated list), so none is skipped.
     for (const r of await gameMessages(p)) {
       const json = JSON.stringify(r.message);
       for (const key of HIDDEN_KEYS) expect(json).not.toContain(key);
+      for (const card of otherHands.get(r.message.version) ?? [])
+        expect(json, `v${r.message.version} (${r.source}) leaks ${card}`).not.toContain(`"${card}"`);
     }
   }
 });

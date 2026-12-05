@@ -78,7 +78,7 @@ function Breakdown({ row }: { row: PistiHandBreakdown }) {
   return (
     <>
       <td className="px-2 py-1 text-right">{row.cards}</td>
-      <td className="px-2 py-1 text-right">{row.aces + row.vales + row.clubTwo + row.diamondTen}</td>
+      <td className="px-2 py-1 text-right">{row.cardPoints}</td>
       <td className="px-2 py-1 text-right">{row.majority}</td>
       <td className="px-2 py-1 text-right">{row.pisti + row.valePisti}</td>
       <td className="px-2 py-1 text-right font-medium text-cream-50">{row.total}</td>

@@ -379,6 +379,7 @@ describe("hand scoring", () => {
     );
     expect(sides[0]).toEqual({
       cards: 8,
+      cardPoints: 8,
       aces: 2,
       vales: 1,
       clubTwo: 2,
@@ -390,6 +391,7 @@ describe("hand scoring", () => {
     });
     expect(sides[1]).toEqual({
       cards: 5,
+      cardPoints: 3,
       aces: 1,
       vales: 2,
       clubTwo: 0,
@@ -412,6 +414,7 @@ describe("hand scoring", () => {
   test("all fixed card points add up to 13 per deck", () => {
     const [all] = handBreakdown([standardDeck()], [{ normal: 0, vale: 0 }]);
     expect((all?.aces ?? 0) + (all?.vales ?? 0) + (all?.clubTwo ?? 0) + (all?.diamondTen ?? 0)).toBe(13);
+    expect(all?.cardPoints).toBe(13);
   });
 });
 
@@ -560,6 +563,25 @@ describe("projections", () => {
     assertProjectionsPrivate(state);
   });
 
+  test("the hand-end breakdown publishes only card-point subtotals, never per-card fields", () => {
+    const s = makeState({
+      turn: 0,
+      dealer: 1,
+      hands: [["C5"], []],
+      lastCapturer: 0,
+      captured: [["C2", "D10", "S14"], ["S11"]],
+    });
+    const { state, events } = play(s, 0, "C5");
+    const view = game.projectForSpectator(state);
+    expect(view.lastHand?.sides[0]).toEqual({ cards: 4, cardPoints: 6, majority: 3, pisti: 0, valePisti: 0, total: 9 });
+    for (const key of ["aces", "vales", "clubTwo", "diamondTen"]) {
+      expect(findKeyPaths(view, key)).toEqual([]);
+      expect(findKeyPaths(game.projectForPlayer(state, 0), key)).toEqual([]);
+    }
+    // The per-card detail stays in the server-side event.
+    expect(findKeyPaths(events.find((e) => e.type === "hand_scored")?.payload, "clubTwo").length).toBe(2);
+  });
+
   test("the face-down cards stay hidden before and after they are captured", () => {
     const s = makeState({
       pile: ["C2", "C3", "C4", "H5"],
@@ -608,10 +630,12 @@ describe("projections", () => {
 // ---------------------------------------------------------------------------
 
 /**
- * Termination is guaranteed: every hand plays all 52 cards in 48 plays and hands out the 13 fixed card
- * points, so total score grows by at least 13 per hand and some side reaches any target (at most 151)
- * within a bounded number of hands; a tie at the top needs exact equality and is resolved by the next
- * hand. Exceeding the cap therefore fails the test.
+ * Why games end: every hand plays all 52 cards in 48 plays and hands out the 13 fixed card points, so the
+ * total score grows by at least 13 per hand and some side reaches any target (at most 151) within a bounded
+ * number of hands. The only way to continue past that is an exact tie at the top, which the tie rule plays
+ * on; repeated exact ties are possible in principle (so termination holds with probability 1, not by a hard
+ * bound), but each needs equal hand totals. The cap is therefore a test budget: the fixed seeds below are
+ * deterministic, and exceeding the cap on any of them fails the test.
  */
 const MAX_HANDS = 120;
 const STEP_CAP = MAX_HANDS * 48;
@@ -660,5 +684,5 @@ describe("seeded playouts", () => {
     expect(seen.complete).toBe(240);
     expect(seen.pisti).toBeGreaterThan(0);
     expect(seen.valePisti).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });

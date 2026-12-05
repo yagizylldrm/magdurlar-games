@@ -29,8 +29,9 @@ Server-authoritative Pişti for 2 players, or 4 players as partners (default) or
   side wins. Outcome: `winnerSeats` are the winning side's seats; `scores` are per seat (a partner's score is
   the side's pooled score); `teamScores` per team are set only in partner mode.
 - **Termination.** Every hand plays all 52 cards and awards the 13 fixed points, so total score grows every
-  hand and some side reaches any target in a bounded number of hands. A tie at the top needs exact equality
-  and is resolved by playing on. At least one capture happens every hand: the face-up top card is never a
+  hand and some side reaches any target in a bounded number of hands. Only an exact tie at the top can extend
+  the match (variant decision 7); repeated exact ties are possible in principle, so termination holds with
+  probability 1 rather than by a hard bound. The unit-test step cap is a test budget over fixed seeds. At least one capture happens every hand: the face-up top card is never a
   Vale and at most three Vales lie face down, so at least one Vale is played from a hand onto a non-empty
   pile.
 
@@ -40,7 +41,7 @@ Server-authoritative Pişti for 2 players, or 4 players as partners (default) or
   captured) and the captured piles (only their counts are public, including to the side that owns them).
 - Public view: `phase`, `seatCount`, `partners`, `sideOfSeat`, `targetScore`, `dealer`, `turn`, `handNumber`,
   `tableTop`, `tableCount`, `faceDownCount`, `stockCount`, `handCounts`, `capturedCounts`, `pistis`, `scores`,
-  `lastHand` (per-side breakdown of the previous hand) and `lastCapture`. Only the top card of the pile is shown.
+  `lastHand` (per-side breakdown of the previous hand: cards, card-point subtotal, majority, pişti points and total; never which side took a specific card) and `lastCapture`. Only the top card of the pile is shown.
 - The player view adds `seat` and the seat's own `hand`, sorted by suit then rank.
 - `EngineEvent` payloads (cards captured, remainder, voided pişti) stay on the server.
 - Rejections are Turkish and reveal nothing: "Sıra sizde değil.", "Bu kart elinizde değil.", "Oyun bitti."

@@ -127,10 +127,17 @@ function dealHands(state: PistiState): void {
   }
 }
 
-export function scoreHand(
-  cards: readonly CardCode[],
-  pistis: PistiCounts,
-): Omit<PistiHandBreakdown, "majority" | "total"> {
+/** Server-side hand score: the public breakdown plus the per-card detail (kept out of projections). */
+export interface HandScore extends PistiHandBreakdown {
+  aces: number;
+  vales: number;
+  /** 2 if the side captured Sinek 2 (♣2). */
+  clubTwo: number;
+  /** 3 if the side captured Karo 10 (♦10). */
+  diamondTen: number;
+}
+
+export function scoreHand(cards: readonly CardCode[], pistis: PistiCounts): Omit<HandScore, "majority" | "total"> {
   let aces = 0;
   let vales = 0;
   let clubTwo = 0;
@@ -144,6 +151,7 @@ export function scoreHand(
   }
   return {
     cards: cards.length,
+    cardPoints: aces + vales + clubTwo + diamondTen,
     aces,
     vales,
     clubTwo,
@@ -153,19 +161,27 @@ export function scoreHand(
   };
 }
 
-/** Breakdown for every side; the card majority (3) goes only to a unique maximum (variant decision). */
-export function handBreakdown(captured: readonly CardCode[][], pistis: readonly PistiCounts[]): PistiHandBreakdown[] {
+/** Score for every side; the card majority (3) goes only to a unique maximum (variant decision). */
+export function handBreakdown(captured: readonly CardCode[][], pistis: readonly PistiCounts[]): HandScore[] {
   const partial = captured.map((cards, side) => scoreHand(cards, pistis[side] ?? { normal: 0, vale: 0 }));
   const best = Math.max(...partial.map((p) => p.cards));
   const unique = partial.filter((p) => p.cards === best).length === 1;
   return partial.map((p) => {
     const majority = unique && p.cards === best ? MAJORITY_POINTS : 0;
-    return {
-      ...p,
-      majority,
-      total: p.aces + p.vales + p.clubTwo + p.diamondTen + majority + p.pisti + p.valePisti,
-    };
+    return { ...p, majority, total: p.cardPoints + majority + p.pisti + p.valePisti };
   });
+}
+
+/** The public part of a hand score: no per-card fields. */
+export function publicBreakdown(score: HandScore): PistiHandBreakdown {
+  return {
+    cards: score.cards,
+    cardPoints: score.cardPoints,
+    majority: score.majority,
+    pisti: score.pisti,
+    valePisti: score.valePisti,
+    total: score.total,
+  };
 }
 
 /** Leading side once some side has reached the target and the lead is not tied; otherwise null. */
@@ -190,7 +206,7 @@ function finishHand(state: PistiState, events: EngineEvent[], rng: Rng): void {
   }
   const sides = handBreakdown(state.captured, state.pistis);
   state.scores = state.scores.map((s, side) => s + (sides[side]?.total ?? 0));
-  state.lastHand = { handNumber: state.handNumber, sides };
+  state.lastHand = { handNumber: state.handNumber, sides: sides.map(publicBreakdown) };
   events.push({ type: "hand_scored", payload: { handNumber: state.handNumber, sides, scores: [...state.scores] } });
   if (winningSide(state.scores, state.targetScore) !== null) {
     state.phase = "complete";
