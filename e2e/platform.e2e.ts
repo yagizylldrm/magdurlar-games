@@ -1,79 +1,11 @@
-import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { ownGameMessages, type Player, register, seat, trafficOf } from "./helpers.ts";
 
 /**
  * Two-browser walkthrough of the Phase 1 platform: registration, lobby, room presence and
  * readiness, reconnection to the same seat, owner-only controls, and a complete fixture game in
  * which each browser only ever sees its own hand.
  */
-
-const PASSWORD = "correct-horse-battery";
-const suffix = Date.now().toString(36).slice(-6);
-
-interface Player {
-  context: BrowserContext;
-  page: Page;
-  username: string;
-  displayName: string;
-  /** Every Socket.IO payload this browser received, over WebSocket frames or HTTP long-polling. */
-  capture: Capture;
-}
-
-interface Capture {
-  traffic: string[];
-  /** Pending reads of long-polling response bodies; awaited before asserting. */
-  reads: Promise<void>[];
-  failures: string[];
-}
-
-/** All captured traffic, after every completed polling response has been read. */
-async function trafficOf(player: Player): Promise<string[]> {
-  await Promise.all(player.capture.reads);
-  expect(player.capture.failures).toEqual([]);
-  return player.capture.traffic;
-}
-
-/** Record all realtime traffic of a page from the start, whichever transport carries it. */
-function captureRealtime(page: Page): Capture {
-  const capture: Capture = { traffic: [], reads: [], failures: [] };
-  page.on("websocket", (ws) => {
-    ws.on("framereceived", (frame) => {
-      if (typeof frame.payload === "string") capture.traffic.push(frame.payload);
-    });
-  });
-  // Bodies are read only for requests that finished; failed or cancelled ones delivered nothing.
-  page.on("requestfinished", (request) => {
-    if (!request.url().includes("/socket.io/") || request.method() !== "GET") return;
-    capture.reads.push(
-      (async () => {
-        try {
-          const response = await request.response();
-          if (response) capture.traffic.push(await response.text());
-        } catch (error) {
-          capture.failures.push(`${request.url()}: ${String(error)}`);
-        }
-      })(),
-    );
-  });
-  return capture;
-}
-
-async function register(browser: Browser, base: string, displayName: string): Promise<Player> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const capture = captureRealtime(page);
-  const username = `${base}_${suffix}`;
-  await page.goto("/kayit");
-  await page.getByLabel("Kullanıcı adı").fill(username);
-  await page.getByLabel("Görünen ad").fill(displayName);
-  await page.getByLabel("Şifre").fill(PASSWORD);
-  await page.getByRole("button", { name: "Hesap oluştur" }).click();
-  await expect(page).toHaveURL(/\/lobi$/);
-  return { context, page, username, displayName, capture };
-}
-
-function seat(page: Page, username: string) {
-  return page.locator(`[data-testid="seat"][data-user="${username}"]`);
-}
 
 async function hand(page: Page): Promise<number[]> {
   return (await page.getByTestId("hand-card").allTextContents()).map((t) => Number(t.trim()));
@@ -93,9 +25,15 @@ test.afterAll(async () => {
 test("public pages and client-side validation", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Masaya otur");
-  // Eight production games, all accurately marked as not yet available.
-  for (const id of ["okey-101", "okey", "tavla", "dama", "satranc", "ihaleli-batak", "esli-batak", "pisti"]) {
-    await expect(page.getByTestId(`game-${id}`)).toContainText("Yakında");
+  // The eight production games; each is marked "Yakında" exactly when the server reports it unavailable.
+  const listed = (await (await page.request.get("/api/games")).json()) as {
+    games: { id: string; available: boolean }[];
+  };
+  const ids = ["okey-101", "okey", "tavla", "dama", "satranc", "ihaleli-batak", "esli-batak", "pisti"];
+  for (const id of ids) {
+    const card = page.getByTestId(`game-${id}`);
+    if (listed.games.find((g) => g.id === id)?.available) await expect(card).not.toContainText("Yakında");
+    else await expect(card).toContainText("Yakında");
   }
   await expect(page.getByTestId("game-fixture")).toHaveCount(0);
 
@@ -218,6 +156,9 @@ test("a full game where each browser sees only its own hand", async () => {
     [guest, guestHand, ownerHand],
   ];
   for (const [player, own, other] of checks) {
+    // Every projection was addressed to this player's own seat and user, in version order.
+    const { messages } = await ownGameMessages(player);
+    expect(messages.at(-1)?.status).toBe("COMPLETED");
     const traffic = await trafficOf(player);
     const handsSeen = traffic.flatMap((payload) =>
       [...payload.matchAll(/"hand":\[([0-9,]*)\]/g)].map((m) => (m[1] ?? "").split(",").filter(Boolean).map(Number)),
