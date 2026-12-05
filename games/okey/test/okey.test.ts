@@ -170,7 +170,9 @@ describe("okey: melds", () => {
 
   test("okey tiles are wild in runs and sets; false jokers stand for the okey", () => {
     expect(analyzeRun([tile(Y, 1), WILD, tile(Y, 3)], OKEY)?.tiles).toEqual([tile(Y, 1), WILD, tile(Y, 3)]);
-    expect(analyzeRun([tile(Y, 12), tile(Y, 13), WILD], OKEY)?.start).toBe(12);
+    // Highest value: 11-12-13 (36) rather than 12-13-1 (26).
+    expect(analyzeRun([tile(Y, 12), tile(Y, 13), WILD], OKEY)?.start).toBe(11);
+    expect(analyzeRun([tile(Y, 13), tile(Y, 1), WILD], OKEY)?.start).toBe(12);
     expect(analyzeSet([tile(Y, 9), WILD, tile(R, 9)], OKEY)).not.toBeNull();
     // The false joker is black 5 here: it fits a black 4-5-6 run, not as a wild elsewhere.
     expect(analyzeRun([tile(K, 4, 1), FALSE_JOKER, tile(K, 6)], OKEY)).not.toBeNull();

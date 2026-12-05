@@ -145,11 +145,15 @@ export function analyzeRun(tiles: readonly number[], okey: TileFace): RunShape |
     if (color === null) color = face.color;
     else if (face.color !== color) return null;
   }
+  let best: RunShape | null = null;
   for (let start = 15 - tiles.length; start >= 1; start--) {
     const placed = placeRun(tiles, start, okey);
-    if (placed) return { kind: "run", color, start, tiles: placed };
+    if (!placed) continue;
+    const shape: RunShape = { kind: "run", color, start, tiles: placed };
+    // Highest value wins (a 1 after 13 counts 1, so the highest start is not always the best); ties keep the higher start.
+    if (!best || meldValue(shape) > meldValue(best)) best = shape;
   }
-  return null;
+  return best;
 }
 
 /** 3–4 tiles of the same number in different colours; wild tiles fill missing colours. */
@@ -176,9 +180,15 @@ export function analyzePair(tiles: readonly number[], okey: TileFace): PairShape
   return { kind: "pair", tiles: [...tiles] };
 }
 
-/** A run or a set (a group that is both, e.g. three wilds, is reported as a set). */
+/**
+ * A run or a set. Wild tiles can make a group both (e.g. a 1 and two okeys); then the higher-valued shape
+ * is used, and a set on a tie.
+ */
 export function analyzeMeld(tiles: readonly number[], okey: TileFace): RunShape | SetShape | null {
-  return analyzeSet(tiles, okey) ?? analyzeRun(tiles, okey);
+  const set = analyzeSet(tiles, okey);
+  const run = analyzeRun(tiles, okey);
+  if (set && run) return meldValue(run) > meldValue(set) ? run : set;
+  return set ?? run;
 }
 
 /**

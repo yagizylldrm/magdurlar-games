@@ -44,4 +44,11 @@ scoring with okey-discard and elden multipliers, stock exhaustion, team totals i
 
 ## Findings and dispositions
 
-_To be filled after the Codex review._
+Codex review 1 (`gpt-6.2-sol`, reasoning high, read-only) on `e4b5168`: 4 findings, all verified and fixed.
+
+| # | Severity | Finding | Verification | Disposition |
+| - | -------- | ------- | ------------ | ----------- |
+| 1 | P2 | `analyzeRun` took the highest start, not the highest value: Y11-12-13 + okey scored 37 (11-12-13-1) instead of 46 (10-11-12-13), so a legal 109-point opening was rejected. | Reproduced: start 11 was chosen because a 1 after 13 counts 1. | **Fixed**: every valid start is scored by `meldValue`, the highest value wins (ties keep the higher start). Regression test "wild tiles take the highest-valued shape". |
+| 2 | P2 | `analyzeMeld` checked sets first: a 1 with two okeys counted as a set of ones (3) instead of the run 12-13-1 (26). | Reproduced. | **Fixed**: when a group is both a set and a run the higher-valued shape is used (a set on a tie). Same regression test; variant decision 101-3 updated. |
+| 3 | P3 | Board: after opening with pairs, a valid mixed lay-down (pair + run) was labelled "Gruplar karışık veya geçersiz". | Confirmed in `board.tsx`: the opening-total text was shown for opened players too. | **Fixed**: an opened player sees only "Açtın: …"; the opening total and the mixed-group warning show only before opening. |
+| 4 | P3 | Board: the move-left/right arrows moved a tile through hidden grouped tiles, so the visible order did not change. | Confirmed: `move` indexed `displayOrder` (grouped tiles included). | **Fixed**: the selected tile swaps with its adjacent visible (ungrouped) tile. |

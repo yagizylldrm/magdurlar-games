@@ -131,6 +131,25 @@ describe("101: melds and opening", () => {
     expect(openingValue([[tile(Y, 1), tile(Y, 2)]], OKEY)).toBeNull();
   });
 
+  test("wild tiles take the highest-valued shape (review findings 1 and 2)", () => {
+    // Y11-12-13 + okey: 10-11-12-13 (46), not 11-12-13-1 (37).
+    const run = analyzeMeld([tile(Y, 11), tile(Y, 12), tile(Y, 13), WILD], OKEY);
+    expect(run?.kind === "run" ? run.start : null).toBe(10);
+    expect(openingValue([[tile(Y, 11), tile(Y, 12), tile(Y, 13), WILD]], OKEY)).toBe(46);
+    // Y1 + two okeys: the run 12-13-1 (26) beats a set of ones (3).
+    const both = [tile(Y, 1), WILD, tile(K, 5, 1)];
+    expect(analyzeMeld(both, OKEY)?.kind).toBe("run");
+    expect(openingValue([both], OKEY)).toBe(26);
+    // A tie keeps the set: Y3 + two okeys is a set of threes (9) or the run 1-2-3 (6) / 2-3-4 (9) / 3-4-5 (12).
+    expect(openingValue([[tile(Y, 3), WILD, tile(K, 5, 1)]], OKEY)).toBe(12);
+    // The server accepts the 109-point opening from finding 1.
+    const meld = [tile(Y, 11), tile(Y, 12), tile(Y, 13), WILD];
+    const tens = [tile(B, 10), tile(R, 10, 1), tile(K, 10)];
+    const s = handState([[...meld, ...R10_12, ...tens, tile(R, 2)], ...OTHERS]);
+    expect(openingValue([meld, R10_12, tens], OKEY)).toBe(109);
+    expect(act(s, 0, { type: "open", melds: [meld, R10_12, tens] }).opened[0]).toBe("melds");
+  });
+
   test("an opening below 101 is rejected; 101 or more is accepted", () => {
     const rack = [...Y10_13, ...R10_12, ...SET13, tile(R, 2)];
     const low = handState([rack, ...OTHERS]);

@@ -200,12 +200,15 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
 
   function move(delta: -1 | 1) {
     if (singleSelected === undefined) return;
+    // Swap with the adjacent visible (ungrouped) tile so the visible rack order always changes.
+    const at = loose.indexOf(singleSelected);
+    const neighbour = loose[at + delta];
+    if (at < 0 || neighbour === undefined) return;
     const next = [...displayOrder];
     const from = next.indexOf(singleSelected);
-    const to = from + delta;
-    if (from < 0 || to < 0 || to >= next.length) return;
-    next.splice(from, 1);
-    next.splice(to, 0, singleSelected);
+    const to = next.indexOf(neighbour);
+    next[from] = neighbour;
+    next[to] = singleSelected;
     setOrder(next);
   }
 
@@ -654,14 +657,15 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
             )}
             {is101 ? (
               <p className="text-sm text-cream-300" data-testid="open-total">
-                {openTotal !== null
-                  ? `Açılış toplamı: ${openTotal} / ${OPEN_THRESHOLD}`
-                  : allPairs
-                    ? `Çift sayısı: ${groups.length} / ${OPEN_MIN_PAIRS}`
-                    : groups.length === 0
-                      ? `Açılış toplamı: 0 / ${OPEN_THRESHOLD}`
-                      : "Gruplar karışık veya geçersiz"}
-                {opened !== null ? " · Açtın: yeni per indirebilir veya taş işleyebilirsin." : ""}
+                {opened !== null
+                  ? "Açtın: yeni per indirebilir veya taş işleyebilirsin."
+                  : openTotal !== null
+                    ? `Açılış toplamı: ${openTotal} / ${OPEN_THRESHOLD}`
+                    : allPairs
+                      ? `Çift sayısı: ${groups.length} / ${OPEN_MIN_PAIRS}`
+                      : groups.length === 0
+                        ? `Açılış toplamı: 0 / ${OPEN_THRESHOLD}`
+                        : "Açarken seri/per ile çift karıştırılamaz ya da bir grup geçersiz"}
               </p>
             ) : null}
           </section>

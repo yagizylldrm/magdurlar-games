@@ -83,8 +83,10 @@ views and action types) is `@magdurlar/shared/games/okey`. The board is `apps/we
 1. **Fixed threshold of 101:** not configurable; the strict config schema rejects `openThreshold`.
 2. **Pair opening with ≥ 5 pairs.** An opening is a single action and may not mix pairs with runs or sets.
 3. **Meld values for the opening:** tiles count their number; an okey counts as the tile it stands for; a
-   1 played after 13 counts 1. If wild tiles make a run's position ambiguous, the highest-valued
-   arrangement is used. _Reason:_ deterministic and favourable to the player; avoids a client-chosen layout.
+   1 played after 13 counts 1. If wild tiles make a group ambiguous, the highest-valued reading is used: the
+   best run position (ties keep the higher position), and a group that is both a set and a run (e.g. a 1 and
+   two okeys) counts as whichever is worth more (a set on a tie). _Reason:_ deterministic and favourable to
+   the player; avoids a client-chosen layout.
 4. **Who may extend what:** players who opened with runs or sets lay new runs or sets and add tiles to any
    run or set on the table. Players who opened with pairs may lay new pairs and new runs or sets and add
    tiles to runs or sets. Pairs are never extended. A wild tile laid off on a run goes to the high end when
