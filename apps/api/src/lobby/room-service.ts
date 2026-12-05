@@ -133,6 +133,7 @@ export class RoomService {
         maxPlayers: limits.maxPlayers,
       });
     }
+    const config = this.games.normalizeConfig(input.gameId, input.gameConfig);
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         return await this.prisma.$transaction(async (tx) => {
@@ -144,6 +145,7 @@ export class RoomService {
               gameId: input.gameId,
               visibility: input.visibility,
               capacity: input.capacity,
+              config,
               ownerId: userId,
               members: { create: { userId, seat: 0 } },
             },
@@ -263,14 +265,6 @@ export class RoomService {
     }, TX_OPTIONS);
     await this.games.afterStart(result.gameSessionId);
     return result;
-  }
-
-  /** Called by the game layer when a session completes: room returns to the waiting state. */
-  async finishGame(roomId: string, db: Tx): Promise<void> {
-    await lockRoomById(db, roomId);
-    await db.roomMember.updateMany({ where: { roomId }, data: { ready: false } });
-    await db.room.update({ where: { id: roomId }, data: { status: "WAITING" } });
-    await touch(db, roomId);
   }
 
   // ---------------------------------------------------------------------------
@@ -404,6 +398,13 @@ export class RoomService {
     if (!snapshot) throw new DomainError("NOT_FOUND", "Oda bulunamadı.");
     return snapshot;
   }
+}
+
+/** Called by the game layer (room already locked) when a session completes: back to waiting, readiness reset. */
+export async function finishRoomGame(tx: Tx, roomId: string): Promise<void> {
+  await tx.roomMember.updateMany({ where: { roomId }, data: { ready: false } });
+  await tx.room.update({ where: { id: roomId }, data: { status: "WAITING" } });
+  await touch(tx, roomId);
 }
 
 function alreadyInRoom(): DomainError {

@@ -22,6 +22,8 @@ export interface GameLauncher {
   /** True when a server implementation is registered and the game can be started. */
   isAvailable(gameId: string): boolean;
   listGames(): GameListItem[];
+  /** Validate and normalize rule options for storage on the room; throws VALIDATION_ERROR. */
+  normalizeConfig(gameId: string, raw: Record<string, unknown> | undefined): Prisma.InputJsonValue;
   start(
     tx: Prisma.TransactionClient,
     input: { roomId: string; gameId: string; config: unknown; players: GamePlayer[] },

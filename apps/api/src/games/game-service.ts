@@ -1,0 +1,359 @@
+import { isUniqueViolation, type Prisma, type PrismaClient } from "@magdurlar/database";
+import {
+  type AnyGameDefinition,
+  assertProductionRng,
+  buildSeats,
+  type CommitRequest,
+  DuplicateActionError,
+  type GameRegistry,
+  GameRuntime,
+  type Rng,
+  StaleStateError,
+} from "@magdurlar/game-engine";
+import {
+  GAME_CATALOG,
+  type GameActionEnvelopeSchema,
+  type GameActionResult,
+  type GameListItem,
+  type GameOutcome,
+  type GameSessionStatus,
+  type GameStateMessage,
+} from "@magdurlar/shared";
+import type { FastifyBaseLogger } from "fastify";
+import type { z } from "zod";
+import { DomainError } from "../errors.ts";
+import { finishRoomGame, lockRoomById } from "../lobby/room-service.ts";
+import { type Realtime, userChannel } from "../realtime/server.ts";
+import type { GameLauncher, GameLimits, GamePlayer } from "./launcher.ts";
+
+type Tx = Prisma.TransactionClient;
+
+/** Stored in game_session.players: game seat (0..n-1) → user, plus the room seat they came from. */
+interface StoredPlayer {
+  seat: number;
+  userId: string;
+  roomSeat: number;
+}
+
+const TX_OPTIONS = { isolationLevel: "ReadCommitted", maxWait: 5_000, timeout: 10_000 } as const;
+
+export interface GameServiceDeps {
+  prisma: PrismaClient;
+  registry: GameRegistry;
+  rng: Rng;
+  realtime: Realtime;
+  log: FastifyBaseLogger;
+  production: boolean;
+}
+
+/**
+ * Bridges the pure engine to persistence and transport. One `GameRuntime` per active session,
+ * created lazily (also after a restart) from the latest persisted snapshot.
+ */
+export class GameService implements GameLauncher {
+  private readonly runtimes = new Map<string, GameRuntime>();
+  private readonly loading = new Map<string, Promise<GameRuntime | null>>();
+  /** Set by the composition root: re-broadcast room state after a game ends. */
+  onRoomChanged: (roomId: string) => Promise<void> = async () => {};
+
+  constructor(private readonly deps: GameServiceDeps) {
+    assertProductionRng(deps.rng, deps.production);
+  }
+
+  // ---------------------------------------------------------------------------
+  // GameLauncher (lobby seam)
+  // ---------------------------------------------------------------------------
+
+  limits(gameId: string): GameLimits | null {
+    const def = this.deps.registry.get(gameId)?.definition;
+    if (def) return { minPlayers: def.minPlayers, maxPlayers: def.maxPlayers };
+    const entry = GAME_CATALOG.find((g) => g.id === gameId);
+    return entry ? { minPlayers: entry.minPlayers, maxPlayers: entry.maxPlayers } : null;
+  }
+
+  isAvailable(gameId: string): boolean {
+    return this.deps.registry.has(gameId);
+  }
+
+  listGames(): GameListItem[] {
+    const catalog = GAME_CATALOG.map((g) => ({ ...g, available: this.deps.registry.has(g.id), testOnly: false }));
+    const testGames = this.deps.registry
+      .list()
+      .filter((g) => g.testOnly && g.definition.meta)
+      .map(({ definition: d }) => ({
+        id: d.id,
+        name: d.meta?.name ?? d.id,
+        description: d.meta?.description ?? "",
+        category: d.meta?.category ?? "card",
+        teams: d.meta?.teams ?? false,
+        minPlayers: d.minPlayers,
+        maxPlayers: d.maxPlayers,
+        available: true,
+        testOnly: true,
+      }));
+    return [...catalog, ...testGames];
+  }
+
+  normalizeConfig(gameId: string, raw: Record<string, unknown> | undefined): Prisma.InputJsonValue {
+    const def = this.deps.registry.get(gameId)?.definition;
+    if (!def) {
+      if (raw && Object.keys(raw).length > 0) throw new DomainError("VALIDATION_ERROR", "Bu oyunun ayarı yok.");
+      return {};
+    }
+    const parsed = def.configSchema.safeParse(raw ?? {});
+    if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Oyun ayarları geçersiz.");
+    return parsed.data as Prisma.InputJsonValue;
+  }
+
+  async start(
+    tx: Tx,
+    input: { roomId: string; gameId: string; config: unknown; players: GamePlayer[] },
+  ): Promise<{ gameSessionId: string }> {
+    const def = this.deps.registry.get(input.gameId)?.definition;
+    if (!def) throw new DomainError("GAME_NOT_AVAILABLE", "Bu oyun henüz oynanabilir değil.");
+    const parsed = def.configSchema.safeParse(input.config ?? {});
+    if (!parsed.success) throw new DomainError("VALIDATION_ERROR", "Oyun ayarları geçersiz.");
+    const config = parsed.data;
+    const seatProblem = def.checkSeats?.(config, input.players.length);
+    if (seatProblem) throw new DomainError("NOT_ENOUGH_PLAYERS", seatProblem);
+
+    // Game seats are contiguous (0..n-1) in room-seat order.
+    const players: StoredPlayer[] = [...input.players]
+      .sort((a, b) => a.seat - b.seat)
+      .map((p, index) => ({ seat: index, userId: p.userId, roomSeat: p.seat }));
+    const seats = buildSeats(
+      def,
+      config,
+      players.map((p) => p.seat),
+    );
+    const state = def.setup({ seats, config, rng: this.deps.rng });
+
+    const session = await tx.gameSession.create({
+      data: {
+        roomId: input.roomId,
+        gameId: input.gameId,
+        state: state as Prisma.InputJsonValue,
+        config: config as Prisma.InputJsonValue,
+        players: players as unknown as Prisma.InputJsonValue,
+      },
+    });
+    await tx.gameEvent.create({
+      data: {
+        gameSessionId: session.id,
+        version: 0,
+        type: "game_started",
+        payload: { players } as unknown as Prisma.InputJsonValue,
+      },
+    });
+    return { gameSessionId: session.id };
+  }
+
+  async afterStart(gameSessionId: string): Promise<void> {
+    await this.load(gameSessionId);
+    await this.broadcast(gameSessionId);
+  }
+
+  async abortActive(tx: Tx, roomId: string, reason: string): Promise<string | null> {
+    const active = await tx.gameSession.findFirst({ where: { roomId, status: "ACTIVE" } });
+    if (!active) return null;
+    const outcome: GameOutcome = { winnerSeats: [], scores: {}, reason };
+    await tx.gameSession.update({
+      where: { id: active.id },
+      data: {
+        status: "ABORTED",
+        endedAt: new Date(),
+        outcome: outcome as unknown as Prisma.InputJsonValue,
+        version: active.version + 1,
+      },
+    });
+    await tx.gameEvent.create({
+      data: { gameSessionId: active.id, version: active.version + 1, type: "game_aborted", payload: { reason } },
+    });
+    return active.id;
+  }
+
+  async afterAbort(gameSessionId: string): Promise<void> {
+    this.runtimes.delete(gameSessionId);
+    await this.broadcast(gameSessionId);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Player-facing operations (socket handlers)
+  // ---------------------------------------------------------------------------
+
+  async handleAction(userId: string, envelope: z.output<typeof GameActionEnvelopeSchema>): Promise<GameActionResult> {
+    const { session, player } = await this.activeSessionFor(userId);
+    const runtime = await this.load(session.id);
+    if (!runtime) throw new DomainError("INVALID_STATE", "Aktif oyun yok.");
+    const result = await runtime.submit(player.seat, envelope);
+    if (runtime.isStale) this.runtimes.delete(session.id);
+    if (!result.ok) throw new DomainError(result.code, result.message, { version: result.version });
+
+    await this.broadcast(session.id);
+    if (result.outcome) {
+      this.runtimes.delete(session.id);
+      await this.onRoomChanged(session.roomId);
+    }
+    return { version: result.version };
+  }
+
+  /** Current game state for the caller's room (reconnect snapshot), or null if the room never had a game. */
+  async sync(userId: string): Promise<GameStateMessage | null> {
+    const member = await this.deps.prisma.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
+    if (!member) return null;
+    const session = await this.deps.prisma.gameSession.findFirst({
+      where: { roomId: member.roomId },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!session) return null;
+    const player = (session.players as unknown as StoredPlayer[]).find((p) => p.userId === userId);
+    return this.messageFor(session.id, player ? player.seat : null);
+  }
+
+  /** Projection message for one seat (or a spectator when seat is null). Never includes raw state. */
+  async messageFor(gameSessionId: string, seat: number | null): Promise<GameStateMessage | null> {
+    const session = await this.deps.prisma.gameSession.findUnique({ where: { id: gameSessionId } });
+    if (!session) return null;
+    const def = this.deps.registry.get(session.gameId)?.definition;
+    if (!def) return null;
+    const runtime = session.status === "ACTIVE" ? await this.load(session.id) : null;
+    const view = runtime ? runtime.projectFor(seat) : project(def, session.state, seat);
+    return {
+      gameSessionId: session.id,
+      gameId: session.gameId,
+      version: runtime ? runtime.version : session.version,
+      status: session.status as GameSessionStatus,
+      seat,
+      view,
+      outcome: (session.outcome as unknown as GameOutcome | null) ?? null,
+    };
+  }
+
+  /** Send each seated player their own projection, on their private user channel only. */
+  async broadcast(gameSessionId: string): Promise<void> {
+    const session = await this.deps.prisma.gameSession.findUnique({
+      where: { id: gameSessionId },
+      select: { players: true },
+    });
+    if (!session) return;
+    for (const player of session.players as unknown as StoredPlayer[]) {
+      const message = await this.messageFor(gameSessionId, player.seat);
+      if (message) this.deps.realtime.io.to(userChannel(player.userId)).emit("game:state", message);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internals
+  // ---------------------------------------------------------------------------
+
+  private async activeSessionFor(userId: string) {
+    const member = await this.deps.prisma.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
+    if (!member) throw new DomainError("NOT_IN_ROOM", "Bir odada değilsiniz.");
+    const session = await this.deps.prisma.gameSession.findFirst({
+      where: { roomId: member.roomId, status: "ACTIVE" },
+    });
+    if (!session) throw new DomainError("INVALID_STATE", "Aktif oyun yok.");
+    const player = (session.players as unknown as StoredPlayer[]).find((p) => p.userId === userId);
+    // Seat is derived from the stored player list, never from the client.
+    if (!player) throw new DomainError("FORBIDDEN", "Bu oyunda koltuğunuz yok.");
+    return { session, player };
+  }
+
+  private load(gameSessionId: string): Promise<GameRuntime | null> {
+    const cached = this.runtimes.get(gameSessionId);
+    if (cached) return Promise.resolve(cached);
+    const pending = this.loading.get(gameSessionId);
+    if (pending) return pending;
+    const promise = this.loadFromDatabase(gameSessionId).finally(() => this.loading.delete(gameSessionId));
+    this.loading.set(gameSessionId, promise);
+    return promise;
+  }
+
+  private async loadFromDatabase(gameSessionId: string): Promise<GameRuntime | null> {
+    const session = await this.deps.prisma.gameSession.findUnique({ where: { id: gameSessionId } });
+    if (session?.status !== "ACTIVE") return null;
+    const def = this.deps.registry.get(session.gameId)?.definition;
+    if (!def) {
+      this.deps.log.error({ gameSessionId, gameId: session.gameId }, "active session for unregistered game");
+      return null;
+    }
+    const players = session.players as unknown as StoredPlayer[];
+    const recent = await this.deps.prisma.gameEvent.findMany({
+      where: { gameSessionId, actionId: { not: null } },
+      orderBy: { version: "desc" },
+      take: 512,
+      select: { actionId: true },
+    });
+    const runtime = new GameRuntime(def, {
+      state: session.state,
+      version: session.version,
+      seats: buildSeats(
+        def,
+        session.config,
+        players.map((p) => p.seat),
+      ),
+      rng: this.deps.rng,
+      persistence: { commit: (request) => this.commit(session.id, session.roomId, players, request) },
+      recentActionIds: recent.flatMap((r) => (r.actionId ? [r.actionId] : [])),
+    });
+    this.runtimes.set(gameSessionId, runtime);
+    return runtime;
+  }
+
+  /**
+   * Atomic transition: lock the room (same lock order as the lobby: room → session), check the
+   * stored version, write state + history, and finish the room when the game completes.
+   */
+  private async commit(
+    gameSessionId: string,
+    roomId: string,
+    players: StoredPlayer[],
+    request: CommitRequest,
+  ): Promise<void> {
+    const actor = players.find((p) => p.seat === request.seat);
+    try {
+      await this.deps.prisma.$transaction(async (tx) => {
+        const room = await lockRoomById(tx, roomId);
+        if (room?.status !== "IN_GAME") throw new StaleStateError("game no longer active");
+        const updated = await tx.gameSession.updateMany({
+          where: { id: gameSessionId, version: request.previousVersion, status: "ACTIVE" },
+          data: {
+            version: request.version,
+            state: request.state as Prisma.InputJsonValue,
+            ...(request.outcome
+              ? {
+                  status: "COMPLETED" as const,
+                  outcome: request.outcome as unknown as Prisma.InputJsonValue,
+                  endedAt: new Date(),
+                }
+              : {}),
+          },
+        });
+        if (updated.count !== 1) throw new StaleStateError();
+        await tx.gameEvent.create({
+          data: {
+            gameSessionId,
+            version: request.version,
+            actorUserId: actor?.userId ?? null,
+            actionId: request.actionId,
+            type: "action",
+            payload: {
+              seat: request.seat,
+              action: request.action,
+              events: request.events,
+            } as unknown as Prisma.InputJsonValue,
+          },
+        });
+        if (request.outcome) await finishRoomGame(tx, roomId);
+        else await tx.room.update({ where: { id: roomId }, data: { lastActivityAt: new Date() } });
+      }, TX_OPTIONS);
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new DuplicateActionError();
+      throw error;
+    }
+  }
+}
+
+function project(def: AnyGameDefinition, state: unknown, seat: number | null): unknown {
+  return seat === null ? def.projectForSpectator(state) : def.projectForPlayer(state, seat);
+}

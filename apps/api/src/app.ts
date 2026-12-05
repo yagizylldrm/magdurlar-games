@@ -1,13 +1,15 @@
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import type { PrismaClient } from "@magdurlar/database";
+import { type AnyGameDefinition, CryptoRng, createRegistry, type Rng } from "@magdurlar/game-engine";
+import { fixtureGame } from "@magdurlar/game-fixture";
 import Fastify, { type FastifyInstance } from "fastify";
 import { createAuth } from "./auth/auth.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { SessionResolver } from "./auth/session.ts";
 import type { Env } from "./env.ts";
-import { CatalogOnlyLauncher } from "./games/catalog-launcher.ts";
-import type { GameLauncher } from "./games/launcher.ts";
+import { GameService } from "./games/game-service.ts";
+import { attachGameHandlers } from "./games/gateway.ts";
 import { registerErrorHandling } from "./http/errors.ts";
 import { registerHealthRoutes } from "./http/health.ts";
 import { KeyedQueue } from "./infra/keyed-queue.ts";
@@ -30,6 +32,8 @@ export interface AppDeps {
   sessionRevalidateMs?: number;
   /** Lobby cleanup interval (tests shorten it). */
   lobbySweepMs?: number;
+  /** Randomness for games. Defaults to CryptoRng; a seeded RNG is refused in production. */
+  rng?: Rng;
   /** Socket event rate limit: burst capacity and refill per second. */
   socketRateLimit?: { capacity: number; refillPerSecond: number };
 }
@@ -39,6 +43,7 @@ export interface AppServer {
   realtime: Realtime;
   rooms: RoomService;
   lobby: LobbyGateway;
+  games: GameService;
   listen(): Promise<string>;
   close(): Promise<void>;
 }
@@ -90,7 +95,23 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     ...(deps.sessionRevalidateMs ? { revalidateIntervalMs: deps.sessionRevalidateMs } : {}),
   });
 
-  const games: GameLauncher = new CatalogOnlyLauncher();
+  const production = env.NODE_ENV === "production";
+  // Production games are registered here as they are implemented (Phase 2+).
+  const productionGames: AnyGameDefinition[] = [];
+  const registry = createRegistry({
+    production,
+    games: productionGames,
+    testGames: [fixtureGame as unknown as AnyGameDefinition],
+    includeTestGames: env.ENABLE_TEST_GAMES,
+  });
+  const games = new GameService({
+    prisma,
+    registry,
+    rng: deps.rng ?? new CryptoRng(),
+    realtime,
+    log: app.log,
+    production,
+  });
   const rooms = new RoomService(prisma, games);
   const buckets = new TokenBuckets(deps.socketRateLimit?.capacity ?? 20, deps.socketRateLimit?.refillPerSecond ?? 10);
   const bind = createEventBinder({ realtime, sessions, buckets, log: app.log });
@@ -106,6 +127,11 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     ...(deps.lobbySweepMs ? { sweepIntervalMs: deps.lobbySweepMs } : {}),
   });
   lobby.attach();
+  attachGameHandlers({ realtime, bind, games });
+  games.onRoomChanged = async (roomId) => {
+    await lobby.publishRoom(roomId);
+    lobby.scheduleLobbyBroadcast();
+  };
 
   registerAuthRoutes(app, {
     env,
@@ -123,6 +149,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     realtime,
     rooms,
     lobby,
+    games,
     async listen() {
       await lobby.start();
       return app.listen({ host: env.HOST, port: env.PORT });

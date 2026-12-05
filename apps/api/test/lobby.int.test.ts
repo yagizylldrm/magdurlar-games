@@ -99,9 +99,15 @@ describe("room creation and listing", () => {
   });
 
   test("lists the catalog with accurate availability", async () => {
-    const res = await http<{ games: { id: string; available: boolean }[] }>(ctx, "GET", "/api/games");
-    expect(res.body.games).toHaveLength(8);
-    expect(res.body.games.every((g) => g.available === false)).toBe(true);
+    const res = await http<{ games: { id: string; available: boolean; testOnly: boolean }[] }>(
+      ctx,
+      "GET",
+      "/api/games",
+    );
+    const catalog = res.body.games.filter((g) => !g.testOnly);
+    expect(catalog).toHaveLength(8);
+    expect(catalog.every((g) => g.available === false)).toBe(true);
+    expect(res.body.games.find((g) => g.id === "fixture")).toMatchObject({ available: true, testOnly: true });
   });
 });
 

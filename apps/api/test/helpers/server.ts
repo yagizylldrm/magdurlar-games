@@ -1,4 +1,5 @@
 import { createPrismaClient, type PrismaClient } from "@magdurlar/database";
+import type { Rng } from "@magdurlar/game-engine";
 import type { Ack, ClientToServerEvents, ServerToClientEvents } from "@magdurlar/shared";
 import { io as ioClient, type Socket } from "socket.io-client";
 import { type AppServer, createAppServer } from "../../src/app.ts";
@@ -64,6 +65,7 @@ export async function startTestServer(
     sessionRevalidateMs?: number;
     lobbySweepMs?: number;
     socketRateLimit?: { capacity: number; refillPerSecond: number };
+    rng?: Rng;
   } = {},
 ): Promise<TestContext> {
   const env = loadEnv({
@@ -88,7 +90,14 @@ export async function startTestServer(
   if (redis.options.db !== redisDbIndex(new URL(env.REDIS_URL)) || (redis.options.db ?? 0) === 0) {
     throw new Error("test Redis connection is not on the dedicated database");
   }
-  const server = await createAppServer({ env, prisma, redis, logger: false, ...options });
+  let server: AppServer;
+  try {
+    server = await createAppServer({ env, prisma, redis, logger: false, ...options });
+  } catch (error) {
+    await prisma.$disconnect();
+    await redis.quit();
+    throw error;
+  }
   const baseUrl = await server.listen();
   return {
     env,

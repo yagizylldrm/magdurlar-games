@@ -21,11 +21,17 @@ export type RoomVisibility = z.infer<typeof RoomVisibilitySchema>;
 export const RoomNameSchema = DisplayNameSchema;
 const CapacitySchema = z.number().int().min(ROOM_MIN_CAPACITY).max(ROOM_MAX_CAPACITY);
 
+/** Game rule options; validated by the game's own config schema on the server. */
+export const GameConfigSchema = z
+  .record(z.string().max(32), z.unknown())
+  .refine((v) => Object.keys(v).length <= 16, { message: "too_many_options" });
+
 export const CreateRoomSchema = z.strictObject({
   name: RoomNameSchema,
   gameId: GameIdSchema,
   visibility: RoomVisibilitySchema,
   capacity: CapacitySchema,
+  gameConfig: GameConfigSchema.optional(),
 });
 export type CreateRoomInput = z.input<typeof CreateRoomSchema>;
 

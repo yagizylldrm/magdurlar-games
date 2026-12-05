@@ -1,0 +1,359 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { SeededRng } from "@magdurlar/game-engine";
+import { findKeyPaths } from "@magdurlar/game-engine/testing";
+import type { FixturePlayerView } from "@magdurlar/game-fixture";
+import type { GameStateMessage, RoomSnapshot } from "@magdurlar/shared";
+import {
+  type ClientSocket,
+  connectSocket,
+  createUser,
+  emit,
+  emitOk,
+  errorCode,
+  resetState,
+  startTestServer,
+  type TestContext,
+  type TestUser,
+} from "./helpers/server.ts";
+
+type Msg = GameStateMessage<FixturePlayerView>;
+
+interface Seat {
+  user: TestUser;
+  socket: ClientSocket;
+  latest: Msg | null;
+  received: { event: string; payload: unknown }[];
+}
+
+let ctx: TestContext;
+const sockets: ClientSocket[] = [];
+
+beforeAll(async () => {
+  ctx = await startTestServer(
+    {},
+    { rng: new SeededRng(2026), socketRateLimit: { capacity: 500, refillPerSecond: 500 } },
+  );
+});
+afterAll(async () => {
+  await ctx.stop();
+});
+beforeEach(async () => {
+  await resetState(ctx);
+});
+afterEach(() => {
+  for (const s of sockets.splice(0)) s.close();
+});
+
+async function seat(user: TestUser, target: TestContext = ctx): Promise<Seat> {
+  const socket = await connectSocket(target, user.cookie);
+  sockets.push(socket);
+  const entry: Seat = { user, socket, latest: null, received: [] };
+  socket.onAny((event: string, payload: unknown) => entry.received.push({ event, payload }));
+  socket.on("game:state", (m) => {
+    entry.latest = m as Msg;
+  });
+  return entry;
+}
+
+async function startFixture(
+  count: number,
+  gameConfig: Record<string, unknown> = {},
+): Promise<{ seats: Seat[]; room: RoomSnapshot }> {
+  const users = await Promise.all(Array.from({ length: count }, (_, i) => createUser(ctx, `g${i}_`)));
+  const seats = await Promise.all(users.map((u) => seat(u)));
+  const [owner, ...guests] = seats as [Seat, ...Seat[]];
+  const room = await emitOk<RoomSnapshot>(owner.socket, "room:create", {
+    name: "Test Masası",
+    gameId: "fixture",
+    visibility: "PRIVATE",
+    capacity: count,
+    gameConfig,
+  });
+  for (const g of guests) await emitOk(g.socket, "room:join", { code: room.code });
+  for (const s of seats) await emitOk(s.socket, "room:setReady", { ready: true });
+  await emitOk(owner.socket, "room:start", {});
+  await until(() => seats.every((s) => s.latest !== null));
+  return { seats, room };
+}
+
+async function until(predicate: () => boolean, timeoutMs = 3_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error("condition not met in time");
+    await Bun.sleep(10);
+  }
+}
+
+function active(seats: Seat[]): Seat {
+  const view = seats[0]?.latest?.view;
+  const turn = view?.auction?.activeSeat ?? view?.turn;
+  const found = seats.find((s) => s.latest?.seat === turn);
+  if (!found) throw new Error("no active seat");
+  return found;
+}
+
+function chooseAction(view: FixturePlayerView): Record<string, unknown> {
+  if (view.phase === "bidding")
+    return view.auction?.highestBid === null ? { type: "bid", amount: 1 } : { type: "pass" };
+  return { type: "play", card: view.hand[0] };
+}
+
+async function playOne(seats: Seat[]): Promise<number> {
+  const actor = active(seats);
+  const msg = actor.latest as Msg;
+  const res = await emitOk<{ version: number }>(actor.socket, "game:action", {
+    actionId: crypto.randomUUID(),
+    expectedVersion: msg.version,
+    action: chooseAction(msg.view),
+  });
+  await until(() => seats.every((s) => (s.latest?.version ?? -1) >= res.version));
+  return res.version;
+}
+
+describe("starting games", () => {
+  test("each player receives only their own projection on their private channel", async () => {
+    const outsiderUser = await createUser(ctx, "outsider");
+    const outsider = await seat(outsiderUser);
+    const { seats } = await startFixture(3);
+    const session = await ctx.prisma.gameSession.findFirstOrThrow();
+    const state = session.state as unknown as { hands: number[][] };
+    for (const s of seats) {
+      const msg = s.latest as Msg;
+      expect(msg.status).toBe("ACTIVE");
+      expect(msg.view.hand).toEqual(state.hands[msg.seat as number] ?? []);
+      expect(findKeyPaths(msg, "hands")).toEqual([]);
+      expect(findKeyPaths(msg, "deck")).toEqual([]);
+      expect(findKeyPaths(msg, "state")).toEqual([]);
+    }
+    expect(new Set(seats.map((s) => s.latest?.seat))).toEqual(new Set([0, 1, 2]));
+    expect(outsider.received.filter((r) => r.event === "game:state")).toHaveLength(0);
+    expect((await emitOk(outsider.socket, "game:sync", {})) as unknown).toBeNull();
+  });
+
+  test("start authorization and seat rules", async () => {
+    const users = await Promise.all([createUser(ctx, "t0"), createUser(ctx, "t1")]);
+    const [a, b] = await Promise.all(users.map((u) => seat(u)));
+    if (!a || !b) throw new Error("setup");
+    const room = await emitOk<RoomSnapshot>(a.socket, "room:create", {
+      name: "Takım",
+      gameId: "fixture",
+      visibility: "PUBLIC",
+      capacity: 2,
+      gameConfig: { teams: true },
+    });
+    await emitOk(b.socket, "room:join", { code: room.code });
+    await emitOk(a.socket, "room:setReady", { ready: true });
+    expect(errorCode(await emit(a.socket, "room:start", {}))).toBe("NOT_ALL_READY");
+    await emitOk(b.socket, "room:setReady", { ready: true });
+    expect(errorCode(await emit(b.socket, "room:start", {}))).toBe("NOT_OWNER");
+    expect(errorCode(await emit(a.socket, "room:start", {}))).toBe("NOT_ENOUGH_PLAYERS");
+    expect(errorCode(await emit(a.socket, "room:leave", {}))).toBeNull();
+    expect(errorCode(await emit(b.socket, "room:updateSettings", { capacity: 3 }))).toBeNull();
+    expect(
+      errorCode(
+        await emit(a.socket, "room:create", {
+          name: "Kötü",
+          gameId: "fixture",
+          visibility: "PUBLIC",
+          capacity: 2,
+          gameConfig: { handSize: 99 },
+        }),
+      ),
+    ).toBe("VALIDATION_ERROR");
+  });
+});
+
+describe("playing", () => {
+  test("a full game runs to completion and the room returns to waiting", async () => {
+    const { seats, room } = await startFixture(2, { handSize: 3, rounds: 2 });
+    for (let i = 0; i < 100 && seats[0]?.latest?.status === "ACTIVE"; i++) await playOne(seats);
+    const final = seats[0]?.latest as Msg;
+    expect(final.status).toBe("COMPLETED");
+    expect(final.outcome?.winnerSeats.length).toBeGreaterThan(0);
+    const session = await ctx.prisma.gameSession.findFirstOrThrow();
+    expect(session.status).toBe("COMPLETED");
+    const events = await ctx.prisma.gameEvent.findMany({
+      where: { gameSessionId: session.id },
+      orderBy: { version: "asc" },
+    });
+    expect(events.map((e) => e.version)).toEqual(Array.from({ length: session.version + 1 }, (_, i) => i));
+    const roomRow = await ctx.prisma.room.findUniqueOrThrow({ where: { id: room.id }, include: { members: true } });
+    expect(roomRow.status).toBe("WAITING");
+    expect(roomRow.members.every((m) => !m.ready)).toBe(true);
+    for (const s of seats) {
+      for (const r of s.received) {
+        expect(findKeyPaths(r.payload, "hands")).toEqual([]);
+        expect(findKeyPaths(r.payload, "deck")).toEqual([]);
+      }
+    }
+  });
+
+  test("rejects out-of-turn, stale, duplicate, illegal and malformed actions without changing state", async () => {
+    const { seats } = await startFixture(2, { bidding: false });
+    const turnSeat = active(seats);
+    const waiting = seats.find((s) => s !== turnSeat) as Seat;
+    const version = (turnSeat.latest as Msg).version;
+    const otherCard = (waiting.latest as Msg).view.hand[0];
+    const myCard = (turnSeat.latest as Msg).view.hand[0];
+    const act = (s: Seat, body: Record<string, unknown>) => emit(s.socket, "game:action", body);
+
+    expect(
+      errorCode(
+        await act(waiting, {
+          actionId: crypto.randomUUID(),
+          expectedVersion: version,
+          action: { type: "play", card: otherCard },
+        }),
+      ),
+    ).toBe("NOT_YOUR_TURN");
+    expect(
+      errorCode(
+        await act(turnSeat, {
+          actionId: crypto.randomUUID(),
+          expectedVersion: version + 3,
+          action: { type: "play", card: myCard },
+        }),
+      ),
+    ).toBe("STALE_VERSION");
+    expect(
+      errorCode(
+        await act(turnSeat, {
+          actionId: crypto.randomUUID(),
+          expectedVersion: version,
+          action: { type: "play", card: otherCard },
+        }),
+      ),
+    ).toBe("ILLEGAL_ACTION");
+    expect(
+      errorCode(
+        await act(turnSeat, { actionId: crypto.randomUUID(), expectedVersion: version, action: { type: "teleport" } }),
+      ),
+    ).toBe("VALIDATION_ERROR");
+    expect(
+      errorCode(
+        await act(turnSeat, {
+          actionId: crypto.randomUUID(),
+          expectedVersion: version,
+          action: { type: "play", card: myCard },
+          seat: 1,
+        }),
+      ),
+    ).toBe("VALIDATION_ERROR");
+    expect(
+      errorCode(
+        await act(turnSeat, {
+          actionId: "not-a-uuid",
+          expectedVersion: version,
+          action: { type: "play", card: myCard },
+        }),
+      ),
+    ).toBe("VALIDATION_ERROR");
+    expect((await ctx.prisma.gameSession.findFirstOrThrow()).version).toBe(version);
+
+    const actionId = crypto.randomUUID();
+    expect(
+      (await act(turnSeat, { actionId, expectedVersion: version, action: { type: "play", card: myCard } })).ok,
+    ).toBe(true);
+    expect(
+      errorCode(
+        await act(turnSeat, { actionId, expectedVersion: version + 1, action: { type: "play", card: myCard } }),
+      ),
+    ).toBe("DUPLICATE_ACTION");
+
+    const outsider = await seat(await createUser(ctx, "nosy"));
+    expect(
+      errorCode(
+        await emit(outsider.socket, "game:action", {
+          actionId: crypto.randomUUID(),
+          expectedVersion: 0,
+          action: { type: "pass" },
+        }),
+      ),
+    ).toBe("NOT_IN_ROOM");
+  });
+
+  test("concurrent submissions for the same version: exactly one is accepted", async () => {
+    const { seats } = await startFixture(2, { bidding: false, handSize: 8 });
+    const actor = active(seats);
+    const msg = actor.latest as Msg;
+    const results = await Promise.all(
+      msg.view.hand.map((card) =>
+        emit(actor.socket, "game:action", {
+          actionId: crypto.randomUUID(),
+          expectedVersion: msg.version,
+          action: { type: "play", card },
+        }),
+      ),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok).every((r) => errorCode(r) === "STALE_VERSION")).toBe(true);
+    const session = await ctx.prisma.gameSession.findFirstOrThrow();
+    expect(session.version).toBe(msg.version + 1);
+    expect(await ctx.prisma.gameEvent.count({ where: { gameSessionId: session.id } })).toBe(session.version + 1);
+  });
+
+  test("leaving mid-game aborts the game for everyone", async () => {
+    const { seats, room } = await startFixture(2);
+    const [a, b] = seats as [Seat, Seat];
+    await emitOk(a.socket, "room:leave", {});
+    await until(() => b.latest?.status === "ABORTED");
+    const roomRow = await ctx.prisma.room.findUniqueOrThrow({ where: { id: room.id } });
+    expect(roomRow.status).toBe("WAITING");
+    expect(
+      errorCode(
+        await emit(b.socket, "game:action", {
+          actionId: crypto.randomUUID(),
+          expectedVersion: 0,
+          action: { type: "pass" },
+        }),
+      ),
+    ).toBe("INVALID_STATE");
+  });
+});
+
+describe("restart and reconnection", () => {
+  test("a restarted server rehydrates the game; snapshots and duplicate protection survive", async () => {
+    const { seats } = await startFixture(2, { handSize: 4 });
+    await playOne(seats);
+    const lastEvent = await ctx.prisma.gameEvent.findFirstOrThrow({
+      where: { actionId: { not: null } },
+      orderBy: { version: "desc" },
+    });
+    const before = seats.map((s) => s.latest as Msg);
+
+    const restarted = await startTestServer();
+    try {
+      const reconnected = await Promise.all(seats.map((s) => seat(s.user, restarted)));
+      for (const [i, s] of reconnected.entries()) {
+        const snapshot = await emitOk<Msg>(s.socket, "game:sync", {});
+        expect(snapshot.version).toBe(before[i]?.version as number);
+        expect(snapshot.view).toEqual(before[i]?.view as FixturePlayerView);
+        s.latest = snapshot;
+      }
+      const actor = active(reconnected);
+      expect(
+        errorCode(
+          await emit(actor.socket, "game:action", {
+            actionId: lastEvent.actionId,
+            expectedVersion: (actor.latest as Msg).version,
+            action: chooseAction((actor.latest as Msg).view),
+          }),
+        ),
+      ).toBe("DUPLICATE_ACTION");
+      const res = await emitOk<{ version: number }>(actor.socket, "game:action", {
+        actionId: crypto.randomUUID(),
+        expectedVersion: (actor.latest as Msg).version,
+        action: chooseAction((actor.latest as Msg).view),
+      });
+      expect(res.version).toBe((before[0]?.version as number) + 1);
+    } finally {
+      await restarted.stop();
+    }
+  });
+
+  test("production refuses seeded randomness", async () => {
+    await expect(
+      startTestServer({ NODE_ENV: "production", ENABLE_TEST_GAMES: "false" }, { rng: new SeededRng(1) }),
+    ).rejects.toThrow(/secure randomness/);
+  });
+});

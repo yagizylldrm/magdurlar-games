@@ -26,9 +26,10 @@
 
 ## M4 — Game engine
 
-- [ ] Engine types, runtime, RNG, helpers, registry, fixture game
-- [ ] API GameService (persistence, projections, sync, restart rehydration)
-- [ ] Integrity, isolation, RNG tests; Codex review #3
+- [x] Engine types, runtime, RNG, helpers, registry, fixture game
+- [x] API GameService (persistence, projections, sync, restart rehydration)
+- [x] Integrity, isolation, RNG tests (engine 32, fixture 12, API games 8)
+- [ ] Codex review #3
 
 ## M5 — Frontend
 
