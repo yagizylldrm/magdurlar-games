@@ -2,14 +2,14 @@
 
 Standalone specification for one implementation session. Follow it exactly; it is enough without other planning input. If something is ambiguous, choose the simplest rule-conforming option, record it under "Variant decisions", and mention it in your report.
 
-|               |                                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Worktree      | `~/Coding_Stuff/mg-okey`                                                                                          |
-| Branch        | `feat/game-okey` (based on `feat/phase2-integration`)                                                             |
-| Package       | `games/okey` (`@magdurlar/game-okey`), catalog id(s) `okey, okey-101`                                             |
-| Env track key | `okey` → compose project `mg-okey`                                                                                |
-| Ports         | Postgres 55445, Redis 56385, dev HTTP 8095 (edge 172.31.95.0/24)                                                  |
-| Tests         | DB `magdurlar_okey_test` + Redis db 15 (own containers); e2e :18195 172.31.115.0/24; smoke :18295 172.31.125.0/24 |
+|               |                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worktree      | `~/Coding_Stuff/mg-okey`                                                                                                                      |
+| Branch        | `feat/game-okey` (based on `feat/phase2-integration`)                                                                                         |
+| Package       | `games/okey` (`@magdurlar/game-okey`), catalog id(s) `okey, okey-101`                                                                         |
+| Env track key | `okey` → compose project `mg-okey`                                                                                                            |
+| Ports         | Postgres 55445, Redis 56385, dev HTTP 8095 (subnets edge 10.93.80.0/24, internal 10.93.81.0/24, hostdev 10.93.82.0/24)                        |
+| Tests         | DB `magdurlar_okey_test` + Redis db 15 (own containers); e2e :18195 10.93.84.0/24 + 10.93.85.0/24; smoke :18295 10.93.88.0/24 + 10.93.89.0/24 |
 
 ## Files you own
 

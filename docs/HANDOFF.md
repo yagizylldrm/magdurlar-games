@@ -34,7 +34,7 @@
 
 **Notes:**
 
-- The default e2e and smoke edge subnets are now 172.31.88.0/24 and 172.31.87.0/24, and both scripts run the isolation preflight.
+- Since CP1, isolated stacks use fixed subnets in 10.93.0.0/16 (`lib/subnets.ts`; docs/phase2/PLAN.md §7 "Networks"). The main stack's edge network is actually 172.26.0.0/16, not the 172.31.89.0/24 compose default.
 - `platform.e2e.ts` derives the "Yakında" expectations from `/api/games`, so it stays valid as games are registered.
 
 **Blockers:** none. Next: launch the tracks (CP0), with A1 reporting first for CP1.

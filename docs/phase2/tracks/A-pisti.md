@@ -8,8 +8,8 @@ Standalone specification for one implementation session. Follow it exactly; it i
 | Branch         | `feat/game-pisti` (based on `feat/phase2-integration`)                                                                                           |
 | Package        | `games/pisti` (`@magdurlar/game-pisti`), catalog id(s) `pisti`                                                                                   |
 | Env track key  | `pisti` → compose project `mg-pisti`                                                                                                             |
-| Ports          | Postgres 55441, Redis 56381, dev HTTP 8091 (edge 172.31.91.0/24)                                                                                 |
-| Tests          | DB `magdurlar_pisti_test` + Redis db 15 (own containers); e2e :18191 172.31.111.0/24; smoke :18291 172.31.121.0/24                               |
+| Ports          | Postgres 55441, Redis 56381, dev HTTP 8091 (subnets edge 10.93.16.0/24, internal 10.93.17.0/24, hostdev 10.93.18.0/24)                           |
+| Tests          | DB `magdurlar_pisti_test` + Redis db 15 (own containers); e2e :18191 10.93.20.0/24 + 10.93.21.0/24; smoke :18291 10.93.24.0/24 + 10.93.25.0/24   |
 | Delivers first | **A1 card foundation** (see spec). Commit it on its own, then report the SHA to the integration agent immediately (CP1) and continue with Pişti. |
 
 ## Files you own

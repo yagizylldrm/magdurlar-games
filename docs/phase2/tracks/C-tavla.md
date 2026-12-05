@@ -2,14 +2,14 @@
 
 Standalone specification for one implementation session. Follow it exactly; it is enough without other planning input. If something is ambiguous, choose the simplest rule-conforming option, record it under "Variant decisions", and mention it in your report.
 
-|               |                                                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Worktree      | `~/Coding_Stuff/mg-backgammon`                                                                                     |
-| Branch        | `feat/game-backgammon` (based on `feat/phase2-integration`)                                                        |
-| Package       | `games/tavla` (`@magdurlar/game-tavla`), catalog id(s) `tavla`                                                     |
-| Env track key | `tavla` → compose project `mg-tavla`                                                                               |
-| Ports         | Postgres 55443, Redis 56383, dev HTTP 8093 (edge 172.31.93.0/24)                                                   |
-| Tests         | DB `magdurlar_tavla_test` + Redis db 15 (own containers); e2e :18193 172.31.113.0/24; smoke :18293 172.31.123.0/24 |
+|               |                                                                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worktree      | `~/Coding_Stuff/mg-backgammon`                                                                                                                 |
+| Branch        | `feat/game-backgammon` (based on `feat/phase2-integration`)                                                                                    |
+| Package       | `games/tavla` (`@magdurlar/game-tavla`), catalog id(s) `tavla`                                                                                 |
+| Env track key | `tavla` → compose project `mg-tavla`                                                                                                           |
+| Ports         | Postgres 55443, Redis 56383, dev HTTP 8093 (subnets edge 10.93.48.0/24, internal 10.93.49.0/24, hostdev 10.93.50.0/24)                         |
+| Tests         | DB `magdurlar_tavla_test` + Redis db 15 (own containers); e2e :18193 10.93.52.0/24 + 10.93.53.0/24; smoke :18293 10.93.56.0/24 + 10.93.57.0/24 |
 
 ## Files you own
 

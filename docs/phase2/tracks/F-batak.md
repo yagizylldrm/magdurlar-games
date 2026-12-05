@@ -8,8 +8,8 @@ Standalone specification for one implementation session. Follow it exactly; it i
 | Branch        | `feat/game-batak` (based on `feat/phase2-integration`)                                                                                                                                   |
 | Package       | `games/batak` (`@magdurlar/game-batak`), catalog id(s) `ihaleli-batak, esli-batak`                                                                                                       |
 | Env track key | `batak` → compose project `mg-batak`                                                                                                                                                     |
-| Ports         | Postgres 55446, Redis 56386, dev HTTP 8096 (edge 172.31.96.0/24)                                                                                                                         |
-| Tests         | DB `magdurlar_batak_test` + Redis db 15 (own containers); e2e :18196 172.31.116.0/24; smoke :18296 172.31.126.0/24                                                                       |
+| Ports         | Postgres 55446, Redis 56386, dev HTTP 8096 (subnets edge 10.93.96.0/24, internal 10.93.97.0/24, hostdev 10.93.98.0/24)                                                                   |
+| Tests         | DB `magdurlar_batak_test` + Redis db 15 (own containers); e2e :18196 10.93.100.0/24 + 10.93.101.0/24; smoke :18296 10.93.104.0/24 + 10.93.105.0/24                                       |
 | Depends on    | Track A1 card foundation, merged into `feat/phase2-integration` before this branch is created (CP1). Use `@magdurlar/shared/games/cards` and `apps/web/src/games/cards/*` **read-only**. |
 
 ## Files you own

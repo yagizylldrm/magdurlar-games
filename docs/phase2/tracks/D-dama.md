@@ -2,14 +2,14 @@
 
 Standalone specification for one implementation session. Follow it exactly; it is enough without other planning input. If something is ambiguous, choose the simplest rule-conforming option, record it under "Variant decisions", and mention it in your report.
 
-|               |                                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Worktree      | `~/Coding_Stuff/mg-draughts`                                                                                      |
-| Branch        | `feat/game-draughts` (based on `feat/phase2-integration`)                                                         |
-| Package       | `games/dama` (`@magdurlar/game-dama`), catalog id(s) `dama`                                                       |
-| Env track key | `dama` → compose project `mg-dama`                                                                                |
-| Ports         | Postgres 55444, Redis 56384, dev HTTP 8094 (edge 172.31.94.0/24)                                                  |
-| Tests         | DB `magdurlar_dama_test` + Redis db 15 (own containers); e2e :18194 172.31.114.0/24; smoke :18294 172.31.124.0/24 |
+|               |                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worktree      | `~/Coding_Stuff/mg-draughts`                                                                                                                  |
+| Branch        | `feat/game-draughts` (based on `feat/phase2-integration`)                                                                                     |
+| Package       | `games/dama` (`@magdurlar/game-dama`), catalog id(s) `dama`                                                                                   |
+| Env track key | `dama` → compose project `mg-dama`                                                                                                            |
+| Ports         | Postgres 55444, Redis 56384, dev HTTP 8094 (subnets edge 10.93.64.0/24, internal 10.93.65.0/24, hostdev 10.93.66.0/24)                        |
+| Tests         | DB `magdurlar_dama_test` + Redis db 15 (own containers); e2e :18194 10.93.68.0/24 + 10.93.69.0/24; smoke :18294 10.93.72.0/24 + 10.93.73.0/24 |
 
 ## Files you own
 

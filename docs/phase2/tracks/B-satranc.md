@@ -2,14 +2,14 @@
 
 Standalone specification for one implementation session. Follow it exactly; it is enough without other planning input. If something is ambiguous, choose the simplest rule-conforming option, record it under "Variant decisions", and mention it in your report.
 
-|               |                                                                                                                      |
-| ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Worktree      | `~/Coding_Stuff/mg-chess`                                                                                            |
-| Branch        | `feat/game-chess` (based on `feat/phase2-integration`)                                                               |
-| Package       | `games/satranc` (`@magdurlar/game-satranc`), catalog id(s) `satranc`                                                 |
-| Env track key | `satranc` → compose project `mg-satranc`                                                                             |
-| Ports         | Postgres 55442, Redis 56382, dev HTTP 8092 (edge 172.31.92.0/24)                                                     |
-| Tests         | DB `magdurlar_satranc_test` + Redis db 15 (own containers); e2e :18192 172.31.112.0/24; smoke :18292 172.31.122.0/24 |
+|               |                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Worktree      | `~/Coding_Stuff/mg-chess`                                                                                                                        |
+| Branch        | `feat/game-chess` (based on `feat/phase2-integration`)                                                                                           |
+| Package       | `games/satranc` (`@magdurlar/game-satranc`), catalog id(s) `satranc`                                                                             |
+| Env track key | `satranc` → compose project `mg-satranc`                                                                                                         |
+| Ports         | Postgres 55442, Redis 56382, dev HTTP 8092 (subnets edge 10.93.32.0/24, internal 10.93.33.0/24, hostdev 10.93.34.0/24)                           |
+| Tests         | DB `magdurlar_satranc_test` + Redis db 15 (own containers); e2e :18192 10.93.36.0/24 + 10.93.37.0/24; smoke :18292 10.93.40.0/24 + 10.93.41.0/24 |
 
 ## Files you own
 
