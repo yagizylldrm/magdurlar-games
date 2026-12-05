@@ -41,3 +41,4 @@
 
 - [x] Full suite, builds, compose smoke, Playwright two-browser flows (CI runs e2e after smoke)
 - [x] Codex review #4 (+2 follow-up rounds, all findings fixed); final report
+- [x] Release gate: targeted Codex review of the unreviewed checkpoint 3/4 fixes (3 high + 1 docs finding, all fixed); PR to `main`

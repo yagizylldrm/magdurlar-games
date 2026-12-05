@@ -39,7 +39,8 @@ REGISTRATION_MODE=open
 ENABLE_TEST_GAMES=${SMOKE_ENABLE_TEST_GAMES:-false}
 EOF
 
-COMPOSE=(docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml ${SMOKE_COMPOSE_EXTRA:-})
+# No free-form compose arguments: they could override the project name checked above.
+COMPOSE=(docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml)
 cleanup() {
   if [[ "$KEEP" != "1" ]]; then "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; fi
   rm -f "$ENV_FILE"

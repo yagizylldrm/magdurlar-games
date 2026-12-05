@@ -426,6 +426,60 @@ describe("review checkpoint 3 regressions", () => {
   });
 });
 
+describe("release gate regressions", () => {
+  test("a game:sync reply is withheld if the session is revoked while the reply is pending", async () => {
+    const { seats } = await startFixture(2, { bidding: false });
+    const victim = seats[0] as Seat;
+    const session = await ctx.prisma.session.findFirstOrThrow({ where: { userId: victim.user.id } });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked = () => {};
+    const lockTaken = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // A sign-out in progress: it holds the session row and deletes it before committing.
+    const signOut = ctx.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "session" WHERE id = ${session.id} FOR UPDATE`;
+        locked();
+        await held;
+        await tx.session.delete({ where: { id: session.id } });
+      },
+      { timeout: 10_000 },
+    );
+    await lockTaken;
+    const pending = emit(victim.socket, "game:sync", {});
+    // The projection is built and the reply waits for the session row.
+    await waitForLockWaiter();
+    release();
+    await signOut;
+    const res = await pending;
+    expect(errorCode(res)).toBe("UNAUTHENTICATED");
+    expect(JSON.stringify(res)).not.toContain('"hand"');
+  });
+
+  test("game:sync returns the active rematch even if an older game has a later creation time", async () => {
+    const { seats } = await startFixture(2, { bidding: false, handSize: 1 });
+    const first = seats[0] as Seat;
+    const oldSession = (first.latest as Msg).gameSessionId;
+    for (let i = 0; i < 10 && seats[0]?.latest?.status === "ACTIVE"; i++) await playOne(seats);
+    for (const s of seats) await emitOk(s.socket, "room:setReady", { ready: true });
+    await emitOk(first.socket, "room:start", {});
+    await until(() => seats.every((s) => s.latest?.gameSessionId !== oldSession && s.latest?.status === "ACTIVE"));
+    const rematch = (first.latest as Msg).gameSessionId;
+    // Clock rollback: the finished game appears newer than the running rematch.
+    await ctx.prisma.gameSession.update({
+      where: { id: oldSession },
+      data: { createdAt: new Date(Date.now() + 3_600_000) },
+    });
+    const synced = await emitOk<Msg>(first.socket, "game:sync", {});
+    expect(synced.gameSessionId).toBe(rematch);
+    expect(synced.status).toBe("ACTIVE");
+  });
+});
+
 describe("restart and reconnection", () => {
   test("a restarted server rehydrates the game; snapshots and duplicate protection survive", async () => {
     const { seats } = await startFixture(2, { handSize: 4 });

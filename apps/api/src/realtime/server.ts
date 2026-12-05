@@ -49,6 +49,12 @@ export interface Realtime {
     event: E,
     ...args: Parameters<ServerToClientEvents[E]>
   ): Promise<void>;
+  /**
+   * Send an acknowledgment that carries private data only if the socket's session is still valid in
+   * Postgres. The row is held under FOR SHARE while `send` runs (synchronously), so a concurrent
+   * sign-out is ordered strictly before or after it. Returns false (and sends nothing) otherwise.
+   */
+  replyPrivately(socket: AppSocket, send: () => void): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -171,6 +177,18 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
         }
       });
       for (const sessionId of ended) endSession(sessionId, "expired");
+    },
+    async replyPrivately(socket, send) {
+      const sessionId = socket.data.sessionId;
+      return prisma.$transaction(async (tx) => {
+        const [row] = await tx.$queryRaw<{ expiresAt: Date }[]>`
+          SELECT "expiresAt" FROM "session" WHERE "id" = ${sessionId} FOR SHARE`;
+        const expiresAt = row?.expiresAt.getTime();
+        if (expiresAt === undefined || expiresAt <= Date.now()) return false;
+        socket.data.sessionExpiresAt = expiresAt;
+        send();
+        return true;
+      });
     },
     async close() {
       clearInterval(interval);

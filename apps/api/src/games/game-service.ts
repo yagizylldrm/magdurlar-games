@@ -241,10 +241,12 @@ export class GameService implements GameLauncher {
   /** Current game state for the caller's room (reconnect snapshot), or null if the room never had a game. */
   async sync(userId: string): Promise<GameStateMessage | null> {
     // Membership is part of the same query, so a caller who just left cannot read the room's next game.
-    const session = await this.deps.prisma.gameSession.findFirst({
-      where: { room: { members: { some: { userId } } } },
-      orderBy: { createdAt: "desc" },
-    });
+    // The active session is authoritative (as in the room snapshot); creation time only orders finished
+    // games, so a clock rollback cannot surface an old game in place of a running rematch.
+    const member = { room: { members: { some: { userId } } } };
+    const session =
+      (await this.deps.prisma.gameSession.findFirst({ where: { ...member, status: "ACTIVE" } })) ??
+      (await this.deps.prisma.gameSession.findFirst({ where: member, orderBy: { createdAt: "desc" } }));
     if (!session) return null;
     const player = (session.players as unknown as StoredPlayer[]).find((p) => p.userId === userId);
     return this.messageFor(session.id, player ? player.seat : null);

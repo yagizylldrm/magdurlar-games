@@ -90,3 +90,14 @@ Targeted review of fixes that were never reviewed (they landed after the final r
 Also check that `docs/ARCHITECTURE.md` (sections Realtime and lobby, Web client) matches the actual reconnection and room rejoin behavior.
 
 Report only **critical or high** defects in these changes (security, correctness, concurrency, data loss, test validity), plus documentation mismatches. Each finding: severity / file:line / failure scenario / minimal fix. At most 500 words. If there are none, say so.
+
+### Release gate outcome
+
+Codex reported 3 high findings and 1 documentation mismatch, with no critical findings. All were verified and fixed:
+
+1. `smoke.sh` no longer accepts free-form compose arguments (`SMOKE_COMPOSE_EXTRA`), which could override the guarded project name before `down -v`.
+2. The `game:sync` reply is sent under a `FOR SHARE` check of the caller's session (`realtime.replyPrivately`, binder option `privateReply`). A session revoked while the reply is built gets UNAUTHENTICATED and is disconnected. Test: "a game:sync reply is withheld if the session is revoked while the reply is pending".
+3. `game:sync` prefers the room's active session over creation time. Test: "game:sync returns the active rematch even if an older game has a later creation time".
+4. `docs/ARCHITECTURE.md` now documents per-page-load auto-join, closure versus lost-seat handling, and the equal-version and session-first ordering rules.
+
+A mutation check confirmed both new tests fail without the fixes. Results: lint and typecheck pass; build and leak scan pass; `bun test` 116/0; `bun run test:integration` 73/0; `bun run smoke` passed; `bun run test:e2e` 5/5.

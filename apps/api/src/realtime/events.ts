@@ -25,6 +25,7 @@ export function createEventBinder(deps: {
     event: keyof ClientToServerEvents,
     schema: S,
     handler: (input: z.output<S>, ctx: EventContext) => Promise<R>,
+    options: { privateReply?: boolean } = {},
   ): void {
     const listener: Listener = (payload, ack) => {
       // Every client event must carry an acknowledgment callback; ignore malformed emits.
@@ -44,7 +45,14 @@ export function createEventBinder(deps: {
           }
           socket.data.sessionExpiresAt = expiresAt.getTime();
           const input = parseOrThrow(schema, payload);
-          respond(ackOk(await handler(input, { socket, userId })));
+          const result = await handler(input, { socket, userId });
+          if (!options.privateReply) return respond(ackOk(result));
+          // Private data (e.g. a hand): re-check the session under lock, since it may have been revoked
+          // while the handler ran.
+          if (!(await deps.realtime.replyPrivately(socket, () => respond(ackOk(result))))) {
+            respond(ackError("UNAUTHENTICATED", "Oturum sona erdi."));
+            deps.realtime.endSession(sessionId, "expired");
+          }
         } catch (error) {
           if (error instanceof DomainError) {
             respond(ackError(error.code, error.message, error.details));

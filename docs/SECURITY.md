@@ -35,7 +35,7 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - `apps/web` cannot import the game engine, games or database (Biome rule plus a bundle marker scan in `bun run build`).
 - Seats come only from `game_session.players` for the authenticated user. Actions must name the current `gameSessionId`, so a delayed action cannot land in a rematch. Duplicate ids are scoped per seat (memory and DB constraint).
 - The actor's auth session is checked when the action enters the runtime queue, and again inside the commit transaction after the room lock (`FOR SHARE` on the session row orders the commit against sign-out).
-- Private projections go only to the owner's `user:<id>` sockets, after a Postgres check of each socket's session held under `FOR SHARE` while emitting. Revoked or expired sockets are disconnected instead. `game:sync` requires current membership in the same query.
+- Private projections go only to the owner's `user:<id>` sockets, after a Postgres check of each socket's session held under `FOR SHARE` while emitting. Revoked or expired sockets are disconnected instead. `game:sync` requires current membership in the same query, and its reply is sent under the same `FOR SHARE` session check (a session revoked while the reply is built gets UNAUTHENTICATED and is disconnected).
 
 ## Web client
 
