@@ -1,37 +1,140 @@
+import type { PrismaClient } from "@magdurlar/database";
 import type { ClientToServerEvents, ServerToClientEvents } from "@magdurlar/shared";
-import type { FastifyInstance } from "fastify";
-import { Server } from "socket.io";
+import type { FastifyBaseLogger, FastifyInstance } from "fastify";
+import { Server, type Socket } from "socket.io";
+import type { SessionResolver } from "../auth/session.ts";
 import type { Env } from "../env.ts";
 import { isAllowedSocketOrigin } from "./origin.ts";
 
 export interface SocketData {
   userId: string;
   sessionId: string;
+  /** Epoch ms; refreshed by the revalidation sweep. */
+  sessionExpiresAt: number;
 }
 
 export type IoServer = Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+export type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
+
+export const userChannel = (userId: string) => `user:${userId}`;
+export const sessionChannel = (sessionId: string) => `session:${sessionId}`;
+
+export interface RealtimeDeps {
+  app: FastifyInstance;
+  env: Env;
+  prisma: PrismaClient;
+  sessions: SessionResolver;
+  log: FastifyBaseLogger;
+  /** Session revalidation interval (ms). */
+  revalidateIntervalMs?: number;
+}
 
 export interface Realtime {
   io: IoServer;
+  /** Register per-connection handlers (lobby, game). */
+  onConnection(handler: (socket: AppSocket) => void): void;
+  /** Disconnect every socket bound to a session (sign-out, revocation). */
+  endSession(sessionId: string, reason: "signed_out" | "expired"): void;
+  /** Re-check the sessions of one user's sockets (after password change). */
+  revalidateUser(userId: string): Promise<void>;
+  /** Re-check all connected sockets' sessions. */
+  revalidateAll(): Promise<void>;
+  isUserOnline(userId: string): boolean;
   close(): Promise<void>;
 }
 
-export function createRealtime({ app, env }: { app: FastifyInstance; env: Env }): Realtime {
+export function createRealtime(deps: RealtimeDeps): Realtime {
+  const { app, env, prisma, sessions, log } = deps;
+  const handlers: ((socket: AppSocket) => void)[] = [];
+
   const io: IoServer = new Server(app.server, {
     path: "/socket.io/",
     serveClient: false,
     maxHttpBufferSize: 16 * 1024,
     pingInterval: 20_000,
     pingTimeout: 20_000,
-    cors: undefined,
     allowRequest: (req, callback) => {
       callback(null, isAllowedSocketOrigin(req.headers, env.PUBLIC_ORIGIN));
     },
   });
 
+  io.use(async (socket, next) => {
+    try {
+      const ctx = await sessions.resolve(socket.request.headers);
+      if (!ctx) {
+        const error = new Error("UNAUTHENTICATED") as Error & { data?: unknown };
+        error.data = { code: "UNAUTHENTICATED" };
+        return next(error);
+      }
+      socket.data.userId = ctx.userId;
+      socket.data.sessionId = ctx.sessionId;
+      socket.data.sessionExpiresAt = ctx.expiresAt.getTime();
+      next();
+    } catch (error) {
+      log.error({ err: error }, "socket auth failed");
+      next(new Error("INTERNAL"));
+    }
+  });
+
+  io.on("connection", (socket) => {
+    void socket.join([userChannel(socket.data.userId), sessionChannel(socket.data.sessionId)]);
+    for (const handler of handlers) handler(socket);
+  });
+
+  function endSession(sessionId: string, reason: "signed_out" | "expired"): void {
+    const channel = sessionChannel(sessionId);
+    io.to(channel).emit("session:ended", { reason });
+    io.in(channel).disconnectSockets();
+  }
+
+  async function revalidate(sockets: Iterable<AppSocket>): Promise<void> {
+    const bySession = new Map<string, AppSocket[]>();
+    for (const socket of sockets) {
+      const list = bySession.get(socket.data.sessionId) ?? [];
+      list.push(socket);
+      bySession.set(socket.data.sessionId, list);
+    }
+    if (bySession.size === 0) return;
+    const rows = await prisma.session.findMany({
+      where: { id: { in: [...bySession.keys()] } },
+      select: { id: true, expiresAt: true },
+    });
+    const valid = new Map(rows.map((r) => [r.id, r.expiresAt.getTime()]));
+    const now = Date.now();
+    for (const [sessionId, list] of bySession) {
+      const expiresAt = valid.get(sessionId);
+      if (expiresAt === undefined || expiresAt <= now) {
+        endSession(sessionId, "expired");
+      } else {
+        for (const socket of list) socket.data.sessionExpiresAt = expiresAt;
+      }
+    }
+  }
+
+  const interval = setInterval(() => {
+    revalidate(io.of("/").sockets.values()).catch((error: unknown) =>
+      log.error({ err: error }, "session sweep failed"),
+    );
+  }, deps.revalidateIntervalMs ?? 60_000);
+  interval.unref();
+
   return {
     io,
+    onConnection(handler) {
+      handlers.push(handler);
+    },
+    endSession,
+    async revalidateUser(userId) {
+      const sockets = await io.in(userChannel(userId)).fetchSockets();
+      const ids = new Set(sockets.map((s) => s.id));
+      await revalidate([...io.of("/").sockets.values()].filter((s) => ids.has(s.id)));
+    },
+    revalidateAll: () => revalidate(io.of("/").sockets.values()),
+    isUserOnline(userId) {
+      return (io.of("/").adapter.rooms.get(userChannel(userId))?.size ?? 0) > 0;
+    },
     async close() {
+      clearInterval(interval);
       io.disconnectSockets(true);
       // io.close() also closes the shared HTTP server; Fastify closes it afterwards and tolerates that.
       await new Promise<void>((resolve) => {

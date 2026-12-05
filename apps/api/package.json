@@ -7,7 +7,7 @@
     "dev": "bun --env-file=../../.env --watch src/main.ts",
     "start": "bun src/main.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test:integration": "bun --env-file=../../.env test --path-ignore-patterns='**/node_modules/**' .int.test"
+    "test:integration": "bun --env-file=../../.env scripts/prepare-test-db.ts && bun --env-file=../../.env test --timeout=20000 --path-ignore-patterns='**/node_modules/**' .int.test"
   },
   "dependencies": {
     "@fastify/helmet": "13.2.1",

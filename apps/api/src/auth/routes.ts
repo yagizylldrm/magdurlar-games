@@ -1,0 +1,169 @@
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import {
+  ChangePasswordSchema,
+  LoginSchema,
+  type MeResponse,
+  type PublicConfig,
+  RegisterSchema,
+  UpdateProfileSchema,
+} from "@magdurlar/shared";
+import { APIError } from "better-auth/api";
+import { fromNodeHeaders } from "better-auth/node";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { Env } from "../env.ts";
+import { DomainError, parseOrThrow } from "../errors.ts";
+import { createSameOriginGuard } from "../http/origin.ts";
+import type { FailureLimiter } from "../infra/limiter.ts";
+import type { Auth } from "./auth.ts";
+import { getAuthContext, type SessionResolver, toMe } from "./session.ts";
+
+export interface AuthRouteDeps {
+  env: Env;
+  auth: Auth;
+  sessions: SessionResolver;
+  loginFailures: FailureLimiter;
+  /** Called after sign-out / password change so realtime can drop affected sockets. */
+  onSessionEnded: (sessionId: string) => void;
+  onUserSessionsChanged: (userId: string) => Promise<void>;
+  onProfileUpdated: (userId: string) => Promise<void>;
+}
+
+/** Internal placeholder email: Better Auth requires one, players never see or use it. */
+const PLACEHOLDER_EMAIL_DOMAIN = "users.invalid";
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const ha = createHash("sha256").update(a).digest();
+  const hb = createHash("sha256").update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
+
+function forwardCookies(from: Headers, reply: FastifyReply): void {
+  const cookies = from.getSetCookie();
+  if (cookies.length > 0) reply.header("set-cookie", cookies);
+}
+
+function authHeaders(request: FastifyRequest): Headers {
+  return fromNodeHeaders(request.headers);
+}
+
+export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
+  const { env, auth, sessions, loginFailures } = deps;
+  const sameOrigin = createSameOriginGuard(env.PUBLIC_ORIGIN);
+  const authed = [sessions.requireSession];
+  const authedMutation = [sameOrigin, sessions.requireSession];
+
+  app.get("/api/config", async (): Promise<PublicConfig> => ({ registrationMode: env.REGISTRATION_MODE }));
+
+  app.post(
+    "/api/register",
+    { preHandler: [sameOrigin], config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } },
+    async (request, reply): Promise<{ user: MeResponse }> => {
+      if (env.REGISTRATION_MODE === "closed") {
+        throw new DomainError("REGISTRATION_CLOSED", "Kayıtlar şu anda kapalı.");
+      }
+      const input = parseOrThrow(RegisterSchema, request.body);
+      if (env.REGISTRATION_MODE === "invite") {
+        if (!input.inviteCode || !constantTimeEquals(input.inviteCode, env.REGISTRATION_INVITE_CODE)) {
+          throw new DomainError("INVALID_INVITE", "Davet kodu geçersiz.");
+        }
+      }
+      try {
+        const result = await auth.api.signUpEmail({
+          body: {
+            email: `${randomUUID()}@${PLACEHOLDER_EMAIL_DOMAIN}`,
+            password: input.password,
+            name: input.displayName,
+            username: input.username,
+            displayUsername: input.username,
+          },
+          headers: authHeaders(request),
+          returnHeaders: true,
+        });
+        forwardCookies(result.headers, reply);
+        reply.status(201);
+        return { user: toMe({ ...result.response.user, username: input.username }) };
+      } catch (error) {
+        if (error instanceof APIError) {
+          const code = (error.body as { code?: string } | undefined)?.code;
+          if (code === "USERNAME_IS_ALREADY_TAKEN") {
+            throw new DomainError("USERNAME_TAKEN", "Bu kullanıcı adı alınmış.");
+          }
+          throw new DomainError("VALIDATION_ERROR", "Kayıt bilgileri geçersiz.");
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/api/login",
+    { preHandler: [sameOrigin], config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (request, reply): Promise<{ user: MeResponse }> => {
+      const input = parseOrThrow(LoginSchema, request.body);
+      if (await loginFailures.isBlocked(input.username)) {
+        throw new DomainError("RATE_LIMITED", "Çok fazla hatalı deneme. Daha sonra tekrar deneyin.");
+      }
+      try {
+        const result = await auth.api.signInUsername({
+          body: { username: input.username, password: input.password },
+          headers: authHeaders(request),
+          returnHeaders: true,
+        });
+        if (!result.response) throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
+        await loginFailures.reset(input.username);
+        forwardCookies(result.headers, reply);
+        return { user: toMe(result.response.user) };
+      } catch (error) {
+        if (error instanceof APIError || error instanceof DomainError) {
+          await loginFailures.recordFailure(input.username);
+          throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post("/api/logout", { preHandler: [sameOrigin] }, async (request, reply) => {
+    const ctx = await sessions.resolve(request.headers);
+    if (ctx) {
+      const result = await auth.api.signOut({ headers: authHeaders(request), returnHeaders: true });
+      forwardCookies(result.headers, reply);
+      deps.onSessionEnded(ctx.sessionId);
+    }
+    return reply.status(204).send();
+  });
+
+  app.get("/api/me", { preHandler: authed }, async (request): Promise<{ user: MeResponse }> => {
+    return { user: getAuthContext(request).user };
+  });
+
+  app.patch("/api/me", { preHandler: authedMutation }, async (request): Promise<{ user: MeResponse }> => {
+    const ctx = getAuthContext(request);
+    const input = parseOrThrow(UpdateProfileSchema, request.body);
+    await auth.api.updateUser({ body: { name: input.displayName }, headers: authHeaders(request) });
+    await deps.onProfileUpdated(ctx.userId);
+    return { user: { ...ctx.user, displayName: input.displayName } };
+  });
+
+  app.post(
+    "/api/me/password",
+    { preHandler: authedMutation, config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } },
+    async (request, reply) => {
+      const ctx = getAuthContext(request);
+      const input = parseOrThrow(ChangePasswordSchema, request.body);
+      try {
+        const result = await auth.api.changePassword({
+          body: { currentPassword: input.currentPassword, newPassword: input.newPassword, revokeOtherSessions: true },
+          headers: authHeaders(request),
+          returnHeaders: true,
+        });
+        forwardCookies(result.headers, reply);
+      } catch (error) {
+        if (error instanceof APIError) throw new DomainError("INVALID_CREDENTIALS", "Mevcut şifre hatalı.");
+        throw error;
+      }
+      await deps.onUserSessionsChanged(ctx.userId);
+      return reply.status(204).send();
+    },
+  );
+}

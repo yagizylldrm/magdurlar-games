@@ -2,8 +2,13 @@ import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import type { PrismaClient } from "@magdurlar/database";
 import Fastify, { type FastifyInstance } from "fastify";
+import { createAuth } from "./auth/auth.ts";
+import { registerAuthRoutes } from "./auth/routes.ts";
+import { SessionResolver } from "./auth/session.ts";
 import type { Env } from "./env.ts";
+import { registerErrorHandling } from "./http/errors.ts";
 import { registerHealthRoutes } from "./http/health.ts";
+import { FailureLimiter } from "./infra/limiter.ts";
 import type { Redis } from "./infra/redis.ts";
 import { createRealtime, type Realtime } from "./realtime/server.ts";
 
@@ -13,6 +18,8 @@ export interface AppDeps {
   redis: Redis;
   /** Override the Fastify logger (tests pass false). */
   logger?: boolean;
+  /** Session revalidation interval for sockets (tests shorten it). */
+  sessionRevalidateMs?: number;
 }
 
 export interface AppServer {
@@ -39,6 +46,8 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     // Default Fastify request IDs are sequential; use random IDs so they can't be guessed.
     genReqId: () => crypto.randomUUID(),
   });
+  app.decorateRequest("authContext", null);
+  registerErrorHandling(app);
 
   await app.register(helmet, {
     contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
@@ -56,7 +65,26 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
 
   registerHealthRoutes(app, { prisma, redis, isShuttingDown: () => shuttingDown });
 
-  const realtime = createRealtime({ app, env });
+  const auth = createAuth({ env, prisma, redis });
+  const sessions = new SessionResolver(auth);
+  const realtime = createRealtime({
+    app,
+    env,
+    prisma,
+    sessions,
+    log: app.log,
+    ...(deps.sessionRevalidateMs ? { revalidateIntervalMs: deps.sessionRevalidateMs } : {}),
+  });
+
+  registerAuthRoutes(app, {
+    env,
+    auth,
+    sessions,
+    loginFailures: new FailureLimiter(redis, "rl:login:", 10, 15 * 60),
+    onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
+    onUserSessionsChanged: (userId) => realtime.revalidateUser(userId),
+    onProfileUpdated: async () => {},
+  });
 
   return {
     app,

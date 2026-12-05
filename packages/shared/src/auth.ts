@@ -76,6 +76,12 @@ export const UpdateProfileSchema = z.strictObject({
 });
 export type UpdateProfileInput = z.input<typeof UpdateProfileSchema>;
 
+export const ChangePasswordSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(PASSWORD_MAX),
+  newPassword: PasswordSchema,
+});
+export type ChangePasswordInput = z.input<typeof ChangePasswordSchema>;
+
 export type RegistrationMode = "open" | "invite" | "closed";
 
 export interface MeResponse {
