@@ -45,6 +45,8 @@ BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 REGISTRATION_MODE=open
 ENABLE_TEST_GAMES=true
 ROOM_RECONNECT_GRACE_SEC=60
+# Every browser reaches the API from the nginx gateway address; specs register many users per run.
+REGISTER_RATE_LIMIT_MAX=1000
 EDGE_SUBNET=${EDGE}
 EDGE_GATEWAY=${EDGE_GW}
 NGINX_REAL_IP_FROM=${EDGE_GW}/32

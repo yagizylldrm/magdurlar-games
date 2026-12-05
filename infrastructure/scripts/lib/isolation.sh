@@ -138,4 +138,5 @@ load_isolation_file() {
 # Compose interpolation prefers the shell environment over --env-file: never let a developer's shell
 # (e.g. a sourced .env) redirect the isolated stack.
 COMPOSE_ISOLATION_UNSET=(-u COMPOSE_PROJECT_NAME -u COMPOSE_FILE -u HTTP_PORT -u EDGE_SUBNET -u EDGE_GATEWAY
-  -u NGINX_REAL_IP_FROM -u POSTGRES_PORT -u REDIS_PORT -u PUBLIC_ORIGIN -u INTERNAL_SUBNET -u HOSTDEV_SUBNET)
+  -u NGINX_REAL_IP_FROM -u POSTGRES_PORT -u REDIS_PORT -u PUBLIC_ORIGIN -u INTERNAL_SUBNET -u HOSTDEV_SUBNET
+  -u REGISTER_RATE_LIMIT_MAX)

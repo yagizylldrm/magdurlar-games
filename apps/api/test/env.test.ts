@@ -43,6 +43,16 @@ describe("loadEnv", () => {
     expect(() => loadEnv({ ...base, NODE_ENV: "production", BETTER_AUTH_SECRET: placeholder })).toThrow(/placeholder/);
   });
 
+  test("the registration rate limit defaults to 5 and can only be raised outside production", () => {
+    expect(loadEnv(base).REGISTER_RATE_LIMIT_MAX).toBe(5);
+    expect(loadEnv({ ...base, NODE_ENV: "test", REGISTER_RATE_LIMIT_MAX: "1000" }).REGISTER_RATE_LIMIT_MAX).toBe(1000);
+    expect(loadEnv({ ...base, NODE_ENV: "production", REGISTER_RATE_LIMIT_MAX: "3" }).REGISTER_RATE_LIMIT_MAX).toBe(3);
+    expect(() => loadEnv({ ...base, NODE_ENV: "production", REGISTER_RATE_LIMIT_MAX: "6" })).toThrow(
+      /REGISTER_RATE_LIMIT_MAX/,
+    );
+    expect(() => loadEnv({ ...base, REGISTER_RATE_LIMIT_MAX: "0" })).toThrow(/REGISTER_RATE_LIMIT_MAX/);
+  });
+
   test("error messages never echo secret values", () => {
     expect(() => loadEnv({ ...base, BETTER_AUTH_SECRET: "tiny-secret" })).toThrow();
     try {

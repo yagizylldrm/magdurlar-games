@@ -56,7 +56,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
 
   app.post(
     "/api/register",
-    { preHandler: [sameOrigin], config: { rateLimit: { max: 5, timeWindow: "10 minutes" } } },
+    {
+      preHandler: [sameOrigin],
+      config: { rateLimit: { max: env.REGISTER_RATE_LIMIT_MAX, timeWindow: "10 minutes" } },
+    },
     async (request, reply): Promise<{ user: MeResponse }> => {
       if (env.REGISTRATION_MODE === "closed") {
         throw new DomainError("REGISTRATION_CLOSED", "Kayıtlar şu anda kapalı.");
