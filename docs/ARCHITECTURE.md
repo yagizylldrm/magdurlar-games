@@ -10,6 +10,7 @@ packages/game-engine Pure game runtime: definitions, RNG, turn/round/team/biddin
 packages/database    Prisma schema, migrations, generated client, client factory. Server-only.
 packages/config      Shared tsconfig presets.
 games/fixture        Test-only game used to validate the engine. Never registered in production.
+games/<pkg>          Production games (pisti, satranc, tavla, dama, okey, batak), registered via production-games.ts.
 infrastructure       Dockerfiles, nginx templates, smoke and leak-check scripts.
 e2e                  Playwright specs against the compose stack.
 ```
@@ -88,19 +89,29 @@ seat check → duplicate `actionId` (last 512 in memory) → version check → a
 - Lobby: on boot all members get `disconnectedAt = now` and rooms get `lastActivityAt = now` (a fresh grace period). `IN_GAME` seats are held until players return or the room is idle with nobody connected (then the game is aborted and the room closed).
 - A player leaving an `IN_GAME` room aborts the game (Phase 1 rule; a later phase may add substitutes or bots).
 
-## Adding a production game (Phase 2+)
+## Adding a production game (Phase 2)
 
-1. Create `games/<id>/` (package `@magdurlar/game-<id>`) exporting a `defineGame(...)` whose `id` matches the `GAME_CATALOG` entry. Depend only on `@magdurlar/game-engine` and `zod`.
-2. Keep state JSON-serializable. Put every hidden item (hands, tile racks, draw piles) only behind `projectForPlayer`.
-3. Tests (see `games/fixture/test`): full seeded games for every variant, invariants (piece/card conservation), illegal moves, outcome, and the **non-interference test** (permuting hidden information must not change any other player's or spectator's view).
-4. Register it in `productionGames` (`apps/api/src/app.ts`) and add it to `apps/api` dependencies. The catalog then reports it as available, and the web client needs a board component that renders its view type.
+Phase 2 seams (D13) let a game be added without editing shared files. The full process and the per-game specifications are in `docs/phase2/`.
+
+1. **Rules:** `games/<pkg>/` (package `@magdurlar/game-<pkg>`) exports its `defineGame(...)` definitions and `registration: readonly AnyGameDefinition[]`. `apps/api/src/games/production-games.ts` registers every package's `registration`. Ids and player limits must match `GAME_CATALOG`, which `apps/api/test/production-games.test.ts` checks. Rules depend only on `@magdurlar/game-engine`, `@magdurlar/shared` and `zod`.
+2. **State:** keep it JSON-serializable. Put every hidden item (hands, tile racks, draw piles) only behind `projectForPlayer`.
+3. **Contracts:** view, action and config types live in `packages/shared/src/games/<pkg>.ts` (imported as `@magdurlar/shared/games/<pkg>`). The projections return these types, and the board imports them.
+4. **Board:** `apps/web/src/games/<pkg>/board.tsx` (default export, `BoardProps`) and optionally `options.tsx` (`OptionsProps`). `apps/web/src/games/{boards,options}.ts` load them lazily by catalog id. The room page renders the board for `message.gameId`, and the lobby sends the options value as `gameConfig`.
+5. **Tests** (see `games/fixture/test` and `docs/phase2/PLAN.md` §5.0):
+   - bounded, seeded playouts with invariants;
+   - every rule;
+   - outcome;
+   - the **non-interference test** (permuting hidden information must not change any other player's or spectator's view);
+   - API integration through `apps/api/test/helpers/game-flow.ts` (`assertPrivateDelivery`);
+   - e2e through `e2e/helpers.ts` (`ownGameMessages`).
+6. **New package directory:** the integration agent adds its Dockerfile `COPY` lines, the `compose.dev.yaml` mount, the Biome restrictions and the `production-games.ts` import.
 
 ## Web client (apps/web)
 
 - Routes: `/` landing, `/giris`, `/kayit`, and signed-in `/oyunlar`, `/lobi`, `/oda/:code`, `/profil` (lazy chunks behind `RequireAuth`, which opens the single Socket.IO connection).
 - `lib/api.ts` (fetch, same-origin cookies) and `lib/socket.tsx` (`emitAck` → resolved data or `AppError`; `useSocketEvent`). Error codes map to Turkish text in `lib/errors.ts`.
 - Room page: on every (re)connect it calls `room:sync` and re-binds to the existing seat; the server holds the seat through the reconnect grace (`WAITING`) or the whole game (`IN_GAME`). It auto-joins by code only on the first attach of a page load (opening or reloading an invite link) and only if the account holds no seat. If the seat was lost later in the same page load (left in another tab, grace expired, removed), or a `room:closed` arrived while attaching, the page shows an explicit "Tekrar otur" (sit again) action and never rejoins automatically. `room:closed` for a room that really closed (idle, finished) shows a closure notice instead. A seat in a different room shows that room instead. It then calls `game:sync`. `room:state` updates (pushes and acks) are applied if their version is at least the current one. `game:state` pushes and sync replies compare session first: within one session the higher or equal version wins; across sessions the room snapshot's active `gameSessionId` wins, and only without one does the later `startedAt`. Game actions send `gameSessionId`, a fresh `actionId` and `expectedVersion`; STALE_VERSION triggers a resync.
-- Game boards render the projection only. The fixture table declares its own view type, because the web app never imports game packages.
+- Game boards render the projection only. They are lazy chunks selected by `message.gameId` (`src/games/boards.ts`) and type their views from `@magdurlar/shared/games/*`, because the web app never imports game packages. The fixture table remains the fallback for the test game.
 - Design: dark felt surfaces, cream text, one brass accent, Fraunces for headings and Inter for body text, flat surfaces, motion only for state feedback, and `prefers-reduced-motion` respected. Every form control is labelled, errors use `role="alert"`, and seat changes are announced politely.
 
 ## Known limitations (Phase 1)

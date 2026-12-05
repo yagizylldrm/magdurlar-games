@@ -42,3 +42,32 @@
 - [x] Full suite, builds, compose smoke, Playwright two-browser flows (CI runs e2e after smoke)
 - [x] Codex review #4 (+2 follow-up rounds, all findings fixed); final report
 - [x] Release gate: targeted Codex review of the unreviewed checkpoint 3/4 fixes (3 high + 1 docs finding, all fixed); PR to `main`
+
+# Phase 2 tasks (plan: `docs/phase2/PLAN.md`)
+
+## P0 — Integration seams (`feat/phase2-integration`)
+
+- [x] Game package scaffolds, registry seam, catalog parity test
+- [x] `@magdurlar/shared/games/*` export; Biome restrictions for web and shared; marker regex and manifest leak check
+- [x] Vite server-only guard with positive and negative tests
+- [x] Docker/compose wiring for the game packages; `bun.lock`
+- [x] Web board and options registries, room and lobby integration, `TurnIndicator`
+- [x] API `game-flow` helpers and e2e helpers (identity- and version-aware projection checks)
+- [x] Isolation tooling (`worktree:env`, compose wrapper, smoke/e2e preflight)
+- [x] Plan, six track specs and the integration guide in `docs/phase2/`
+- [x] Full regression suite (unit, integration, build and leak check, e2e, smoke)
+
+## Tracks (each: implementation → verification → one Codex review → report)
+
+- [ ] A Pişti (A1 card foundation first → CP1)
+- [ ] B Satranç
+- [ ] C Tavla
+- [ ] D Türk Daması
+- [ ] E Okey + 101 Okey
+- [ ] F İhaleli + Eşli Batak (after CP1)
+
+## Integration
+
+- [ ] CP1 merge A1; create `feat/game-batak` worktree
+- [ ] CP2 merge each track (A → B → D → C → F → E by readiness)
+- [ ] CP3 full suite, PLAN §8 checklist, D14 variant record, final Codex review, PR to main (not merged)

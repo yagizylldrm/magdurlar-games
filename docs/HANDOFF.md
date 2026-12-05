@@ -1,17 +1,40 @@
 # Handoff
 
-**Status (2026-12-06):** Phase 1 (M1–M6) is complete on `feat/foundation`. All four Codex checkpoints and the release-gate review are done, and every finding from them is fixed (see `docs/REVIEW.md`). A PR against `main` is open and awaits operator review; it has not been merged or deployed. Phase 2 (production games) needs operator approval before it starts.
+**Status (2026-12-06):** Phase 1 is merged on `main` (4fb77de). Phase 2 is approved (`docs/phase2/PLAN.md`). **P0 (integration seams) is complete on `feat/phase2-integration`** (worktree `~/Coding_Stuff/mg-integration`). The game tracks have not started: the worktrees exist, are clean, and still point at 4fb77de until each worker fast-forwards at CP0.
 
-**Resume:** read `docs/PLAN.md`, `docs/TASKS.md` and this file. Known limitations are in `docs/ARCHITECTURE.md`, and how to add a game is described there too.
+**Resume:** read `docs/phase2/PLAN.md`, `docs/phase2/INTEGRATION.md`, `docs/TASKS.md` and this file. Each worker follows only `docs/phase2/tracks/<X>-<pkg>.md`.
 
-**Local setup:** `.env` (gitignored) holds dev values. `bun run dev` runs the hot-reload stack on :8080. `bun run services` starts only Postgres (127.0.0.1:55432) and Redis (127.0.0.1:56379); these are non-default ports because another local stack uses 5432/6379. Integration tests use `magdurlar_test` and Redis db 15.
+**Worktrees:**
 
-**Verified (local, final):** lint; typecheck (workspaces + e2e); build plus engine-leak scan; `bun test` 116/0; `bun run test:integration` 73/0; `bun run test:e2e` 5/5 (isolated prod-image stack); `bun run smoke` passed. CI runs all of these, including e2e after smoke.
+| Worktree         | Branch                                           |
+| ---------------- | ------------------------------------------------ |
+| `mg-integration` | `feat/phase2-integration`                        |
+| `mg-pisti`       | `feat/game-pisti`                                |
+| `mg-chess`       | `feat/game-chess`                                |
+| `mg-backgammon`  | `feat/game-backgammon`                           |
+| `mg-draughts`    | `feat/game-draughts`                             |
+| `mg-okey`        | `feat/game-okey`                                 |
+| `mg-batak`       | not yet; created at CP1 by the integration agent |
+
+**Local setup:**
+
+- Main checkout: `.env` (gitignored) holds dev values. `bun run dev` serves on :8080, and `bun run services` starts Postgres 55432 and Redis 56379.
+- Phase 2 worktrees: `bun run worktree:env <key>` generates their own `.env`/`.env.isolation` (PLAN §7). The integration worktree uses key `int` (project `mg-int`: 55440/56380/8090; e2e :18190; smoke :18290).
+
+**Verified for P0 (local, in mg-integration with the mg-int isolation):**
+
+- lint and typecheck pass;
+- `bun test`: 144 pass, 0 fail;
+- `bun run test:integration`: 75 pass, 0 fail;
+- `bun run build` plus the leak check pass, and a negative Vite guard probe (a relative engine import) fails the build as intended;
+- `bun run test:e2e`: 5/5 on project `mg-int-e2e-*`;
+- `bun run smoke` passes on project `mg-int-smoke-*`;
+- the isolation preflight rejects the main project name, existing projects, busy ports and overlapping subnets;
+- the main `magdurlar` stack was not touched.
 
 **Notes:**
 
-- Better Auth runs as a library behind first-party routes.
-- e2e and smoke create a randomly named compose project and refuse existing names or volumes.
-- Playwright Chromium is installed in the user cache (`~/Library/Caches/ms-playwright`).
+- The default e2e and smoke edge subnets are now 172.31.88.0/24 and 172.31.87.0/24, and both scripts run the isolation preflight.
+- `platform.e2e.ts` derives the "Yakında" expectations from `/api/games`, so it stays valid as games are registered.
 
-**Blockers:** none. Awaiting Phase 2 approval.
+**Blockers:** none. Next: launch the tracks (CP0), with A1 reporting first for CP1.

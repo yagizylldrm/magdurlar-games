@@ -49,3 +49,16 @@ Review checkpoint 2 showed that Better Auth's Redis secondary storage can keep a
 ## D12 — Per-user serialization of membership and presence (2026-12-05)
 
 `room:create|join|leave|sync`, connect/disconnect presence and sweeper expiry for one user run through a per-user `KeyedQueue`. Channel subscription uses join-then-verify, and presence is reconciled against live sockets after every membership change. The database remains the authority for seats; the queue only orders socket-side effects.
+
+## D13 — Phase 2 seams for parallel game tracks (2026-12-06)
+
+Six game tracks run in parallel worktrees, so shared files are edited once, by an integration agent, before the tracks start (P0). Tracks only add files they own.
+
+- Game packages export `registration`, collected by `apps/api/src/games/production-games.ts` (catalog parity is tested).
+- View and action contracts live in `@magdurlar/shared/games/*`.
+- Boards and options are lazy chunks keyed by catalog id in `apps/web/src/games/{boards,options}.ts`.
+- The lobby sends `gameConfig`.
+- Server-only code is excluded three ways: Biome (web and shared), a Vite resolve/load guard on absolute paths under the server-only directories, and the bundle marker and manifest scan.
+- Each worktree has its own compose project, ports, subnets, test databases and generated credentials (`docs/phase2/PLAN.md` §7).
+
+No Phase 1 runtime behaviour changed. Rule variants for each game are recorded in `docs/games/<pkg>.md` and consolidated as D14 when the games merge.
