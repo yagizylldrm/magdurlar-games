@@ -28,7 +28,7 @@ type Load =
   | { kind: "loading" }
   | { kind: "room"; room: RoomSnapshot }
   | { kind: "elsewhere"; room: RoomSnapshot }
-  | { kind: "lost" }
+  | { kind: "lost"; message: string }
   | { kind: "closed"; message: string }
   | { kind: "error"; message: string };
 
@@ -38,6 +38,13 @@ const CLOSED_TEXT: Record<string, string> = {
   expired: "Bağlantın uzun süre koptuğu için masadan çıkarıldın.",
   removed: "Masadan çıkarıldın.",
 };
+
+const LOST_TEXT = {
+  default: "Bu masadaki koltuğun artık senin değil (masadan ayrıldın ya da bağlantın uzun süre koptu).",
+  left: "Bu masadan başka bir sekmede ya da cihazda ayrıldın.",
+  expired: "Bağlantın uzun süre koptuğu için koltuğun boşaltıldı.",
+  removed: "Masadan çıkarıldın.",
+} as const;
 
 /** Keep the newer of two snapshots of the same room (acks and pushes can arrive out of order). */
 function withSnapshot(prev: Load, snapshot: RoomSnapshot): Load {
@@ -55,6 +62,17 @@ export function RoomPage() {
   const [synced, setSynced] = useState(false);
   const [rejoinBusy, setRejoinBusy] = useState(false);
   const hadSeat = useRef(false);
+  /** Newest push for this room received while still attaching; applied when the sync ack lands. */
+  const early = useRef<RoomSnapshot | null>(null);
+  const attach = useCallback((snapshot: RoomSnapshot) => {
+    const pushed = early.current;
+    early.current = null;
+    setLoad((prev) => {
+      const next = withSnapshot(prev, snapshot);
+      return pushed && pushed.id === snapshot.id ? withSnapshot(next, pushed) : next;
+    });
+    setSynced(true);
+  }, []);
   const room = load.kind === "room" ? load.room : null;
   usePageTitle(room ? room.name : "Masa");
 
@@ -71,18 +89,12 @@ export function RoomPage() {
       try {
         const current = await emitAck(socket, "room:sync", {});
         if (!active) return;
-        if (current && current.code === code) {
-          setLoad((prev) => withSnapshot(prev, current));
-          setSynced(true);
-          return;
-        }
+        if (current && current.code === code) return attach(current);
         if (current) return setLoad({ kind: "elsewhere", room: current });
         // Joining from a link happens once; a seat lost later (left elsewhere, grace expired) needs an explicit rejoin.
-        if (hadSeat.current) return setLoad({ kind: "lost" });
+        if (hadSeat.current) return setLoad({ kind: "lost", message: LOST_TEXT.default });
         const joined = await emitAck(socket, "room:join", { code });
-        if (!active) return;
-        setLoad((prev) => withSnapshot(prev, joined));
-        setSynced(true);
+        if (active) attach(joined);
       } catch (e) {
         if (active) setLoad({ kind: "error", message: describeError(e) });
       }
@@ -90,25 +102,27 @@ export function RoomPage() {
     return () => {
       active = false;
     };
-  }, [socket, status, code, validCode]);
+  }, [socket, status, code, validCode, attach]);
 
   useSocketEvent("room:state", (snapshot) => {
+    if (snapshot.code === code && (!early.current || snapshot.version > early.current.version))
+      early.current = snapshot;
     setLoad((prev) => (prev.kind === "room" && prev.room.id === snapshot.id ? withSnapshot(prev, snapshot) : prev));
   });
   useSocketEvent("room:closed", ({ roomId, reason }) => {
-    setLoad((prev) =>
-      prev.kind === "room" && prev.room.id === roomId
-        ? { kind: "closed", message: CLOSED_TEXT[reason] ?? "Masa kapandı." }
-        : prev,
-    );
+    setLoad((prev) => {
+      if (prev.kind !== "room" || prev.room.id !== roomId) return prev;
+      // The room may still be open (left in another tab, grace expired): offer an explicit rejoin.
+      if (reason === "left" || reason === "expired" || reason === "removed")
+        return { kind: "lost", message: LOST_TEXT[reason] };
+      return { kind: "closed", message: CLOSED_TEXT[reason] ?? "Masa kapandı." };
+    });
   });
 
   const rejoin = async () => {
     setRejoinBusy(true);
     try {
-      const joined = await emitAck(socket, "room:join", { code });
-      setLoad((prev) => withSnapshot(prev, joined));
-      setSynced(true);
+      attach(await emitAck(socket, "room:join", { code }));
     } catch (e) {
       setLoad({ kind: "error", message: describeError(e) });
     } finally {
@@ -131,7 +145,7 @@ export function RoomPage() {
   if (load.kind === "lost") {
     return (
       <div className="flex max-w-lg flex-col gap-4">
-        <Notice>Bu masadaki koltuğun artık senin değil (masadan ayrıldın ya da bağlantın uzun süre koptu).</Notice>
+        <Notice>{load.message}</Notice>
         <div className="flex flex-wrap gap-3">
           <Button onClick={rejoin} busy={rejoinBusy} disabled={status !== "connected"}>
             Tekrar otur
@@ -460,9 +474,15 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
   const minCapacity = Math.max(game?.minPlayers ?? 2, ...room.members.map((m) => m.seat + 1));
   const maxCapacity = game?.maxPlayers ?? room.capacity;
 
-  const edit = (patch: typeof draft) => {
+  /** Editing a field back to its live value drops it from the draft, so it follows the snapshot again. */
+  const edit = <K extends keyof typeof draft>(key: K, value: NonNullable<(typeof draft)[K]>) => {
     setSaved(false);
-    setDraft((d) => ({ ...d, ...patch }));
+    setDraft((d) => {
+      const next = { ...d };
+      if (value === room[key]) delete next[key];
+      else next[key] = value;
+      return next;
+    });
   };
 
   const submit = async (event: FormEvent) => {
@@ -498,13 +518,13 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
           name="roomName"
           maxLength={32}
           value={name}
-          onChange={(e) => edit({ name: e.target.value })}
+          onChange={(e) => edit("name", e.target.value)}
         />
         <label className="flex items-center gap-2.5 text-sm">
           <input
             type="checkbox"
             checked={visibility === "PUBLIC"}
-            onChange={(e) => edit({ visibility: e.target.checked ? "PUBLIC" : "PRIVATE" })}
+            onChange={(e) => edit("visibility", e.target.checked ? "PUBLIC" : "PRIVATE")}
             className="accent-brass-400"
           />
           Lobide herkese açık listele
@@ -518,7 +538,7 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
               id={ids.capacity}
               className={inputClass}
               value={capacity}
-              onChange={(e) => edit({ capacity: Number(e.target.value) })}
+              onChange={(e) => edit("capacity", Number(e.target.value))}
             >
               {Array.from({ length: maxCapacity - minCapacity + 1 }, (_, i) => minCapacity + i).map((n) => (
                 <option key={n} value={n}>
@@ -598,35 +618,30 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
   return text;
 }
 
+/** Which of two projections is current: a newer session wins; within a session, the higher version. */
+function newerGame(prev: GameStateMessage | null, next: GameStateMessage): GameStateMessage {
+  if (!prev) return next;
+  if (prev.gameSessionId === next.gameSessionId) return next.version >= prev.version ? next : prev;
+  return next.startedAt > prev.startedAt ? next : prev;
+}
+
 /**
- * Latest game projection for this room, kept in sync across reconnects. Sync replies never replace
- * newer data: same-session replies must not be older, and a reply is dropped if a newer sync was
- * requested or a push for another session arrived meanwhile.
+ * Latest game projection for this room, kept in sync across reconnects. Pushes and sync replies go
+ * through the same ordering rule, so a delayed message from an earlier game never replaces a rematch.
  */
 function useGame(room: RoomSnapshot, live: boolean) {
   const { socket } = useSocket();
   const [message, setMessage] = useState<GameStateMessage | null>(null);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const syncSeq = useRef(0);
-  const pushes = useRef(0);
 
   const sync = useCallback(async () => {
-    const seq = ++syncSeq.current;
-    const pushesAtRequest = pushes.current;
-    let latest: GameStateMessage | null;
     try {
-      latest = await emitAck(socket, "game:sync", {});
+      const latest = await emitAck(socket, "game:sync", {});
+      if (latest) setMessage((prev) => newerGame(prev, latest));
     } catch {
-      return; // Keep the last known state; the next broadcast or reconnect refreshes it.
+      // Keep the last known state; the next broadcast or reconnect refreshes it.
     }
-    if (seq !== syncSeq.current) return;
-    setMessage((prev) => {
-      if (!latest) return pushes.current === pushesAtRequest ? null : prev;
-      if (!prev) return latest;
-      if (prev.gameSessionId === latest.gameSessionId) return latest.version >= prev.version ? latest : prev;
-      return pushes.current === pushesAtRequest ? latest : prev;
-    });
   }, [socket]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: resync when a new game session starts in this room
@@ -635,11 +650,7 @@ function useGame(room: RoomSnapshot, live: boolean) {
   }, [live, sync, room.gameSessionId]);
 
   useSocketEvent("game:state", (next) => {
-    pushes.current += 1;
-    setMessage((prev) => {
-      if (prev && prev.gameSessionId === next.gameSessionId && next.version < prev.version) return prev;
-      return next;
-    });
+    setMessage((prev) => newerGame(prev, next));
     setActionError(null);
   });
 

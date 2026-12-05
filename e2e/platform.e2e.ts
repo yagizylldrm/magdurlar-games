@@ -15,31 +15,52 @@ interface Player {
   username: string;
   displayName: string;
   /** Every Socket.IO payload this browser received, over WebSocket frames or HTTP long-polling. */
+  capture: Capture;
+}
+
+interface Capture {
   traffic: string[];
+  /** Pending reads of long-polling response bodies; awaited before asserting. */
+  reads: Promise<void>[];
+  failures: string[];
+}
+
+/** All captured traffic, after every completed polling response has been read. */
+async function trafficOf(player: Player): Promise<string[]> {
+  await Promise.all(player.capture.reads);
+  expect(player.capture.failures).toEqual([]);
+  return player.capture.traffic;
 }
 
 /** Record all realtime traffic of a page from the start, whichever transport carries it. */
-function captureRealtime(page: Page): string[] {
-  const traffic: string[] = [];
+function captureRealtime(page: Page): Capture {
+  const capture: Capture = { traffic: [], reads: [], failures: [] };
   page.on("websocket", (ws) => {
     ws.on("framereceived", (frame) => {
-      if (typeof frame.payload === "string") traffic.push(frame.payload);
+      if (typeof frame.payload === "string") capture.traffic.push(frame.payload);
     });
   });
   page.on("response", (response) => {
     if (!response.url().includes("/socket.io/") || response.request().method() !== "GET") return;
-    response.text().then(
-      (body) => traffic.push(body),
-      () => undefined,
+    capture.reads.push(
+      response.finished().then(async (failed) => {
+        // An aborted request (e.g. navigating away) delivered nothing to the page either.
+        if (failed) return;
+        try {
+          capture.traffic.push(await response.text());
+        } catch (error) {
+          capture.failures.push(`${response.url()}: ${String(error)}`);
+        }
+      }),
     );
   });
-  return traffic;
+  return capture;
 }
 
 async function register(browser: Browser, base: string, displayName: string): Promise<Player> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  const traffic = captureRealtime(page);
+  const capture = captureRealtime(page);
   const username = `${base}_${suffix}`;
   await page.goto("/kayit");
   await page.getByLabel("Kullanıcı adı").fill(username);
@@ -47,7 +68,7 @@ async function register(browser: Browser, base: string, displayName: string): Pr
   await page.getByLabel("Şifre").fill(PASSWORD);
   await page.getByRole("button", { name: "Hesap oluştur" }).click();
   await expect(page).toHaveURL(/\/lobi$/);
-  return { context, page, username, displayName, traffic };
+  return { context, page, username, displayName, capture };
 }
 
 function seat(page: Page, username: string) {
@@ -197,7 +218,8 @@ test("a full game where each browser sees only its own hand", async () => {
     [guest, guestHand, ownerHand],
   ];
   for (const [player, own, other] of checks) {
-    const handsSeen = player.traffic.flatMap((payload) =>
+    const traffic = await trafficOf(player);
+    const handsSeen = traffic.flatMap((payload) =>
       [...payload.matchAll(/"hand":\[([0-9,]*)\]/g)].map((m) => (m[1] ?? "").split(",").filter(Boolean).map(Number)),
     );
     expect(handsSeen.length).toBeGreaterThan(0);
@@ -205,7 +227,7 @@ test("a full game where each browser sees only its own hand", async () => {
       expect(cards.every((c) => own.includes(c))).toBe(true);
       expect(cards.some((c) => other.includes(c))).toBe(false);
     }
-    for (const payload of player.traffic) {
+    for (const payload of traffic) {
       expect(payload).not.toContain('"hands":');
       expect(payload).not.toContain('"deck":');
       expect(payload).not.toContain('"state":');

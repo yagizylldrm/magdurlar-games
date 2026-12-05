@@ -43,7 +43,9 @@ export function LoginPage() {
 
   const login = useMutation({
     mutationFn: api.login,
-    onSuccess: ({ user }) => {
+    onSuccess: async ({ user }) => {
+      // A signed-out /api/me still in flight must not overwrite the new session with null.
+      await queryClient.cancelQueries({ queryKey: ME_KEY });
       queryClient.setQueryData(ME_KEY, user);
       void navigate(next, { replace: true });
     },
@@ -126,7 +128,9 @@ export function RegisterPage() {
 
   const register = useMutation({
     mutationFn: api.register,
-    onSuccess: ({ user }) => {
+    onSuccess: async ({ user }) => {
+      // A signed-out /api/me still in flight must not overwrite the new session with null.
+      await queryClient.cancelQueries({ queryKey: ME_KEY });
       queryClient.setQueryData(ME_KEY, user);
       void navigate("/lobi", { replace: true });
     },

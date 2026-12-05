@@ -26,6 +26,8 @@ export interface GameOutcome {
 export interface GameStateMessage<View = unknown> {
   gameSessionId: string;
   gameId: string;
+  /** When the session started (ISO 8601); a newer session always supersedes an older one on the client. */
+  startedAt: string;
   version: number;
   status: GameSessionStatus;
   /** Recipient's seat, or null for spectators. */

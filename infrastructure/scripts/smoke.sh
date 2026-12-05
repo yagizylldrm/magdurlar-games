@@ -5,10 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-# A fresh project name per run; an explicit name must not belong to an existing project,
-# because cleanup runs `down -v` on it.
+# A fresh project name per run. An explicit name must not match any existing project or
+# project-labelled volume, because cleanup runs `down -v` on it. Abort if Docker can't be queried.
 PROJECT=${SMOKE_PROJECT:-magdurlar-smoke-$(openssl rand -hex 4)}
-if docker compose ls -a -q | grep -qx "$PROJECT"; then
+existing_projects=$(docker compose ls -a -q) || { echo "cannot list compose projects" >&2; exit 1; }
+existing_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT") || {
+  echo "cannot list docker volumes" >&2
+  exit 1
+}
+if grep -qx -- "$PROJECT" <<<"$existing_projects" || [[ -n "$existing_volumes" ]]; then
   echo "refusing to use existing compose project '$PROJECT' (cleanup would delete its volumes)" >&2
   exit 1
 fi

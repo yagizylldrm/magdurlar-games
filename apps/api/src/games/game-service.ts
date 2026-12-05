@@ -264,6 +264,7 @@ export class GameService implements GameLauncher {
       return {
         gameSessionId: session.id,
         gameId: session.gameId,
+        startedAt: session.createdAt.toISOString(),
         version: runtime.version,
         status: outcome ? "COMPLETED" : "ACTIVE",
         seat,
@@ -276,6 +277,7 @@ export class GameService implements GameLauncher {
     return {
       gameSessionId: session.id,
       gameId: session.gameId,
+      startedAt: session.createdAt.toISOString(),
       version: session.version,
       status: session.status as GameSessionStatus,
       seat,

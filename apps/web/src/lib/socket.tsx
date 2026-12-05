@@ -101,6 +101,7 @@ export function emitAck<E extends ClientEvent>(
     const emitter = socket.timeout(timeoutMs) as unknown as {
       emit(event: E, payload: PayloadOf<E>, callback: (error: Error | null, response: Ack<AckOf<E>>) => void): void;
     };
+    const buffered = socket.sendBuffer.length;
     emitter.emit(event, payload, (error, response) => {
       if (error) {
         reject(new AppError("INTERNAL", "Sunucu yanıt vermedi. Bağlantınızı kontrol edin."));
@@ -110,6 +111,12 @@ export function emitAck<E extends ClientEvent>(
         reject(new AppError(response.error.code, response.error.message, 0, response.error.details));
       }
     });
+    // Socket.IO buffers instead of sending when the heartbeat has expired; such a packet would be
+    // flushed after a reconnect, before the UI resyncs. Drop it and fail now instead.
+    if (socket.sendBuffer.length > buffered) {
+      socket.sendBuffer.splice(buffered);
+      reject(new AppError("INTERNAL", "Sunucuya bağlı değilsiniz. Bağlantı kurulunca tekrar deneyin."));
+    }
   });
 }
 
