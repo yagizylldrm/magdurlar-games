@@ -1,0 +1,30 @@
+{
+  "name": "@magdurlar/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --env-file=../../.env --watch src/main.ts",
+    "start": "bun src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:integration": "bun --env-file=../../.env test --path-ignore-patterns='**/node_modules/**' .int.test"
+  },
+  "dependencies": {
+    "@fastify/helmet": "13.2.1",
+    "@fastify/rate-limit": "11.3.0",
+    "@magdurlar/database": "workspace:*",
+    "@magdurlar/game-engine": "workspace:*",
+    "@magdurlar/game-fixture": "workspace:*",
+    "@magdurlar/shared": "workspace:*",
+    "better-auth": "1.7.29",
+    "fastify": "5.12.8",
+    "ioredis": "6.1.1",
+    "socket.io": "4.8.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@magdurlar/config": "workspace:*",
+    "@types/bun": "1.4.5",
+    "socket.io-client": "4.8.4"
+  }
+}

@@ -155,3 +155,16 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Project
+.env
+.env.*
+!.env.example
+dist/
+**/src/generated/
+playwright-report/
+test-results/
+.vite/
+*.tsbuildinfo
+.DS_Store
+graphify-out/
