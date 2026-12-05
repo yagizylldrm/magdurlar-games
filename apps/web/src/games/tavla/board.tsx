@@ -50,7 +50,7 @@ function canRoll(view: TavlaView, me: number | null): boolean {
   }
 }
 
-function Checker({ seat, label }: { seat: number; label?: string }) {
+function Checker({ seat }: { seat: number }) {
   return (
     <span
       className={cn(
@@ -58,9 +58,7 @@ function Checker({ seat, label }: { seat: number; label?: string }) {
         seat === 0 ? "border-cream-500 bg-cream-50 text-felt-950" : "border-cream-500 bg-felt-950 text-cream-50",
       )}
       aria-hidden="true"
-    >
-      {label}
-    </span>
+    />
   );
 }
 
@@ -69,13 +67,18 @@ function Stack({ seat, count, reverse }: { seat: number; count: number; reverse:
   return (
     <span className={cn("relative z-10 flex w-full items-center gap-0.5", reverse ? "flex-col-reverse" : "flex-col")}>
       {Array.from({ length: drawn }, (_, i) => (
-        <Checker
-          // biome-ignore lint/suspicious/noArrayIndexKey: checkers in a stack are interchangeable
-          key={i}
-          seat={seat}
-          label={i === drawn - 1 && count > MAX_DRAWN ? String(count) : undefined}
-        />
+        // biome-ignore lint/suspicious/noArrayIndexKey: checkers in a stack are interchangeable
+        <Checker key={i} seat={seat} />
       ))}
+      {count > MAX_DRAWN ? (
+        // The count sits beside the stack (not inside a checker) so it stays legible on narrow columns.
+        <span
+          className="rounded-sm bg-felt-950 px-0.5 font-mono text-[0.6rem] leading-none text-cream-50"
+          aria-hidden="true"
+        >
+          {count}
+        </span>
+      ) : null}
     </span>
   );
 }

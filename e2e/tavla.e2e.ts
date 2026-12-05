@@ -76,6 +76,23 @@ async function tabTo(page: Page, selector: string, max = 120): Promise<void> {
   throw new Error(`could not reach ${selector} with Tab`);
 }
 
+/** Tabs through the page once and returns the identities of every focused element matching `selector`. */
+async function tabReachable(page: Page, selector: string, presses = 120): Promise<Set<string>> {
+  const seen = new Set<string>();
+  for (let i = 0; i < presses; i++) {
+    await page.keyboard.press("Tab");
+    const id = await page.evaluate(
+      (s) =>
+        document.activeElement?.matches(s)
+          ? (document.activeElement.getAttribute("data-point") ?? document.activeElement.getAttribute("data-testid"))
+          : null,
+      selector,
+    );
+    if (id) seen.add(id);
+  }
+  return seen;
+}
+
 function viewPoints(view: unknown): string[] {
   const points = (view as { points: { owner: number | null; count: number }[] }).points;
   return points.map((pt) => `${pt.owner ?? ""}:${pt.count}`);
@@ -122,6 +139,11 @@ test("two players start Tavla and see each other's moves", async ({ browser }) =
   await tabTo(mover.page, '[data-testid="tavla-point"][data-source="true"]');
   await mover.page.keyboard.press("Enter");
   await expect(mover.page.locator('[data-target="true"]').first()).toBeVisible();
+  // Every highlighted destination must be reachable with Tab, not just one of them.
+  const targetIds = await mover.page
+    .locator('[data-target="true"]')
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-point") ?? el.getAttribute("data-testid")));
+  expect([...(await tabReachable(mover.page, '[data-target="true"]'))].sort()).toEqual([...targetIds].sort());
   await tabTo(mover.page, '[data-target="true"]');
   await mover.page.keyboard.press("Enter");
   v = await waitForVersionAbove([a, b], v);
