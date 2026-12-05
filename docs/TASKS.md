@@ -68,6 +68,8 @@
 
 ## Integration
 
-- [ ] CP1 merge A1; create `feat/game-batak` worktree
+- [x] CP1 merge A1 (e303d38); create `feat/game-batak` worktree
+- [x] CP1 shared fixes: registry-derived availability test, read-only finished board, fixed 10.93/16 subnets with route checks, disk preflight, heavy-run lock, `--rmi local`, e2e registration limit
+- [ ] Each track merges `feat/phase2-integration` and re-runs its verification (Dama: first e2e run)
 - [ ] CP2 merge each track (A → B → D → C → F → E by readiness)
 - [ ] CP3 full suite, PLAN §8 checklist, D14 variant record, final Codex review, PR to main (not merged)

@@ -29,6 +29,10 @@ Owner of every shared file (PLAN §2). Works in `~/Coding_Stuff/mg-integration` 
     ```
   - Push `feat/phase2-integration` and open a PR to `main`. **Do not merge, deploy, or touch production, Cloudflare or DNS.**
 
+## Heavy Docker work
+
+Only one image build plus stack at a time across all worktrees: `e2e.sh` and `smoke.sh` take `~/.cache/magdurlar/docker-heavy.lock` and check free disk first (PLAN §7 "Disk and heavy runs"). A track verifying a merge candidate without changing its branch: `git merge --no-commit --no-ff <branch>`, run the checks, then `git merge --abort`.
+
 ## Handling requests from tracks
 
 - **Shared-file change** (helper, page, dependency): make it on `feat/phase2-integration` in a small commit, run the affected tests, and tell every track the SHA. Tracks pick it up with `git merge feat/phase2-integration` (never rebase).

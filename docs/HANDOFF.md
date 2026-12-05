@@ -1,40 +1,38 @@
 # Handoff
 
-**Status (2026-12-06):** Phase 1 is merged on `main` (4fb77de). Phase 2 is approved (`docs/phase2/PLAN.md`). **P0 (integration seams) is complete on `feat/phase2-integration`** (worktree `~/Coding_Stuff/mg-integration`). The game tracks have not started: the worktrees exist, are clean, and still point at 4fb77de until each worker fast-forwards at CP0.
+**Status (2026-12-06): CP1 reached on `feat/phase2-integration`** (worktree `~/Coding_Stuff/mg-integration`). Phase 1 is on `main` (4fb77de); P0 seams are done; the reviewed A1 card foundation (51df4eb) is merged (e303d38); shared fixes for Docker recovery, networks, the finished-game board and e2e registration landed after it. `feat/game-batak` / `~/Coding_Stuff/mg-batak` is created from the CP1 head. **No game track is merged and none is marked complete.**
 
-**Resume:** read `docs/phase2/PLAN.md`, `docs/phase2/INTEGRATION.md`, `docs/TASKS.md` and this file. Each worker follows only `docs/phase2/tracks/<X>-<pkg>.md`.
+**Resume:** read `docs/phase2/PLAN.md` (§7 "Networks" and "Disk and heavy runs" are new), `docs/phase2/INTEGRATION.md`, `docs/TASKS.md` and this file. Each worker follows only `docs/phase2/tracks/<X>-<pkg>.md`.
 
 **Worktrees:**
 
-| Worktree         | Branch                                           |
-| ---------------- | ------------------------------------------------ |
-| `mg-integration` | `feat/phase2-integration`                        |
-| `mg-pisti`       | `feat/game-pisti`                                |
-| `mg-chess`       | `feat/game-chess`                                |
-| `mg-backgammon`  | `feat/game-backgammon`                           |
-| `mg-draughts`    | `feat/game-draughts`                             |
-| `mg-okey`        | `feat/game-okey`                                 |
-| `mg-batak`       | not yet; created at CP1 by the integration agent |
+| Worktree         | Branch                    | Track state at CP1                                                   |
+| ---------------- | ------------------------- | -------------------------------------------------------------------- |
+| `mg-integration` | `feat/phase2-integration` | CP1                                                                  |
+| `mg-pisti`       | `feat/game-pisti`         | d85bf1e; must merge integration and close review finding 2 (room)    |
+| `mg-chess`       | `feat/game-chess`         | 02f2872; must merge integration and close the room.tsx request       |
+| `mg-backgammon`  | `feat/game-backgammon`    | 0cf43d0; must merge integration and re-verify                        |
+| `mg-draughts`    | `feat/game-draughts`      | 177f7d3; must merge integration, then run its e2e (never ran before) |
+| `mg-okey`        | `feat/game-okey`          | 03de0db; must merge integration and re-verify                        |
+| `mg-batak`       | `feat/game-batak`         | created at CP1; not started                                          |
 
-**Local setup:**
+**CP1 shared fixes (on top of e303d38):**
 
-- Main checkout: `.env` (gitignored) holds dev values. `bun run dev` serves on :8080, and `bun run services` starts Postgres 55432 and Redis 56379.
-- Phase 2 worktrees: `bun run worktree:env <key>` generates their own `.env`/`.env.isolation` (PLAN §7). The integration worktree uses key `int` (project `mg-int`: 55440/56380/8090; e2e :18190; smoke :18290).
+- `lobby.int.test.ts` derives catalog availability from `productionGames`; `buildApp`/`startTestServer` accept a `games` override, so "unavailable game" behaviour is tested with an empty registry.
+- `room.tsx`: a finished game (completed or aborted) stays on the table read-only for its players until a rematch starts or they leave (`apps/web/src/lib/game-session.ts`: `tableMode`, `newerGame`, `canAct`, with unit tests). Integration test: final projection readable via `game:sync`, late action → `INVALID_STATE`, rematch → new session, old session id → `STALE_VERSION`, no old pushes after the rematch. e2e asserts `data-mode="finished"` with disabled controls.
+- Networks: fixed /24s in 10.93.0.0/16 for every isolated network (`lib/subnets.ts`, `compose.isolated.yaml`, `compose.dev.isolated.yaml`); the preflight also rejects overlaps with host routes. `worktree:env <key> --refresh-network` rewrites only network keys.
+- Disk: `e2e.sh`/`smoke.sh` take a cross-worktree lock, require 20 GiB free on host and Docker VM, and clean up with `down -v --rmi local`.
+- e2e: `REGISTER_RATE_LIMIT_MAX` (default 5; production may not raise it) is 1000 on the throwaway e2e stack, because every browser shares the nginx gateway IP. Before this, the Okey spec plus the platform spec hit 429 on the sixth registration.
 
-**Verified for P0 (local, in mg-integration with the mg-int isolation):**
+**Docker recovery (2026-12-06):** Docker Desktop healthy, VM disk writable. The abandoned `mg-tavla-e2e-b9f8051a` stack (5 exited containers, 2 volumes, 2 networks, 3 images ≈1.76 GB; working directory `mg-backgammon`) was removed by explicit name. Nothing else was removed; no prune. Cause of the earlier exhaustion: every e2e/smoke run built three new per-project images (`api` and `migrate` ≈0.84 GB each) that `down -v` left behind, plus BuildKit cache from six worktree build contexts, with runs in parallel. Its internal network also took 172.31.0.0/16 from Docker's default pool.
 
-- lint and typecheck pass;
-- `bun test`: 144 pass, 0 fail;
-- `bun run test:integration`: 75 pass, 0 fail;
-- `bun run build` plus the leak check pass, and a negative Vite guard probe (a relative engine import) fails the build as intended;
-- `bun run test:e2e`: 5/5 on project `mg-int-e2e-*`;
-- `bun run smoke` passes on project `mg-int-smoke-*`;
-- the isolation preflight rejects the main project name, existing projects, busy ports and overlapping subnets;
-- the main `magdurlar` stack was not touched.
+**Verified at CP1 (mg-integration, mg-int isolation, on 10.93.x subnets):**
 
-**Notes:**
+- lint, typecheck, `bun test` (184/0 before the env test; env tests 11/0), `bun run test:integration` 77/0, build plus the leak check;
+- `bun run smoke` passed, and its containers and images were removed;
+- `bun run test:e2e` 5/5 (platform, including the finished-board assertion);
+- trial merges (`git merge --no-commit`, then aborted) of each track onto the CP1 fixes: no conflicts. Lint, typecheck, unit and integration were green for all five (unit/int: Pişti 216/82, Satranç 253/81, Tavla 201/81, Dama 207/82, Okey 223/81). e2e (own spec plus platform): Dama 6/6, Satranç 6/6, Pişti 6/6, Tavla 7/7, Okey 6/6 (after the registration-limit fix).
 
-- Since CP1, isolated stacks use fixed subnets in 10.93.0.0/16 (`lib/subnets.ts`; docs/phase2/PLAN.md §7 "Networks"). The main stack's edge network is actually 172.26.0.0/16, not the 172.31.89.0/24 compose default.
-- `platform.e2e.ts` derives the "Yakında" expectations from `/api/games`, so it stays valid as games are registered.
+**Dama decision 8 (accepted as a documented platform variant):** only captures and forward man moves reset the quiet counter. The termination bound holds: men never move backwards, so at most 88 forward moves per colour (176 in total) plus 31 captures, each followed by at most 100 quiet plies, gives ≤ 20 800 plies. Tests cover the reset rule, the 100-ply draw, win-over-draw precedence and 60-seed playouts at that cap. Record it in DECISIONS D14 at the Dama CP2 merge.
 
-**Blockers:** none. Next: launch the tracks (CP0), with A1 reporting first for CP1.
+**Blockers:** none for CP1. Heavy Docker runs must stay serialized (the lock enforces it).
