@@ -8,7 +8,7 @@ import {
   type UpdateRoomSettingsInput,
 } from "@magdurlar/shared";
 import { Check, Copy, Crown, LogOut } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { FixtureTable, isFixtureView } from "@/components/fixture-table.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -16,6 +16,9 @@ import { Button } from "@/components/ui/button.tsx";
 import { Field, inputClass } from "@/components/ui/field.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
+import { boardFor } from "@/games/boards.ts";
+import { BoardBoundary } from "@/games/common/board-boundary.tsx";
+import type { BoardProps } from "@/games/common/types.ts";
 import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
@@ -207,17 +210,7 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
             <Panel aria-labelledby="oyun-masasi">
               <PanelTitle id="oyun-masasi">{game?.name ?? "Oyun"}</PanelTitle>
               <div className="mt-4">
-                {isFixtureView(message.view) ? (
-                  <FixtureTable
-                    message={message}
-                    view={message.view}
-                    nameOf={nameOf}
-                    onAction={act}
-                    pending={pending || !live}
-                  />
-                ) : (
-                  <p className="text-cream-300">Bu oyunun masası henüz hazır değil.</p>
-                )}
+                <GameBoard message={message} nameOf={nameOf} onAction={act} pending={pending || !live} />
                 {actionError ? (
                   <Notice tone="error" className="mt-4">
                     {actionError}
@@ -235,6 +228,22 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
       </div>
     </div>
   );
+}
+
+/** The board for the session's game (lazy chunk), or the test-only fixture table. */
+function GameBoard(props: BoardProps) {
+  const Board = boardFor(props.message.gameId);
+  if (Board) {
+    return (
+      <BoardBoundary key={props.message.gameId}>
+        <Suspense fallback={<Spinner label="Masa hazırlanıyor" />}>
+          <Board {...props} />
+        </Suspense>
+      </BoardBoundary>
+    );
+  }
+  if (isFixtureView(props.message.view)) return <FixtureTable {...props} view={props.message.view} />;
+  return <p className="text-cream-300">Bu oyunun masası henüz hazır değil.</p>;
 }
 
 function RoomHeader({ room, game }: { room: RoomSnapshot; game: GameListItem | undefined }) {

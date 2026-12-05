@@ -1,4 +1,5 @@
 import type { GameStateMessage } from "@magdurlar/shared";
+import { TurnIndicator } from "@/games/common/turn-indicator.tsx";
 import { Button } from "./ui/button.tsx";
 
 /**
@@ -58,15 +59,7 @@ export function FixtureTable({
           El {view.round}/{view.rounds} ·{" "}
           {view.phase === "bidding" ? "İhale" : view.phase === "playing" ? "Oyun" : "Bitti"}
         </span>
-        <span role="status" aria-live="polite" data-testid="turn-indicator">
-          {message.status !== "ACTIVE"
-            ? "Oyun bitti"
-            : myTurn
-              ? "Sıra sende"
-              : activeSeat !== null
-                ? `Sıra: ${nameOf(activeSeat)}`
-                : ""}
-        </span>
+        <TurnIndicator message={message} activeSeat={activeSeat} nameOf={nameOf} />
       </div>
 
       <ul className="grid gap-2 sm:grid-cols-2">

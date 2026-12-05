@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { serverOnlyGuard } from "./vite/server-only-guard.ts";
 
 // Host development: the Vite proxy keeps API and Socket.IO same-origin.
 // In Docker development nginx does the proxying instead.
@@ -9,7 +10,8 @@ const apiTarget = process.env.VITE_API_PROXY ?? "http://127.0.0.1:3000";
 const hmrClientPort = process.env.VITE_HMR_CLIENT_PORT ? Number(process.env.VITE_HMR_CLIENT_PORT) : undefined;
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  // The guard keeps server-only packages (games/*, game-engine, database) out of the client bundle.
+  plugins: [serverOnlyGuard(fileURLToPath(new URL("../..", import.meta.url))), react(), tailwindcss()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
