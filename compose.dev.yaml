@@ -1,0 +1,55 @@
+# Development override: hot reload for API and web, DB/Redis on loopback for host tooling.
+# Usage: docker compose -f compose.yaml -f compose.dev.yaml up --build
+services:
+  nginx:
+    image: nginxinc/nginx-unprivileged:1.29-alpine
+    build: !reset null
+    volumes:
+      - ./infrastructure/nginx/dev.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      target: dev
+    volumes:
+      - ./apps/web/src:/app/apps/web/src
+      - ./apps/web/index.html:/app/apps/web/index.html
+      - ./packages/shared/src:/app/packages/shared/src
+    environment:
+      VITE_HMR_CLIENT_PORT: ${HTTP_PORT:-8080}
+    networks: [edge]
+
+  api:
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    read_only: false
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+      - ./packages/shared/src:/app/packages/shared/src
+      - ./packages/game-engine/src:/app/packages/game-engine/src
+      - ./games/fixture/src:/app/games/fixture/src
+
+  migrate:
+    build:
+      target: dev
+
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    networks: [internal, hostdev]
+
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-56379}:6379"
+    networks: [internal, hostdev]
+
+networks:
+  hostdev: {}
