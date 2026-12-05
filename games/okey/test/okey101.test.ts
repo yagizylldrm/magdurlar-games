@@ -140,8 +140,12 @@ describe("101: melds and opening", () => {
     const both = [tile(Y, 1), WILD, tile(K, 5, 1)];
     expect(analyzeMeld(both, OKEY)?.kind).toBe("run");
     expect(openingValue([both], OKEY)).toBe(26);
-    // A tie keeps the set: Y3 + two okeys is a set of threes (9) or the run 1-2-3 (6) / 2-3-4 (9) / 3-4-5 (12).
+    // Y3 + two okeys: the run 3-4-5 (12) beats a set of threes (9).
     expect(openingValue([[tile(Y, 3), WILD, tile(K, 5, 1)]], OKEY)).toBe(12);
+    // A tie keeps the set: Y12 + two okeys is a set of twelves (36) or the run 11-12-13 (36).
+    const tie = analyzeMeld([tile(Y, 12), WILD, tile(K, 5, 1)], OKEY);
+    expect(tie?.kind).toBe("set");
+    expect(openingValue([[tile(Y, 12), WILD, tile(K, 5, 1)]], OKEY)).toBe(36);
     // The server accepts the 109-point opening from finding 1.
     const meld = [tile(Y, 11), tile(Y, 12), tile(Y, 13), WILD];
     const tens = [tile(B, 10), tile(R, 10, 1), tile(K, 10)];

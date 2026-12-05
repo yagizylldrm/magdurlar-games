@@ -169,7 +169,9 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
   const [order, setOrder] = useState<number[]>([]);
   const [selectedRaw, setSelected] = useState<number[]>([]);
   const [groupsRaw, setGroups] = useState<number[][]>([]);
-  const [includeDiscard, setIncludeDiscard] = useState(false);
+  // The side discard the player chose to add to the next group; ignored once that tile is no longer takeable.
+  const [includedTile, setIncludedTile] = useState<number | null>(null);
+  const includeDiscard = discardTakeable === true && prevTop !== undefined && includedTile === prevTop;
 
   const rack = extras?.rack ?? [];
   const rackSet = new Set(rack);
@@ -218,7 +220,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
     if (tiles.length === 0) return;
     setGroups([...groups, tiles]);
     setSelected([]);
-    setIncludeDiscard(false);
+    setIncludedTile(null);
   }
 
   const groupsWithDiscard = prevTop !== undefined && groups.some((g) => g.includes(prevTop));
@@ -590,7 +592,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                   aria-label="Yandaki taşı gruba ekle"
                   disabled={groupsWithDiscard}
                   className={includeDiscard ? "bg-felt-700 text-brass-300" : undefined}
-                  onClick={() => setIncludeDiscard(!includeDiscard)}
+                  onClick={() => setIncludedTile(includeDiscard ? null : (prevTop ?? null))}
                 >
                   Yandaki taşı gruba ekle
                 </Button>
