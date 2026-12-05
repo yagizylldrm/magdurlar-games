@@ -67,6 +67,15 @@ async function rollOnce(players: Player[]): Promise<boolean> {
   return false;
 }
 
+/** Presses Tab until the focused element matches `selector` (keyboard-only navigation). */
+async function tabTo(page: Page, selector: string, max = 120): Promise<void> {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press("Tab");
+    if (await page.evaluate((s) => document.activeElement?.matches(s) ?? false, selector)) return;
+  }
+  throw new Error(`could not reach ${selector} with Tab`);
+}
+
 function viewPoints(view: unknown): string[] {
   const points = (view as { points: { owner: number | null; count: number }[] }).points;
   return points.map((pt) => `${pt.owner ?? ""}:${pt.count}`);
@@ -95,6 +104,7 @@ test("two players start Tavla and see each other's moves", async ({ browser }) =
   // Opening roll: each player rolls one die; ties re-roll until a starter is decided.
   for (let i = 0; i < 20 && (await phase(a)) === "opening"; i++) expect(await rollOnce([a, b])).toBe(true);
   expect(await phase(a)).toBe("roll");
+  for (const p of [a, b]) await expect(p.page.getByTestId("tavla-opening")).toContainText("başlıyor");
 
   // The starter rolls both dice. From the starting position every roll has a legal move.
   expect(await rollOnce([a, b])).toBe(true);
@@ -106,14 +116,13 @@ test("two players start Tavla and see each other's moves", async ({ browser }) =
   await expect(watcher.page.getByTestId("turn-indicator")).toContainText("Sıra:");
   await expect(mover.page.getByTestId("tavla-die")).not.toHaveCount(0);
 
-  // First step by keyboard: focus a movable checker and a highlighted destination, press Enter.
+  // First step by keyboard only: Tab to a movable checker, Enter, Tab to a highlighted destination, Enter.
   const before = await renderedPoints(watcher.page);
   let v = await version(mover);
-  await mover.page.locator('[data-testid="tavla-point"][data-source="true"]').first().focus();
+  await tabTo(mover.page, '[data-testid="tavla-point"][data-source="true"]');
   await mover.page.keyboard.press("Enter");
-  const target = mover.page.locator('[data-target="true"]').first();
-  await expect(target).toBeVisible();
-  await target.focus();
+  await expect(mover.page.locator('[data-target="true"]').first()).toBeVisible();
+  await tabTo(mover.page, '[data-target="true"]');
   await mover.page.keyboard.press("Enter");
   v = await waitForVersionAbove([a, b], v);
   const afterFirst = await renderedPoints(watcher.page);

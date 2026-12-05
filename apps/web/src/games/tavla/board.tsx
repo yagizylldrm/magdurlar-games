@@ -54,7 +54,7 @@ function Checker({ seat, label }: { seat: number; label?: string }) {
   return (
     <span
       className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-full border text-[0.65rem] font-semibold sm:size-7",
+        "flex aspect-square w-full max-w-6 shrink-0 items-center justify-center rounded-full border text-[0.6rem] font-semibold sm:max-w-7",
         seat === 0 ? "border-cream-500 bg-cream-50 text-felt-950" : "border-cream-500 bg-felt-950 text-cream-50",
       )}
       aria-hidden="true"
@@ -67,7 +67,7 @@ function Checker({ seat, label }: { seat: number; label?: string }) {
 function Stack({ seat, count, reverse }: { seat: number; count: number; reverse: boolean }) {
   const drawn = Math.min(count, MAX_DRAWN);
   return (
-    <span className={cn("relative z-10 flex items-center gap-0.5", reverse ? "flex-col-reverse" : "flex-col")}>
+    <span className={cn("relative z-10 flex w-full items-center gap-0.5", reverse ? "flex-col-reverse" : "flex-col")}>
       {Array.from({ length: drawn }, (_, i) => (
         <Checker
           // biome-ignore lint/suspicious/noArrayIndexKey: checkers in a stack are interchangeable
@@ -281,10 +281,11 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
       </fieldset>
 
       <div className="flex flex-wrap items-center gap-3" aria-live="polite">
-        {view.phase === "opening" ? (
+        {view.phase === "opening" || (view.phase === "roll" && view.lastRoll === null) ? (
           <p className="text-sm text-cream-300" data-testid="tavla-opening">
             Başlangıç zarları: {nameOf(0)} {o0 ?? "–"} · {nameOf(1)} {o1 ?? "–"}
             {openingTie ? " · Berabere, yeniden atılacak." : ""}
+            {view.phase === "roll" ? ` · ${nameOf(view.turn)} başlıyor.` : ""}
           </p>
         ) : null}
         {view.phase === "move" ? (
