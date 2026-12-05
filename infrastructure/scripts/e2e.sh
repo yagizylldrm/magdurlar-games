@@ -9,23 +9,20 @@ if [[ -n "${E2E_BASE_URL:-}" ]]; then
   exec bunx playwright test "$@"
 fi
 
-# A fresh project name per run. An explicit name must not match any existing project or
-# project-labelled volume, because cleanup runs `down -v` on it. Abort if Docker can't be queried.
-PROJECT=${E2E_PROJECT:-magdurlar-e2e-$(openssl rand -hex 4)}
-existing_projects=$(docker compose ls -a -q) || { echo "cannot list compose projects" >&2; exit 1; }
-# Labelled volumes, plus unlabelled ones Compose would adopt by name (<project>_<volume>).
-existing_volumes=$(
-  docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" &&
-    docker volume ls -q --filter "name=^${PROJECT}_"
-) || {
-  echo "cannot list docker volumes" >&2
-  exit 1
-}
-if grep -qx -- "$PROJECT" <<<"$existing_projects" || [[ -n "$existing_volumes" ]]; then
-  echo "refusing to use existing compose project '$PROJECT' (cleanup would delete its volumes)" >&2
-  exit 1
-fi
+# shellcheck source=lib/isolation.sh
+source infrastructure/scripts/lib/isolation.sh
+# Per-worktree settings (written by worktree-env.sh); explicit environment variables win.
+load_isolation_file .env.isolation
+
+# A fresh project name per run. It must not match any existing project, volume, network or container,
+# because cleanup runs `down -v` on it; the host port and edge subnet must be free. Abort otherwise.
+PROJECT=${E2E_PROJECT:-${E2E_PROJECT_PREFIX:-magdurlar-e2e}-$(openssl rand -hex 4)}
+assert_fresh_project "$PROJECT"
+EDGE=${E2E_EDGE_SUBNET:-172.31.88.0/24}
+assert_subnet_free "$EDGE"
+EDGE_GW="${EDGE%.0/24}.1"
 PORT=${E2E_HTTP_PORT:-18081}
+assert_port_free "$PORT"
 ENV_FILE=$(mktemp)
 cat >"$ENV_FILE" <<EOF
 NODE_ENV=test
@@ -39,9 +36,12 @@ BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 REGISTRATION_MODE=open
 ENABLE_TEST_GAMES=true
 ROOM_RECONNECT_GRACE_SEC=60
+EDGE_SUBNET=${EDGE}
+EDGE_GATEWAY=${EDGE_GW}
+NGINX_REAL_IP_FROM=${EDGE_GW}/32
 EOF
 
-COMPOSE=(docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml)
+COMPOSE=(env "${COMPOSE_ISOLATION_UNSET[@]}" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml)
 cleanup() {
   if [[ "${E2E_KEEP:-0}" != "1" ]]; then "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; fi
   rm -f "$ENV_FILE"

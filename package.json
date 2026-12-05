@@ -8,8 +8,8 @@
     "games/*"
   ],
   "scripts": {
-    "dev": "docker compose -f compose.yaml -f compose.dev.yaml up --build",
-    "services": "docker compose -f compose.yaml -f compose.dev.yaml up -d --wait postgres redis",
+    "dev": "bash infrastructure/scripts/compose-dev.sh up --build",
+    "services": "bash infrastructure/scripts/compose-dev.sh up -d --wait postgres redis",
     "test": "bun test",
     "test:integration": "bun run --cwd apps/api test:integration",
     "test:e2e": "bash infrastructure/scripts/e2e.sh",
@@ -21,7 +21,8 @@
     "smoke": "bash infrastructure/scripts/smoke.sh",
     "db:generate": "bun run --cwd packages/database generate",
     "db:migrate": "bun run --cwd packages/database migrate:dev",
-    "postinstall": "bun run --cwd packages/database generate"
+    "postinstall": "bun run --cwd packages/database generate",
+    "worktree:env": "bash infrastructure/scripts/worktree-env.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

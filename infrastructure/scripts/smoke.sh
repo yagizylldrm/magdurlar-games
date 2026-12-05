@@ -5,23 +5,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-# A fresh project name per run. An explicit name must not match any existing project or
-# project-labelled volume, because cleanup runs `down -v` on it. Abort if Docker can't be queried.
-PROJECT=${SMOKE_PROJECT:-magdurlar-smoke-$(openssl rand -hex 4)}
-existing_projects=$(docker compose ls -a -q) || { echo "cannot list compose projects" >&2; exit 1; }
-# Labelled volumes, plus unlabelled ones Compose would adopt by name (<project>_<volume>).
-existing_volumes=$(
-  docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" &&
-    docker volume ls -q --filter "name=^${PROJECT}_"
-) || {
-  echo "cannot list docker volumes" >&2
-  exit 1
-}
-if grep -qx -- "$PROJECT" <<<"$existing_projects" || [[ -n "$existing_volumes" ]]; then
-  echo "refusing to use existing compose project '$PROJECT' (cleanup would delete its volumes)" >&2
-  exit 1
-fi
+# shellcheck source=lib/isolation.sh
+source infrastructure/scripts/lib/isolation.sh
+# Per-worktree settings (written by worktree-env.sh); explicit environment variables win.
+load_isolation_file .env.isolation
+
+# A fresh project name per run. It must not match any existing project, volume, network or container,
+# because cleanup runs `down -v` on it; the host port and edge subnet must be free. Abort otherwise.
+PROJECT=${SMOKE_PROJECT:-${SMOKE_PROJECT_PREFIX:-magdurlar-smoke}-$(openssl rand -hex 4)}
+assert_fresh_project "$PROJECT"
+EDGE=${SMOKE_EDGE_SUBNET:-172.31.87.0/24}
+assert_subnet_free "$EDGE"
+EDGE_GW="${EDGE%.0/24}.1"
 PORT=${SMOKE_HTTP_PORT:-18080}
+assert_port_free "$PORT"
 ORIGIN="http://localhost:${PORT}"
 ENV_FILE=$(mktemp)
 KEEP=${SMOKE_KEEP:-0}
@@ -37,10 +34,13 @@ REDIS_PASSWORD=$(openssl rand -hex 16)
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 REGISTRATION_MODE=open
 ENABLE_TEST_GAMES=${SMOKE_ENABLE_TEST_GAMES:-false}
+EDGE_SUBNET=${EDGE}
+EDGE_GATEWAY=${EDGE_GW}
+NGINX_REAL_IP_FROM=${EDGE_GW}/32
 EOF
 
 # No free-form compose arguments: they could override the project name checked above.
-COMPOSE=(docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml)
+COMPOSE=(env "${COMPOSE_ISOLATION_UNSET[@]}" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml)
 cleanup() {
   if [[ "$KEEP" != "1" ]]; then "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; fi
   rm -f "$ENV_FILE"
