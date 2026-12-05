@@ -68,13 +68,11 @@ test("two players play Satranç to checkmate with private, ordered projections",
   await expect(square(black.page, "g4")).toHaveAttribute("data-piece", "P");
   await move(black.page, "d8", "h4");
 
+  // The room replaces the board with its own result panel once it returns to WAITING, so the checkmate
+  // reason and final SAN are checked on the last received projection below.
   for (const p of [white, black]) {
-    await expect(p.page.getByTestId("game-result")).toHaveAttribute("data-reason", "checkmate");
-    await expect(p.page.getByTestId("turn-indicator")).toHaveText("Oyun bitti");
-    await expect(p.page.getByTestId("move-list")).toContainText("Qh4#");
+    await expect(p.page.getByTestId("game-result")).toContainText(`Kazanan: ${black.displayName}`);
   }
-  await expect(black.page.getByTestId("game-result")).toContainText("kazandın");
-  await expect(white.page.getByTestId("game-result")).toContainText(`${black.displayName} kazandı`);
 
   // Every projection was addressed to its own browser, with increasing versions.
   const mine = await ownGameMessages(white);
@@ -96,8 +94,13 @@ test("two players play Satranç to checkmate with private, ordered projections",
     const { seat: _s2, ...otherView } = other.view as Record<string, unknown>;
     expect(ownView).toEqual(otherView);
   }
-  const last = mine.messages.at(-1);
-  expect(last?.status).toBe("COMPLETED");
+  for (const own of [mine, theirs]) {
+    const last = own.messages.at(-1);
+    expect(last?.status).toBe("COMPLETED");
+    const lastView = last?.view as { result: { reason: string } | null; history: { san: string }[] };
+    expect(lastView.result?.reason).toBe("checkmate");
+    expect(lastView.history.at(-1)?.san).toBe("Qh4#");
+  }
 
   // Internal state never reaches the wire.
   for (const p of [white, black]) {

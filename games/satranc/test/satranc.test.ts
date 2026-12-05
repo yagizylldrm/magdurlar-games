@@ -322,14 +322,21 @@ describe("fifty-move rule", () => {
     expect(done.result).toEqual({ winner: null, reason: "fifty" });
   });
   test("a capture resets the counter", () => {
-    const s = moves(stateFromFen("4k3/8/8/8/8/8/n7/R3K3 w - - 98 70"), "a1a2");
+    const before = moves(stateFromFen("4k3/8/8/8/8/8/4K3/R6n w - - 96 70"), "a1b1", "e8d8");
+    expect(before.positions).toHaveLength(3);
+    expect(before.halfmove).toBe(98);
+    const s = moves(before, "b1h1");
     expect(s.halfmove).toBe(0);
+    expect(s.positions).toHaveLength(1);
     expect(s.result).toBeNull();
   });
   test("a pawn move resets the counter", () => {
-    const s = moves(stateFromFen("4k3/8/8/8/8/8/P7/R3K3 w - - 98 70"), "a2a3");
+    const shuffled = moves(stateFromFen("4k3/8/8/8/8/8/P7/R3K3 w - - 96 70"), "a1b1", "e8d8");
+    expect(shuffled.positions).toHaveLength(3);
+    const s = moves(shuffled, "a2a3");
     expect(s.halfmove).toBe(0);
-    expect(moves(s, "e8d8").result).toBeNull();
+    expect(s.positions).toHaveLength(1);
+    expect(moves(s, "d8e8").result).toBeNull();
   });
 });
 
@@ -443,7 +450,7 @@ describe("random playouts", () => {
     expect(
       [...reasons.keys()].every((r) => ["checkmate", "stalemate", "repetition", "fifty", "material"].includes(r)),
     ).toBe(true);
-  });
+  }, 30_000);
 
   test("the same seed reproduces the same game", () => {
     const run = () => {

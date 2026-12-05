@@ -18,12 +18,12 @@ generator (`games/satranc/src/chess.ts`, no libraries). It is verified by perft 
 
 ### Actions
 
-| Action | Who | Effect |
-| --- | --- | --- |
-| `{type:"move", from, to, promotion?}` | side to move | plays a legal move |
-| `{type:"resign"}` | either player, any time | the opponent wins |
-| `{type:"offerDraw"}` | either player, any time, if no offer is pending | records a pending offer |
-| `{type:"respondDraw", accept}` | the opponent of the offerer | accept → draw; decline → offer cleared |
+| Action                                | Who                                             | Effect                                 |
+| ------------------------------------- | ----------------------------------------------- | -------------------------------------- |
+| `{type:"move", from, to, promotion?}` | side to move                                    | plays a legal move                     |
+| `{type:"resign"}`                     | either player, any time                         | the opponent wins                      |
+| `{type:"offerDraw"}`                  | either player, any time, if no offer is pending | records a pending offer                |
+| `{type:"respondDraw", accept}`        | the opponent of the offerer                     | accept → draw; decline → offer cleared |
 
 `activeSeats` returns both seats while the game is live (resign and draw actions are allowed off-turn);
 `validate` enforces turn order for `move`.
@@ -42,10 +42,11 @@ Winner `[seat]` with scores 1/0, or `[]` for a draw with 0.5/0.5. `reason` is on
 `resign`, `stalemate`, `repetition`, `fifty`, `material`, `agreement`.
 
 ## Varyant kararları / Variant decisions
+
 <a id="variant-decisions"></a>
 
 1. **Automatic draws, no claims.** Threefold repetition, the fifty-move rule and insufficient material end
-   the game immediately after the move that produces them. Players never claim. *Reason:* no clocks or
+   the game immediately after the move that produces them. Players never claim. _Reason:_ no clocks or
    arbiter exist on the platform, and an automatic rule cannot be abused to stall.
 2. **Repetition key.** Piece placement + side to move + castling rights + an en passant file **only if an en
    passant capture is legally available** (a pawn of the side to move can capture en passant without leaving

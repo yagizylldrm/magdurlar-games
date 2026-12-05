@@ -305,13 +305,34 @@ export function parseFen(fen: string): Position {
   if (turn !== "w" && turn !== "b") throw new Error("invalid FEN side to move");
   if (castling === undefined || !/^(-|K?Q?k?q?)$/.test(castling)) throw new Error("invalid FEN castling");
   if (ep === undefined || !/^(-|[a-h][36])$/.test(ep)) throw new Error("invalid FEN en passant");
+  for (const field of [half, full]) {
+    if (field !== undefined && !/^\d{1,4}$/.test(field)) throw new Error("invalid FEN move counter");
+  }
+  if (board.filter((p) => p === "K").length !== 1 || board.filter((p) => p === "k").length !== 1) {
+    throw new Error("invalid FEN kings");
+  }
+  const epSquare = ep === "-" ? null : (Number(ep[1]) - 1) * 8 + SATRANC_FILES.indexOf(ep[0] as string);
+  if (epSquare !== null) {
+    // The square must lie behind an enemy pawn that just made a double push, for the side to move.
+    const dir = turn === "w" ? -8 : 8;
+    const expectedRank = turn === "w" ? 5 : 2;
+    const pawn = turn === "w" ? "p" : "P";
+    if (
+      rankOf(epSquare) !== expectedRank ||
+      board[epSquare] !== null ||
+      board[epSquare - dir] !== null ||
+      board[epSquare + dir] !== pawn
+    ) {
+      throw new Error("invalid FEN en passant square");
+    }
+  }
   return {
     board,
     turn,
     castling: castling === "-" ? "" : castling,
-    ep: ep === "-" ? null : (Number(ep[1]) - 1) * 8 + SATRANC_FILES.indexOf(ep[0] as string),
+    ep: epSquare,
     halfmove: half === undefined ? 0 : Number(half),
-    fullmove: full === undefined ? 1 : Number(full),
+    fullmove: full === undefined ? 1 : Math.max(1, Number(full)),
   };
 }
 

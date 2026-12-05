@@ -281,6 +281,8 @@ function Controls({
     onAction(action);
   };
   const offerBy = view.drawOffer;
+  // A draw confirmation opened before an offer arrived is no longer valid once one is pending.
+  const step: Confirm = confirm === "draw" && offerBy !== null ? null : confirm;
   return (
     <section
       className="flex flex-col gap-3 rounded-lg border border-line bg-felt-900 p-3"
@@ -306,7 +308,7 @@ function Controls({
       ) : null}
       {offerBy === mySeat ? <p className="text-sm text-cream-300">Beraberlik teklifin yanıt bekliyor.</p> : null}
 
-      {confirm === null ? (
+      {step === null ? (
         <div className="flex flex-wrap gap-2">
           {offerBy === null ? (
             <Button size="sm" variant="secondary" disabled={pending} onClick={() => setConfirm("draw")}>
@@ -320,16 +322,16 @@ function Controls({
       ) : (
         <fieldset className="flex flex-col gap-2" data-testid="confirm">
           <legend className="text-sm text-cream-100">
-            {confirm === "resign" ? "Teslim olmak istediğine emin misin?" : "Rakibine beraberlik teklif edilsin mi?"}
+            {step === "resign" ? "Teslim olmak istediğine emin misin?" : "Rakibine beraberlik teklif edilsin mi?"}
           </legend>
           <div className="flex gap-2">
             <Button
               size="sm"
-              variant={confirm === "resign" ? "danger" : "primary"}
+              variant={step === "resign" ? "danger" : "primary"}
               disabled={pending}
-              onClick={() => send(confirm === "resign" ? { type: "resign" } : { type: "offerDraw" })}
+              onClick={() => send(step === "resign" ? { type: "resign" } : { type: "offerDraw" })}
             >
-              {confirm === "resign" ? "Evet, teslim ol" : "Teklif et"}
+              {step === "resign" ? "Evet, teslim ol" : "Teklif et"}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
               Vazgeç
@@ -419,7 +421,7 @@ function ResultBanner({
   return (
     <p
       role="status"
-      data-testid="game-result"
+      data-testid="chess-result"
       data-reason={reason}
       className="rounded-md border border-brass-500/60 bg-felt-800 px-3 py-2 text-cream-50"
     >
