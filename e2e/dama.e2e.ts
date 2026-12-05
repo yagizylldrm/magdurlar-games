@@ -87,32 +87,42 @@ test("two players play Türk Daması through the UI", async ({ browser }) => {
   await square(black, "a6").click();
   await expect(black.page.locator('[data-testid="square"][data-target="true"]')).toHaveCount(0);
 
-  // White a3–a4 by mouse: select, the legal targets light up, then step.
-  await square(white, "a3").click();
-  await expect(square(white, "a3")).toHaveAttribute("data-selected", "true");
+  // White e3–e4 by mouse: select, the legal targets light up, then step.
+  await square(white, "e3").click();
+  await expect(square(white, "e3")).toHaveAttribute("data-selected", "true");
   await expect(white.page.locator('[data-testid="square"][data-target="true"]')).toHaveCount(1);
-  await expect(square(white, "a4")).toHaveAttribute("data-target", "true");
-  await square(white, "a4").click();
-  await expectPiece([white, black], "a4", "w");
-  await expectPiece([white, black], "a3", "");
+  await expect(square(white, "e4")).toHaveAttribute("data-target", "true");
+  await square(white, "e4").click();
+  await expectPiece([white, black], "e4", "w");
+  await expectPiece([white, black], "e3", "");
 
   // Black sees this version now (it cannot change until Black acts): remember what the page showed.
   await expect(black.page.getByTestId("turn-indicator")).toHaveText("Sıra sende");
   const blackDomAfterWhite = await domBoard(black.page);
 
-  // Black h6–h5 by mouse.
-  await square(black, "h6").click();
-  await square(black, "h5").click();
-  await expectPiece([white, black], "h5", "b");
+  // Black e6–e5 by mouse, offering White a forced double capture.
+  await square(black, "e6").click();
+  await square(black, "e5").click();
+  await expectPiece([white, black], "e5", "b");
   await expect(white.page.getByTestId("turn-indicator")).toHaveText("Sıra sende");
+  await expect(white.page.getByTestId("dama-status")).toContainText("Taş almak zorunlu.");
   const whiteDomAfterBlack = await domBoard(white.page);
 
-  // White b3–b4 from the keyboard only.
-  await square(white, "b3").focus();
+  // White e4×e6×e8 from the keyboard only, one landing square at a time; the man is crowned at the end.
+  await square(white, "e4").focus();
   await white.page.keyboard.press("Enter");
-  await square(white, "b4").focus();
+  await expect(white.page.locator('[data-testid="square"][data-target="true"]')).toHaveCount(1);
+  await square(white, "e6").focus();
   await white.page.keyboard.press("Enter");
-  await expectPiece([white, black], "b4", "w");
+  await expect(square(white, "e5")).toHaveAttribute("aria-label", /alınacak/);
+  await expect(square(white, "e8")).toHaveAttribute("data-target", "true");
+  await square(white, "e8").focus();
+  await white.page.keyboard.press("Enter");
+  await expectPiece([white, black], "e8", "W");
+  for (const name of ["e5", "e7"]) {
+    await expectPiece([white, black], name, "");
+    for (const p of [white, black]) await expect(square(p, name)).toHaveAttribute("data-captured", "true");
+  }
   await expect(black.page.getByTestId("turn-indicator")).toHaveText("Sıra sende");
 
   // Every projection each browser received was addressed to its own seat and user, in version order.
@@ -133,14 +143,14 @@ test("two players play Türk Daması through the UI", async ({ browser }) => {
 
   // Compare specific versions with what each page showed at that version.
   const afterWhite = ownBlack.messages.find(
-    (m) => (m.view as DamaViewLike).lastMove?.path.join(",") === [squareIndex("a3"), squareIndex("a4")].join(","),
+    (m) => (m.view as DamaViewLike).lastMove?.path.join(",") === [squareIndex("e3"), squareIndex("e4")].join(","),
   );
-  expect(afterWhite, "Black received the version after a3–a4").toBeDefined();
+  expect(afterWhite, "Black received the version after e3–e4").toBeDefined();
   expect(viewBoard(afterWhite?.view as DamaViewLike)).toEqual(blackDomAfterWhite);
   const afterBlack = ownWhite.messages.find(
-    (m) => (m.view as DamaViewLike).lastMove?.path.join(",") === [squareIndex("h6"), squareIndex("h5")].join(","),
+    (m) => (m.view as DamaViewLike).lastMove?.path.join(",") === [squareIndex("e6"), squareIndex("e5")].join(","),
   );
-  expect(afterBlack, "White received the version after h6–h5").toBeDefined();
+  expect(afterBlack, "White received the version after e6–e5").toBeDefined();
   expect(viewBoard(afterBlack?.view as DamaViewLike)).toEqual(whiteDomAfterBlack);
   expect((afterBlack?.version ?? 0) - (afterWhite?.version ?? 0)).toBe(1);
 

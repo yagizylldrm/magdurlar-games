@@ -351,6 +351,15 @@ describe("variant decisions", () => {
     expect(game.outcome(next)).toEqual({ winnerSeats: [1], scores: { 1: 1, 0: 0 }, reason: "noPieces" });
   });
 
+  test("a win on the move that reaches 100 quiet plies takes precedence over the quiet-move draw", () => {
+    // Regression (Codex review): b1–a1 is the 100th quiet ply and also leaves Black (a2) without a move.
+    const s = state([EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, "w.......", "bww.....", ".W......"], { quietPlies: 99 });
+    const next = act(s, 0, { type: "move", path: path("b1", "a1") });
+    expect(next.quietPlies).toBe(100);
+    expect(next.result).toEqual({ winner: 0, reason: "noMoves" });
+    expect(game.outcome(next)?.winnerSeats).toEqual([0]);
+  });
+
   test("a side with no legal move loses", () => {
     // Black man a2 is boxed in: a1 occupied (and nothing beyond), b2/c2 occupied, so no move or capture.
     const s = state([EMPTY, EMPTY, EMPTY, EMPTY, ".......w", "w.......", "bww.....", "w......."]);

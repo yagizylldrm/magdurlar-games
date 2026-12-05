@@ -175,6 +175,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                 data-piece={pieceCode(piece)}
                 data-target={isTarget ? "true" : undefined}
                 data-selected={isSelected ? "true" : undefined}
+                data-captured={lastCaptured.has(square) ? "true" : undefined}
                 aria-label={`${name}, ${pieceLabel(piece)}${state ? `, ${state}` : ""}`}
                 aria-pressed={isSelected}
                 onClick={() => onSquare(square)}
@@ -184,6 +185,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                   lastPath.has(square) && "bg-brass-500/25",
                   isSelected && "bg-brass-400/40",
                   isTarget && "ring-2 ring-inset ring-brass-300",
+                  lastCaptured.has(square) && "bg-danger-500/20",
                   willCapture && "bg-danger-500/30",
                   (isTarget || isStart || isSelected) && "cursor-pointer",
                 )}
@@ -202,6 +204,10 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                     )}
                   >
                     {piece.king ? "D" : ""}
+                  </span>
+                ) : lastCaptured.has(square) ? (
+                  <span aria-hidden="true" className="text-lg font-bold text-danger-300">
+                    ×
                   </span>
                 ) : isTarget ? (
                   <span aria-hidden="true" className="size-3 rounded-full bg-brass-300/80" />
