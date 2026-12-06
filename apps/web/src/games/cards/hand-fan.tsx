@@ -16,6 +16,8 @@ export interface HandFanProps {
   /** An action is in flight or the socket is not live. */
   pending: boolean;
   onPlay: (card: CardCode) => void;
+  /** Accessible name of a card button; defaults to the bare card name ("Maça As"). */
+  actionLabel?: (card: CardCode) => string;
   size?: "md" | "lg";
   testId?: string;
   cardTestId?: string;
@@ -34,6 +36,7 @@ export function HandFan({
   active,
   pending,
   onPlay,
+  actionLabel = cardLabel,
   size = "md",
   testId,
   cardTestId,
@@ -83,7 +86,7 @@ export function HandFan({
                 legal={playable}
                 dim={canAct && !isLegal(card)}
                 selected={selected === card}
-                label={`${cardLabel(card)} oyna`}
+                label={actionLabel(card)}
                 testId={cardTestId}
               />
             </li>

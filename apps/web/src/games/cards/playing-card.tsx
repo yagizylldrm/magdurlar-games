@@ -216,7 +216,7 @@ export function PlayingCard({
           "play-target relative block shrink-0 rounded-md transition-transform motion-safe:duration-150 motion-reduce:transform-none",
           "enabled:hover:z-10 enabled:hover:-translate-y-2 focus-visible:z-10",
           legal && "-translate-y-1",
-          selected && "z-10 -translate-y-4",
+          selected && "-translate-y-4",
           disabled && "cursor-default",
           "!opacity-100",
           dim && "brightness-75 saturate-50",

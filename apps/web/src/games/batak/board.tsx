@@ -161,7 +161,6 @@ function TrickArea({
               <PlayingCard
                 code={t.card}
                 size="sm"
-                label={`${nameOf(t.seat)}: ${t.card}`}
                 testId={showLast ? "last-trick-card" : "trick-card"}
                 className={cn(winner === t.seat && "rounded-md outline outline-2 outline-offset-1 outline-accent")}
               />
@@ -369,7 +368,10 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
             {view.trump ? <TrumpBadge suit={view.trump} broken={view.trumpBroken} /> : null}
             {view.contract && view.phase !== "bidding" ? (
               <Chip>
-                İhale: {view.contract.bid} · {nameOf(view.contract.seat)}
+                İhale: {view.contract.bid} ·{" "}
+                <span className="inline-block max-w-[9rem] truncate align-bottom" title={nameOf(view.contract.seat)}>
+                  {nameOf(view.contract.seat)}
+                </span>
               </Chip>
             ) : null}
           </span>

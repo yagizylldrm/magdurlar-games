@@ -91,11 +91,13 @@ function Pile({ view, said }: { view: PistiView; said: string }) {
       <p
         role="status"
         aria-live="polite"
-        className="pointer-events-none absolute inset-x-0 -top-8 z-20 flex justify-center text-center text-base font-semibold text-accent sm:text-lg"
+        className="pointer-events-none absolute -top-8 left-1/2 z-20 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 justify-center text-center text-base font-semibold text-accent sm:text-lg"
         data-testid="pisti-announcement"
       >
         {said ? (
-          <span className="rounded-full bg-canvas px-3 py-0.5 whitespace-nowrap motion-safe:animate-pulse">{said}</span>
+          <span className="block max-w-full truncate rounded-full bg-canvas px-3 py-0.5 motion-safe:animate-pulse">
+            {said}
+          </span>
         ) : null}
       </p>
       <div className="flex items-end gap-3 sm:gap-5">
@@ -189,31 +191,29 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
           <TurnIndicator message={message} activeSeat={view.turn} nameOf={nameOf} />
         </div>
 
-        <ul
-          aria-label="Puanlar"
-          className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2"
-          data-testid="scores"
-        >
-          {sides.map((side) => (
-            <li
-              key={side}
-              className={cn(
-                "flex min-w-0 items-center gap-2 rounded-lg bg-canvas/70 px-3 py-1.5 text-sm",
-                mySide === side && "ring-1 ring-accent-dim",
-              )}
-              data-testid={`side-${side}`}
-            >
-              {view.partners ? <TeamMark team={side} /> : null}
-              <span className="min-w-0 flex-1 truncate text-secondary" title={sideName(view, side, nameOf)}>
-                {sideName(view, side, nameOf)}
-                {mySide === side ? " (sen)" : ""}
-              </span>
-              <span className="text-lg font-semibold tabular-nums text-fg" data-testid={`side-${side}-score`}>
-                {view.scores[side] ?? 0}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <section aria-label="Puan durumu" data-testid="scores">
+          <ul className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2">
+            {sides.map((side) => (
+              <li
+                key={side}
+                className={cn(
+                  "flex min-w-0 items-center gap-2 rounded-lg bg-canvas/70 px-3 py-1.5 text-sm",
+                  mySide === side && "ring-1 ring-accent-dim",
+                )}
+                data-testid={`side-${side}`}
+              >
+                {view.partners ? <TeamMark team={side} /> : null}
+                <span className="min-w-0 flex-1 truncate text-secondary" title={sideName(view, side, nameOf)}>
+                  {sideName(view, side, nameOf)}
+                  {mySide === side ? " (sen)" : ""}
+                </span>
+                <span className="text-lg font-semibold tabular-nums text-fg" data-testid={`side-${side}-score`}>
+                  {view.scores[side] ?? 0}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3">
           <ul aria-label="Oyuncular" className="contents">
@@ -256,6 +256,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
               label="Elindeki kartlar"
               size="lg"
               legal={null}
+              actionLabel={(card) => `${cardLabel(card)} oyna`}
               active={myTurn}
               pending={pending}
               onPlay={play}
@@ -268,7 +269,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
 
       <ScorePanel
         title="Puan dökümü"
-        summary={sides.map((side) => `${sideName(view, side, nameOf)} ${view.scores[side] ?? 0}`).join(" · ")}
+        summary={sides.map((side) => `${sideName(view, side, nameOf)} $view.scores[side] ?? 0`).join(" · ")}
       >
         <ul className="grid gap-2 sm:grid-cols-2">
           {sides.map((side) => (
@@ -276,7 +277,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
               <span className="min-w-0 truncate text-fg">{sideName(view, side, nameOf)}</span>
               <span className="tabular-nums text-secondary">
                 {view.capturedCounts[side] ?? 0} kart · {view.pistis[side]?.normal ?? 0} pişti
-                {(view.pistis[side]?.vale ?? 0) > 0 ? ` · ${view.pistis[side]?.vale} vale piştisi` : ""}
+                {(view.pistis[side]?.vale ?? 0) > 0 ? ` · $view.pistis[side]?.valevale piştisi` : ""}
               </span>
             </li>
           ))}
