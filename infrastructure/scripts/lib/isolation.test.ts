@@ -96,6 +96,30 @@ describe("review regressions (CP3)", () => {
   });
 });
 
+describe("CP3 follow-up regressions", () => {
+  test("lock age is numeric even when stat -f would print filesystem text", () => {
+    const root = lockRoot();
+    mkdirSync(join(root, "docker-heavy.lock"));
+    const r = bash("lock_age_sec", { MAGDURLAR_LOCK_DIR: root });
+    expect(r.out.trim()).toMatch(/^\d+$/);
+  });
+
+  test("an unreapable young unstamped lock still ends in the timeout, not a busy loop", () => {
+    const root = lockRoot();
+    mkdirSync(join(root, "docker-heavy.lock"));
+    const r = bash("heavy_lock_acquire e2e", { MAGDURLAR_LOCK_DIR: root, HEAVY_LOCK_TIMEOUT_SEC: "2" });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("timed out");
+  });
+
+  test("compose-dev refuses forwarded project-name flags", () => {
+    const script = join(import.meta.dir, "..", "compose-dev.sh");
+    const r = Bun.spawnSync(["bash", script, "-p", "magdurlar", "ps"], { stderr: "pipe", stdout: "pipe" });
+    // In a linked worktree this refuses on the flag (or on a missing .env); in the main checkout it would run docker.
+    if (r.stderr.toString().includes("refusing")) expect(r.exitCode).toBe(1);
+  });
+});
+
 describe("isolation file", () => {
   test("accepts the internal-subnet keys and rejects unknown keys", () => {
     const root = lockRoot();

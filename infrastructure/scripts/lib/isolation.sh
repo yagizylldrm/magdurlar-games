@@ -93,7 +93,9 @@ HEAVY_LOCK_DIR=${MAGDURLAR_LOCK_DIR:-$HOME/.cache/magdurlar}/docker-heavy.lock
 # Age of the lock directory in seconds (a lock another waiter has just taken is young, whatever our own wait was).
 lock_age_sec() {
   local m
-  m=$(stat -f %m "$HEAVY_LOCK_DIR" 2>/dev/null || stat -c %Y "$HEAVY_LOCK_DIR" 2>/dev/null || echo 0)
+  # GNU first: on Linux `stat -f` succeeds but prints filesystem info instead of a timestamp.
+  m=$(stat -c %Y "$HEAVY_LOCK_DIR" 2>/dev/null) || m=$(stat -f %m "$HEAVY_LOCK_DIR" 2>/dev/null) || m=""
+  [[ "$m" =~ ^[0-9]+$ ]] || m=$(date +%s)
   echo $(($(date +%s) - m))
 }
 heavy_lock_reap() {
@@ -122,12 +124,12 @@ heavy_lock_acquire() {
     pid=${owner%% *}
     if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then
       heavy_lock_reap 0
-      continue
+      [[ -d "$HEAVY_LOCK_DIR" ]] || continue
     fi
     if [[ -z "$owner" ]] && ((waited >= 5)); then
       # Created but never stamped for 5 s: the creator died between mkdir and writing the owner file.
       heavy_lock_reap 1
-      continue
+      [[ -d "$HEAVY_LOCK_DIR" ]] || continue
     fi
     ((waited >= timeout)) && isolation_fail "timed out after ${waited}s waiting for the heavy-Docker lock held by: ${owner:-unknown}"
     ((waited % 30 == 0)) && echo "waiting for heavy-Docker lock held by: ${owner:-unknown}" >&2

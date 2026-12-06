@@ -9,10 +9,23 @@ cd "$(dirname "$0")/../.."
 git_dir=$(git rev-parse --git-dir 2>/dev/null || echo .git)
 common_dir=$(git rev-parse --git-common-dir 2>/dev/null || echo .git)
 if [[ "$(cd "$git_dir" && pwd -P)" != "$(cd "$common_dir" && pwd -P)" ]]; then
-  project=${COMPOSE_PROJECT_NAME:-}
-  if [[ -z "$project" && -f .env ]]; then
+  # The name comes from this worktree's .env only; an inherited variable may not point at another stack.
+  project=""
+  if [[ -f .env ]]; then
     project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n 1)
   fi
+  if [[ -n "${COMPOSE_PROJECT_NAME:-}" && "${COMPOSE_PROJECT_NAME}" != "$project" ]]; then
+    echo "refusing: COMPOSE_PROJECT_NAME in the environment differs from this worktree's .env" >&2
+    exit 1
+  fi
+  for arg in "$@"; do
+    case "$arg" in
+      -p | -p* | --project-name | --project-name=*)
+        echo "refusing: the project name is fixed by this worktree's .env" >&2
+        exit 1
+        ;;
+    esac
+  done
   if [[ -z "$project" || "$project" == "magdurlar" ]]; then
     echo "refusing: this is a linked worktree without its own COMPOSE_PROJECT_NAME." >&2
     echo "run: bun run worktree:env <track>   (see docs/phase2/PLAN.md §7)" >&2

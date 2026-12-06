@@ -21,3 +21,9 @@ Reviewer: Codex. Read this file, inspect `git diff <base>..<target>` and the sur
 - Focus on cross-game integration defects and unresolved risks: auth and session authorization; room membership and seat isolation; hidden cards/tiles in every game (Pişti, Okey, 101, both Batak, Tavla/Dama/Satranç have none); state transitions, concurrency and duplicate actions; completion, scoring, rematch; reconnection and restart recovery; production registry (`apps/api/src/games/production-games.ts`, `env.ts`, fixture exclusion) and frontend routing (`apps/web/src/games/{boards,options}.ts`); server-only code separation; Docker isolation, destructive cleanup safety, heavy-run lock (`infrastructure/scripts`, `compose*.yaml`); production config and deployment readiness (`.env.example`, `compose.yaml`, nginx).
 - Include the final Batak fixes (`games/batak`, `apps/web/src/games/batak`) only for cross-game interaction.
 - Report only critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.
+
+## Phase 2 CP3 follow-up (effort: high, targeted)
+
+- Diff: `git diff 106a400^ 106a400` ONLY (the six CP3 fixes). Do not review anything else.
+- Check each fix for correctness, regressions and bypasses: compose-dev.sh `-p` pinning; heavy-lock `lock_age_sec` reaping (macOS and Linux stat); `COMPOSE_ISOLATION_UNSET` (does unsetting any key break e2e/smoke env-file interpolation?); realtime `close()` without disconnectSockets; `broadcast` delivery retry (duplicates, ordering, blocking the action path); `seatCounts` / `capacityAllowed` (create, updateSettings, UI).
+- Report only critical/high defects with a concrete failure scenario and minimal fix. Do not modify files.
