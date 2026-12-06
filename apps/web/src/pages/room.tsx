@@ -1,4 +1,5 @@
 import {
+  allowedCapacities,
   type GameListItem,
   type GameStateMessage,
   RoomCodeSchema,
@@ -559,11 +560,16 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
               value={capacity}
               onChange={(e) => edit("capacity", Number(e.target.value))}
             >
-              {Array.from({ length: maxCapacity - minCapacity + 1 }, (_, i) => minCapacity + i).map((n) => (
-                <option key={n} value={n}>
-                  {n} oyuncu
-                </option>
-              ))}
+              {(game
+                ? allowedCapacities(game)
+                : Array.from({ length: maxCapacity - minCapacity + 1 }, (_, i) => minCapacity + i)
+              )
+                .filter((n) => n >= minCapacity)
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n} oyuncu
+                  </option>
+                ))}
             </select>
           </div>
         ) : game ? (

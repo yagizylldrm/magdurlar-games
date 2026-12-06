@@ -14,3 +14,10 @@ Reviewer: Codex. Read this file, inspect `git diff <base>..<target>` and the sur
 - Paths: `infrastructure/scripts/{e2e.sh,smoke.sh,worktree-env.sh,compose-dev.sh}`, `infrastructure/scripts/lib/*`, `compose*.yaml`, `apps/api/src/{env.ts,app.ts,auth/routes.ts}`, `apps/web/src/lib/game-session.ts`, `apps/web/src/pages/room.tsx`, related tests.
 - Only report critical/high defects with a concrete failure scenario (e.g. cleanup removing another stack's resources, lock not released or bypassable, production able to raise the register limit, finished-game state leaking or acting on a stale session). Skip style and medium/low items.
 - Do not modify files.
+
+## Phase 2 CP3 final integration review (effort: high, targeted)
+
+- Base: `4fb77de` (main) Target: HEAD of `feat/phase2-integration` (all eight games plus CP1 shared fixes c6afe5f and the Batak merge). Do not re-review each track; each already passed its own Codex review (see `docs/reviews/*.md`).
+- Focus on cross-game integration defects and unresolved risks: auth and session authorization; room membership and seat isolation; hidden cards/tiles in every game (Pişti, Okey, 101, both Batak, Tavla/Dama/Satranç have none); state transitions, concurrency and duplicate actions; completion, scoring, rematch; reconnection and restart recovery; production registry (`apps/api/src/games/production-games.ts`, `env.ts`, fixture exclusion) and frontend routing (`apps/web/src/games/{boards,options}.ts`); server-only code separation; Docker isolation, destructive cleanup safety, heavy-run lock (`infrastructure/scripts`, `compose*.yaml`); production config and deployment readiness (`.env.example`, `compose.yaml`, nginx).
+- Include the final Batak fixes (`games/batak`, `apps/web/src/games/batak`) only for cross-game interaction.
+- Report only critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.

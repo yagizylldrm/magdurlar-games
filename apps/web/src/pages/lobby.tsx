@@ -1,4 +1,5 @@
 import {
+  allowedCapacities,
   type GameListItem,
   ROOM_CODE_LENGTH,
   RoomCodeSchema,
@@ -221,7 +222,10 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
 
   const game = findGame(games, gameId) ?? games?.[0];
   useEffect(() => {
-    if (game) setCapacity((c) => Math.min(Math.max(c, game.minPlayers), game.maxPlayers));
+    if (game) {
+      const allowed = allowedCapacities(game);
+      setCapacity((c) => (allowed.includes(c) ? c : (allowed[allowed.length - 1] ?? game.maxPlayers)));
+    }
   }, [game]);
   // Options belong to one game: start from the server defaults whenever the game changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the selected game id changes
@@ -320,7 +324,7 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
               value={capacity}
               onChange={(e) => setCapacity(Number(e.target.value))}
             >
-              {Array.from({ length: game.maxPlayers - game.minPlayers + 1 }, (_, i) => game.minPlayers + i).map((n) => (
+              {allowedCapacities(game).map((n) => (
                 <option key={n} value={n}>
                   {n} oyuncu
                 </option>

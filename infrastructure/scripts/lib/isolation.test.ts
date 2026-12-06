@@ -78,6 +78,24 @@ describe("heavy Docker lock", () => {
   });
 });
 
+describe("review regressions (CP3)", () => {
+  test("a freshly created unstamped lock is not reaped, however long the waiter waited", () => {
+    const root = lockRoot();
+    mkdirSync(join(root, "docker-heavy.lock"));
+    const r = bash("heavy_lock_reap 1", { MAGDURLAR_LOCK_DIR: root });
+    expect(r.code).toBe(0);
+    expect(existsSync(join(root, "docker-heavy.lock"))).toBe(true);
+  });
+
+  test("compose runs ignore shell values that the generated env file must control", () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, not a template literal
+    const r = bash('echo "${COMPOSE_ISOLATION_UNSET[*]}"', {});
+    for (const key of ["NODE_ENV", "ENABLE_TEST_GAMES", "POSTGRES_PASSWORD", "REGISTRATION_MODE"]) {
+      expect(r.out).toContain(`-u ${key}`);
+    }
+  });
+});
+
 describe("isolation file", () => {
   test("accepts the internal-subnet keys and rejects unknown keys", () => {
     const root = lockRoot();

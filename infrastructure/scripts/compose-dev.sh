@@ -23,6 +23,7 @@ if [[ "$(cd "$git_dir" && pwd -P)" != "$(cd "$common_dir" && pwd -P)" ]]; then
     echo "refusing: .env has no INTERNAL_SUBNET/HOSTDEV_SUBNET; run: bun run worktree:env <track> --refresh-network" >&2
     exit 1
   fi
-  exec docker compose -f compose.yaml -f compose.dev.yaml -f compose.isolated.yaml -f compose.dev.isolated.yaml "$@"
+  # Pass the validated name explicitly: an exported empty COMPOSE_PROJECT_NAME would otherwise make Compose fall back to "magdurlar".
+  exec env -u COMPOSE_PROJECT_NAME -u COMPOSE_FILE docker compose -p "$project" -f compose.yaml -f compose.dev.yaml -f compose.isolated.yaml -f compose.dev.isolated.yaml "$@"
 fi
 exec docker compose -f compose.yaml -f compose.dev.yaml "$@"

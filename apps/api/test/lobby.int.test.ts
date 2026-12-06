@@ -91,6 +91,7 @@ describe("room creation and listing", () => {
 
   test.each([
     [{ ...okeyRoom(), capacity: 2 }, "VALIDATION_ERROR"],
+    [{ ...okeyRoom(), gameId: "pisti", capacity: 3 }, "VALIDATION_ERROR"],
     [{ ...okeyRoom(), gameId: "tavla", capacity: 4 }, "VALIDATION_ERROR"],
     [{ ...okeyRoom(), gameId: "unknown-game" }, "NOT_FOUND"],
     [{ ...okeyRoom(), ownerId: "someone-else" }, "VALIDATION_ERROR"],
@@ -249,7 +250,8 @@ describe("authorization", () => {
     const others = await Promise.all([player("c1"), player("c2")]);
     for (const o of others) await emitOk(o.socket, "room:join", { code: room.code });
     expect(errorCode(await emit(owner.socket, "room:updateSettings", { capacity: 2 }))).toBe("INVALID_STATE");
-    expect((await emitOk<RoomSnapshot>(owner.socket, "room:updateSettings", { capacity: 3 })).capacity).toBe(3);
+    // Pişti cannot be played with three seats, so 3 is not an allowed capacity either.
+    expect(errorCode(await emit(owner.socket, "room:updateSettings", { capacity: 3 }))).toBe("VALIDATION_ERROR");
   });
 });
 

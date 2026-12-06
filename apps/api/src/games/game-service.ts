@@ -53,6 +53,8 @@ export interface GameServiceDeps {
  * Bridges the pure engine to persistence and transport. One `GameRuntime` per active session,
  * created lazily (also after a restart) from the latest persisted snapshot.
  */
+const DELIVERY_ATTEMPTS = 3;
+
 export class GameService implements GameLauncher {
   private readonly runtimes = new Map<string, GameRuntime>();
   private readonly loading = new Map<string, Promise<GameRuntime | null>>();
@@ -73,6 +75,14 @@ export class GameService implements GameLauncher {
     if (def) return { minPlayers: def.minPlayers, maxPlayers: def.maxPlayers };
     const entry = GAME_CATALOG.find((g) => g.id === gameId);
     return entry ? { minPlayers: entry.minPlayers, maxPlayers: entry.maxPlayers } : null;
+  }
+
+  /** Whether a room of this capacity can be played (range plus the catalog's allowed seat counts). */
+  capacityAllowed(gameId: string, capacity: number): boolean {
+    const limits = this.limits(gameId);
+    if (!limits || capacity < limits.minPlayers || capacity > limits.maxPlayers) return false;
+    const entry = GAME_CATALOG.find((g) => g.id === gameId);
+    return !entry?.seatCounts || entry.seatCounts.includes(capacity);
   }
 
   isAvailable(gameId: string): boolean {
@@ -298,10 +308,17 @@ export class GameService implements GameLauncher {
     if (!session) return;
     for (const player of session.players as unknown as StoredPlayer[]) {
       // One recipient's failure must not stop delivery to the others.
-      await this.notify("game state delivery failed", gameSessionId, async () => {
-        const message = await this.messageFor(gameSessionId, player.seat);
-        if (message) await this.deps.realtime.emitPrivate(player.userId, "game:state", message);
-      });
+      // A transient failure must not leave a player on a stale turn with a live socket: retry with backoff.
+      for (let attempt = 0; attempt < DELIVERY_ATTEMPTS; attempt++) {
+        let delivered = false;
+        await this.notify("game state delivery failed", gameSessionId, async () => {
+          const message = await this.messageFor(gameSessionId, player.seat);
+          if (message) await this.deps.realtime.emitPrivate(player.userId, "game:state", message);
+          delivered = true;
+        });
+        if (delivered) break;
+        if (attempt < DELIVERY_ATTEMPTS - 1) await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
+      }
     }
   }
 

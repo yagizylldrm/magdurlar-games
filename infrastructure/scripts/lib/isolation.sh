@@ -90,6 +90,12 @@ assert_disk_space() {
 HEAVY_LOCK_DIR=${MAGDURLAR_LOCK_DIR:-$HOME/.cache/magdurlar}/docker-heavy.lock
 # Removes the lock only if it is still stale when re-checked under a guard directory. Without the guard, a slow
 # waiter that read a dead owner earlier could delete the lock another waiter has just taken over.
+# Age of the lock directory in seconds (a lock another waiter has just taken is young, whatever our own wait was).
+lock_age_sec() {
+  local m
+  m=$(stat -f %m "$HEAVY_LOCK_DIR" 2>/dev/null || stat -c %Y "$HEAVY_LOCK_DIR" 2>/dev/null || echo 0)
+  echo $(($(date +%s) - m))
+}
 heavy_lock_reap() {
   local allow_unstamped=$1 guard="$HEAVY_LOCK_DIR.reap" owner pid
   if ! mkdir "$guard" 2>/dev/null; then
@@ -102,7 +108,7 @@ heavy_lock_reap() {
   if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then
     echo "removing stale heavy-Docker lock ($owner)" >&2
     rm -rf "$HEAVY_LOCK_DIR"
-  elif [[ -z "$owner" && "$allow_unstamped" == 1 && -d "$HEAVY_LOCK_DIR" ]]; then
+  elif [[ -z "$owner" && "$allow_unstamped" == 1 && -d "$HEAVY_LOCK_DIR" && "$(lock_age_sec)" -ge 5 ]]; then
     echo "removing unstamped heavy-Docker lock" >&2
     rm -rf "$HEAVY_LOCK_DIR"
   fi
@@ -167,4 +173,5 @@ load_isolation_file() {
 # (e.g. a sourced .env) redirect the isolated stack.
 COMPOSE_ISOLATION_UNSET=(-u COMPOSE_PROJECT_NAME -u COMPOSE_FILE -u HTTP_PORT -u EDGE_SUBNET -u EDGE_GATEWAY
   -u NGINX_REAL_IP_FROM -u POSTGRES_PORT -u REDIS_PORT -u PUBLIC_ORIGIN -u INTERNAL_SUBNET -u HOSTDEV_SUBNET
-  -u REGISTER_RATE_LIMIT_MAX)
+  -u REGISTER_RATE_LIMIT_MAX -u NODE_ENV -u ENABLE_TEST_GAMES -u POSTGRES_USER -u POSTGRES_PASSWORD -u POSTGRES_DB
+  -u REDIS_PASSWORD -u BETTER_AUTH_SECRET -u REGISTRATION_MODE -u DATABASE_URL -u REDIS_URL)

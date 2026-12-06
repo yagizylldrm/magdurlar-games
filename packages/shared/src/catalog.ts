@@ -9,7 +9,16 @@ export interface GameCatalogEntry {
   category: GameCategory;
   minPlayers: number;
   maxPlayers: number;
+  /** Allowed room capacities when not every count between min and max is playable (Pişti: 2 or 4). */
+  seatCounts?: readonly number[];
   teams: boolean;
+}
+
+/** Room capacities a game can actually be played with. */
+export function allowedCapacities(game: Pick<GameCatalogEntry, "minPlayers" | "maxPlayers" | "seatCounts">): number[] {
+  return Array.from({ length: game.maxPlayers - game.minPlayers + 1 }, (_, i) => game.minPlayers + i).filter(
+    (n) => !game.seatCounts || game.seatCounts.includes(n),
+  );
 }
 
 /** The eight planned production games. Availability is decided by the server registry. */
@@ -84,6 +93,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     category: "card",
     minPlayers: 2,
     maxPlayers: 4,
+    seatCounts: [2, 4],
     teams: true,
   },
 ];

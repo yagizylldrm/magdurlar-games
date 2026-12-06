@@ -127,7 +127,7 @@ export class RoomService {
   async create(userId: string, input: CreateRoom): Promise<RoomSnapshot> {
     const limits = this.games.limits(input.gameId);
     if (!limits) throw new DomainError("NOT_FOUND", "Oyun bulunamadı.");
-    if (input.capacity < limits.minPlayers || input.capacity > limits.maxPlayers) {
+    if (!this.games.capacityAllowed(input.gameId, input.capacity)) {
       throw new DomainError("VALIDATION_ERROR", "Oda kapasitesi bu oyun için geçersiz.", {
         minPlayers: limits.minPlayers,
         maxPlayers: limits.maxPlayers,
@@ -214,7 +214,7 @@ export class RoomService {
       if (room.status !== "WAITING") throw new DomainError("INVALID_STATE", "Oyun sırasında ayarlar değişmez.");
       if (input.capacity !== undefined) {
         const limits = this.games.limits(room.gameId);
-        if (!limits || input.capacity < limits.minPlayers || input.capacity > limits.maxPlayers) {
+        if (!limits || !this.games.capacityAllowed(room.gameId, input.capacity)) {
           throw new DomainError("VALIDATION_ERROR", "Oda kapasitesi bu oyun için geçersiz.");
         }
         const members = await tx.roomMember.findMany({ where: { roomId: room.id }, select: { seat: true } });
