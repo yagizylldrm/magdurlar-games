@@ -16,6 +16,7 @@ import { GameHeader, InviteCode } from "@/components/game/game-header.tsx";
 import { GameResult } from "@/components/game/game-result.tsx";
 import { GameStage } from "@/components/game/game-stage.tsx";
 import { PlayerStrip } from "@/components/game/player-seat.tsx";
+import { PresenceProvider } from "@/components/game/presence.tsx";
 import { WaitingTable } from "@/components/room/waiting-table.tsx";
 import { useImmersive } from "@/components/shell-context.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -201,6 +202,11 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
   const mode = tableMode(room, message);
   const playing = mode !== "hidden" && message !== null;
   useImmersive(playing);
+  const showResult = message !== null && message.status !== "ACTIVE" && room.status === "WAITING";
+  const onlineOf = (seat: number) => {
+    const userId = message?.players.find((p) => p.seat === seat)?.userId;
+    return room.members.find((m) => m.userId === userId)?.online ?? false;
+  };
   const nameOf = (seat: number) => {
     const userId = message?.players.find((p) => p.seat === seat)?.userId;
     return room.members.find((m) => m.userId === userId)?.displayName ?? "Ayrılan oyuncu";
@@ -212,36 +218,40 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
         {announcement}
       </p>
       {playing ? <GameHeader room={room} game={game} /> : <RoomHeader room={room} game={game} />}
-      {message && message.status !== "ACTIVE" && room.status === "WAITING" ? (
-        <GameResult message={message} nameOf={nameOf} room={room} />
+      {showResult && message ? (
+        <GameResult message={message} nameOf={nameOf} room={room}>
+          <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />
+        </GameResult>
       ) : null}
       {playing && message ? (
         <GameStage
           board={
-            <section aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
-              <h2 id="oyun-masasi" className="sr-only">
-                {game?.name ?? "Oyun"}
-              </h2>
-              <GameBoard
-                message={message}
-                nameOf={nameOf}
-                onAction={act}
-                pending={pending || !live || mode !== "live"}
-              />
-              {actionError ? (
-                <Notice tone="error" className="mt-4">
-                  {actionError}
-                </Notice>
-              ) : null}
-            </section>
+            <PresenceProvider online={onlineOf}>
+              <section aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
+                <h2 id="oyun-masasi" className="sr-only">
+                  {game?.name ?? "Oyun"}
+                </h2>
+                <GameBoard
+                  message={message}
+                  nameOf={nameOf}
+                  onAction={act}
+                  pending={pending || !live || mode !== "live"}
+                />
+                {actionError ? (
+                  <Notice tone="error" className="mt-4">
+                    {actionError}
+                  </Notice>
+                ) : null}
+              </section>
+            </PresenceProvider>
           }
-          aside={<PlayerStrip room={room} myId={myId} />}
+          aside={boardFor(message.gameId) ? undefined : <PlayerStrip room={room} myId={myId} />}
         />
       ) : (
         <WaitingTable room={room} game={game} myId={myId} heading="Masa" />
       )}
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-        <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />
+        {showResult ? null : <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />}
         {isOwner && room.status === "WAITING" ? <Settings room={room} game={game} live={live} /> : null}
       </div>
     </div>
