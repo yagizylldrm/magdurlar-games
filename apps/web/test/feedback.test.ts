@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { GameStateMessage } from "@magdurlar/shared";
 import { type AudioContextLike, AudioService } from "../src/lib/audio.ts";
 import { deriveGameEvents, isCleanTransition, soundFor } from "../src/lib/game-events.ts";
+import { isSynced, markSynced } from "../src/lib/game-session.ts";
 import { createPrefsStore, DEFAULT_PREFS, motionAllowed, PREFS_KEY, parsePrefs } from "../src/lib/prefs.ts";
 
 const memory = () => {
@@ -260,5 +261,15 @@ describe("confirmed-state transitions", () => {
     const b = msg("dama", 2, { board: [], turn: 0, lastMove: { path: [8, 16], captured: [] } });
     expect(soundFor(deriveGameEvents(a, b, 0)).turn).toBe(true);
     expect(soundFor(deriveGameEvents(a, b, 1)).turn).toBe(false);
+  });
+});
+
+describe("sync replies", () => {
+  test("a message marked as a sync reply is recognised; live pushes are not", () => {
+    const live = { version: 9 };
+    const reply = markSynced({ version: 9 });
+    expect(isSynced(reply)).toBe(true);
+    expect(isSynced(live)).toBe(false);
+    expect(isSynced(null)).toBe(false);
   });
 });

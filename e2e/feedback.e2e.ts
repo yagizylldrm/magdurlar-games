@@ -83,7 +83,8 @@ test("no effects or sounds for the first snapshot or a reload; a real move plays
   const { me, other } = await actor();
   await me.page.getByTestId("hand-card").first().click();
   for (const p of [me, other]) {
-    await expect(p.page.getByTestId("table-top")).toHaveClass(/fx-pop/);
+    // A play pops the pile; a capture clears it and rings the pile instead: either way an effect shows.
+    await expect.poll(() => fxCount(p.page)).toBeGreaterThan(0);
     await expect.poll(() => sounds(p.page)).toBeGreaterThan(0);
   }
   // The effect is transient: it clears by itself and never replays.
@@ -113,7 +114,8 @@ test("mute control silences the next move; motion off removes the effect class",
   await other.page.reload();
   await expect(other.page.getByTestId("pisti-board")).toBeVisible();
   await me.page.getByTestId("hand-card").first().click();
-  await expect(other.page.getByTestId("table-top")).toBeVisible();
+  // The move is confirmed once the turn passes to the muted browser.
+  await expect(other.page.getByTestId("turn-indicator")).toContainText("Sıra sende");
   await other.page.waitForTimeout(600);
   expect(await sounds(other.page)).toBe(0);
   expect(await fxCount(other.page)).toBe(0);

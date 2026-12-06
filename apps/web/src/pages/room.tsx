@@ -31,7 +31,7 @@ import type { BoardProps } from "@/games/common/types.ts";
 import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
-import { canAct, newerGame, tableMode } from "@/lib/game-session.ts";
+import { canAct, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
 import { findGame, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { emitAck, useSocket, useSocketEvent } from "@/lib/socket.tsx";
@@ -573,7 +573,7 @@ function useGame(room: RoomSnapshot, live: boolean) {
   const sync = useCallback(async () => {
     try {
       const latest = await emitAck(socket, "game:sync", {});
-      if (latest) setMessage((prev) => newerGame(prev, latest, activeSession.current));
+      if (latest) setMessage((prev) => newerGame(prev, markSynced(latest), activeSession.current));
     } catch {
       // Keep the last known state; the next broadcast or reconnect refreshes it.
     }

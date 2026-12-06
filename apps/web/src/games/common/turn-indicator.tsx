@@ -16,7 +16,6 @@ export function TurnIndicator({
   const myTurn = message.seat !== null && activeSeat === message.seat && message.status === "ACTIVE";
   return (
     <span
-      key={turnFx?.token ?? 0}
       role="status"
       aria-live="polite"
       data-testid="turn-indicator"

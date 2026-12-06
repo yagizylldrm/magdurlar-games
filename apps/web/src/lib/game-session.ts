@@ -42,3 +42,15 @@ export function tableMode(
 export function canAct(message: GameStateMessage | null): message is GameStateMessage {
   return message !== null && message.status === "ACTIVE";
 }
+
+const synced = new WeakSet<object>();
+
+/** Marks a projection that arrived through a sync reply (not a live push): it may skip versions, so it must not play effects. */
+export function markSynced<T extends object>(message: T): T {
+  synced.add(message);
+  return message;
+}
+
+export function isSynced(message: object | null): boolean {
+  return message !== null && synced.has(message);
+}

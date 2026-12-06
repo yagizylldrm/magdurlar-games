@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button.tsx";
 import { audio } from "@/lib/audio.ts";
 import { deriveGameEvents, type GameEvent, soundFor } from "@/lib/game-events.ts";
+import { isSynced } from "@/lib/game-session.ts";
 import { prefsStore, useMotion, usePrefs } from "@/lib/prefs.ts";
 import { useSlide } from "@/lib/use-flip.ts";
 
@@ -63,18 +64,13 @@ export function FeedbackProvider({
 
   // Browsers only allow audio after a gesture: unlock on the first one, then stop listening.
   useEffect(() => {
-    const unlock = () => {
-      audio.unlock();
-      if (audio.ready) off();
-    };
-    const off = () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-    };
-    window.addEventListener("pointerdown", unlock);
-    window.addEventListener("keydown", unlock);
+    // Touch only grants user activation on release, so listen for pointerup too, and keep listening: a
+    // context the browser suspends again is resumed by the next gesture. unlock() is cheap and idempotent.
+    const unlock = () => audio.unlock();
+    const kinds = ["pointerdown", "pointerup", "keydown"] as const;
+    for (const k of kinds) window.addEventListener(k, unlock);
     return () => {
-      off();
+      for (const k of kinds) window.removeEventListener(k, unlock);
       for (const t of timers.current) window.clearTimeout(t);
       timers.current = [];
       audio.dispose();
@@ -86,6 +82,12 @@ export function FeedbackProvider({
     const before = prev.current;
     prev.current = message;
     if (!message) return;
+    // A sync reply (reconnect) can skip versions: it only resets the baseline and cancels queued cues.
+    if (isSynced(message)) {
+      for (const t of timers.current) window.clearTimeout(t);
+      timers.current = [];
+      return;
+    }
     const events = deriveGameEvents(before, message, mySeat);
     if (events.length === 0) return;
     const token = ++counter.current;
