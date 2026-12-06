@@ -1,28 +1,34 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn.ts";
+import { AlertIcon, ErrorIcon, InfoIcon, SuccessIcon } from "./icons.tsx";
 
-/** Inline message. Errors use role="alert" so screen readers announce them immediately. */
+const ICON = { info: InfoIcon, error: ErrorIcon, success: SuccessIcon, warning: AlertIcon } as const;
+
+/** Inline message: tinted fill, no border, and always an icon so the tone never rests on colour alone. Errors use role="alert". */
 export function Notice({
   tone = "info",
   children,
   className,
 }: {
-  tone?: "info" | "error" | "success";
+  tone?: "info" | "error" | "success" | "warning";
   children: ReactNode;
   className?: string;
 }) {
+  const Icon = ICON[tone];
   return (
     <div
       role={tone === "error" ? "alert" : "status"}
       className={cn(
-        "rounded-md border px-4 py-3 text-sm",
-        tone === "error" && "border-danger/50 bg-danger/10 text-danger",
-        tone === "success" && "border-success/50 bg-success/10 text-success",
-        tone === "info" && "border-line bg-table text-fg",
+        "flex items-start gap-3 rounded-md px-4 py-3 text-sm",
+        tone === "error" && "bg-danger/12 text-danger",
+        tone === "success" && "bg-success/12 text-success",
+        tone === "warning" && "bg-warning/12 text-warning",
+        tone === "info" && "bg-table text-fg",
         className,
       )}
     >
-      {children}
+      <Icon className="mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

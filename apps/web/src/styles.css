@@ -58,6 +58,13 @@
   --color-accent-dim: #6e96b9;
 
   /* Semantic status. Always paired with an icon or text, never colour alone. Info is the accent. */
+  /* Avatar fills: six muted hues, decorative only; text on them is fg (>= 7:1). */
+  --color-avatar-1: #27394d;
+  --color-avatar-2: #2f4a45;
+  --color-avatar-3: #43394f;
+  --color-avatar-4: #4a4033;
+  --color-avatar-5: #3a3f55;
+  --color-avatar-6: #4a3a3d;
   --color-success: #73c69b;
   --color-warning: #e5bc64;
   --color-danger: #ed818d;
