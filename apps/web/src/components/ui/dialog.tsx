@@ -48,7 +48,7 @@ export function Dialog({ open, onClose, title, description, children, variant = 
         if (e.target === ref.current) onClose();
       }}
       className={cn(
-        "m-auto w-[min(32rem,calc(100vw-2rem))] max-w-none rounded-lg bg-surface p-0 text-fg shadow-2xl shadow-black/50 backdrop:bg-canvas/80",
+        "m-auto max-h-[calc(100dvh-1rem)] w-[min(32rem,calc(100vw-2rem))] max-w-none overflow-y-auto overscroll-contain rounded-lg bg-surface p-0 text-fg shadow-2xl shadow-black/50 backdrop:bg-canvas/80",
         variant === "sheet" &&
           "max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]",
         className,

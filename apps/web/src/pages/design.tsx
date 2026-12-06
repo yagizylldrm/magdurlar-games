@@ -54,9 +54,9 @@ function Demo() {
 
       <Section id="marka" title="Marka">
         <div className="flex flex-wrap items-center gap-10">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <BrandMark className="size-16" title="Mağdurlar Games" />
-            <Wordmark className="text-4xl" withGames />
+            <Wordmark className="text-3xl sm:text-4xl" withGames />
           </div>
           <div className="flex items-center gap-4">
             {["size-12", "size-8", "size-6", "size-4"].map((s) => (
@@ -185,7 +185,7 @@ function Demo() {
       <GameShellDemo />
       <Section id="kabuk" title="Gezinme">
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between rounded-lg bg-surface px-4 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface px-4 py-2">
             <div className="flex items-center gap-2">
               <BrandMark className="size-7" />
               <Wordmark className="text-lg" />
