@@ -1,6 +1,6 @@
 import type { OptionsProps } from "../common/types.ts";
 
-/** Placeholder until track D adds Türk Daması room options (none means the server defaults apply). */
+/** Türk Daması has no room options: the strict server config schema accepts only `{}`. */
 export default function DamaOptions(_props: OptionsProps) {
   return null;
 }
