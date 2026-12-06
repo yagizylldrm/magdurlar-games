@@ -2,8 +2,7 @@ import { Link } from "react-router";
 import { cn } from "@/lib/cn.ts";
 
 /**
- * Brand mark: a tile bearing an "M" whose two legs are the posts of a table and whose pip is a die, a pawn head,
- * a chip. Drawn on a 48-unit grid. public/favicon.svg is the same drawing with literal Midnight colours.
+ * Brand mark: a tile bearing an "M" whose two legs are the posts of a table and whose diamond pip is a card suit. Drawn on a 48-unit grid. public/favicon.svg is the same drawing with literal Midnight colours.
  */
 export function BrandMark({ className = "size-8", title }: { className?: string; title?: string }) {
   return (
@@ -22,7 +21,7 @@ export function BrandMark({ className = "size-8", title }: { className?: string;
         strokeLinejoin="miter"
         strokeLinecap="butt"
       />
-      <circle cx="24" cy="12" r="3.4" className="fill-canvas" />
+      <path d="M24 7.5 28.2 12 24 16.5 19.8 12Z" className="fill-canvas" />
     </svg>
   );
 }
