@@ -1,0 +1,30 @@
+# Production deployment checklist (Nitro + Cloudflare Tunnel)
+
+**Not executed.** Nothing here has been run against Nitro, Oracle, DNS or Cloudflare.
+
+## Before deploying
+
+- [ ] PR from `feat/phase2-integration` reviewed and merged to `main` by a human; CI green.
+- [ ] Production `.env` (never committed): `NODE_ENV=production`, `ENABLE_TEST_GAMES=false`, `PUBLIC_ORIGIN=https://<public host>`, strong unique `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `BETTER_AUTH_SECRET` (`openssl rand -hex 32`), `REGISTRATION_MODE` chosen deliberately, `HTTP_PORT` for the loopback listener.
+- [ ] The `REGISTER_RATE_LIMIT_MAX` override stays unset (the API refuses to raise it in production).
+- [ ] Back up the Postgres volume before the first migration run.
+
+## Deploy (on the host)
+
+- [ ] `git pull` the release commit; `docker compose up -d --build` (main project `magdurlar`, no worktree overrides).
+- [ ] `docker compose ps`: postgres, redis, migrate (exited 0), api and nginx healthy.
+- [ ] nginx listens only on `127.0.0.1:${HTTP_PORT}`; postgres and redis publish no ports.
+
+## Cloudflare Tunnel
+
+- [ ] The tunnel ingress points at `http://127.0.0.1:${HTTP_PORT}`; the public hostname matches `PUBLIC_ORIGIN`.
+- [ ] WebSockets are enabled for the hostname (Socket.IO).
+- [ ] `NGINX_REAL_IP_FROM` trusts only the tunnel/gateway hop so client IPs and rate limits are real.
+
+## After deploying
+
+- [ ] `GET /healthz` and `/api/ready` return OK through the tunnel.
+- [ ] `GET /api/games` lists exactly eight available games and no `fixture`.
+- [ ] Register two accounts, play one hand of one game, check each browser sees only its own cards.
+- [ ] Restart the api container once while a room is open: players keep their seats and the open tab reconnects.
+- [ ] Rollback plan: previous image tag plus the database backup.

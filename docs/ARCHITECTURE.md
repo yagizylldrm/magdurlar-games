@@ -114,11 +114,17 @@ Phase 2 seams (D13) let a game be added without editing shared files. The full p
 - Game boards render the projection only. They are lazy chunks selected by `message.gameId` (`src/games/boards.ts`) and type their views from `@magdurlar/shared/games/*`, because the web app never imports game packages. The fixture table remains the fallback for the test game.
 - Design: dark felt surfaces, cream text, one brass accent, Fraunces for headings and Inter for body text, flat surfaces, motion only for state feedback, and `prefers-reduced-motion` respected. Every form control is labelled, errors use `role="alert"`, and seat changes are announced politely.
 
-## Known limitations (Phase 1)
+## Production games (Phase 2)
+
+Eight games ship from six packages, registered in `apps/api/src/games/production-games.ts` (`pisti`, `satranc`, `tavla`, `dama`, `okey` → Okey + 101 Okey, `batak` → İhaleli + Eşli Batak). Boards and option forms are lazy chunks in `apps/web/src/games/{boards,options}.ts`; shared Batak and card view types live in `packages/shared/src/games`. The catalog (`packages/shared/src/catalog.ts`) carries optional `seatCounts` for games that cannot use every capacity in their range (Pişti: 2 or 4). Delivery of `game:state` is retried three times with backoff. Isolated Docker runs (e2e, smoke, worktree dev) use fixed 10.93.0.0/16 subnets and the cross-worktree heavy-run lock. Rule variants: DECISIONS D14. Review records: `docs/reviews/`.
+
+## Known limitations
 
 - Single API instance by design: Socket.IO has no Redis adapter, and game runtimes live in one process. Correctness still holds if a second instance starts (row locks, version checks), but realtime fan-out would be split.
 - A player leaving an `IN_GAME` room aborts the game for everyone (no substitutes or bots yet).
-- No production games are registered. All eight catalog games show "Yakında" (coming soon). Only the test fixture game, enabled by `ENABLE_TEST_GAMES` outside production, can be played.
+- All eight games are registered. The test fixture game is available only with `ENABLE_TEST_GAMES` outside production.
+- Not covered by automated tests: an API restart with a tab left open (fixed after the CP3 review, verified by reasoning and the existing reconnect e2e only), and a failed `game:state` delivery beyond three attempts (the player recovers on the next reconnect or `game:sync`).
+- No Satranç draw offers or claims (all draws are automatic); Tavla has no doubling cube; Batak has no redeal for weak hands. See DECISIONS D14.
 - Spectators: `projectForSpectator` exists in the engine, but rooms have no spectator seats or UI yet.
 - Accounts are username-only: no email, so no password reset by email. An operator resets passwords directly in the database.
 - The client bundle's entry chunk is about 170 kB gzip (React, router, query, zod). Signed-in pages load lazily.

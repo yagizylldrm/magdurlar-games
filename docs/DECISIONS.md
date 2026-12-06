@@ -65,11 +65,13 @@ No Phase 1 runtime behaviour changed. Rule variants for each game are recorded i
 
 ## D14 — Phase 2 game variants (2026-12-06)
 
-Five games are merged on `feat/phase2-integration` (Pişti, Satranç, Türk Daması, Tavla, Okey + 101 Okey). The full numbered rule decisions, each with a test reference, live in `docs/games/<pkg>.md` under "Varyant kararları". The platform-level ones:
+Six game packages (eight games) are merged on `feat/phase2-integration` (Pişti, Satranç, Türk Daması, Tavla, Okey + 101 Okey). The full numbered rule decisions, each with a test reference, live in `docs/games/<pkg>.md` under "Varyant kararları". The platform-level ones:
 
 - **Pişti:** target score 101 by default (51 and 151 selectable); random first dealer, then rotation; an exact tie at the top extends the match.
 - **Satranç:** automatic draws with no claims (threefold repetition, fifty moves = 100 half-moves, insufficient material). The repetition key counts an en passant file only when a legal en passant capture exists (FIDE 9.2).
 - **Türk Daması:** maximum capture counts men and kings equally, with free choice among maximal sequences. Captured pieces are removed immediately, there is no 180° king reversal, promotion happens at the end of the move, and kings fly. Automatic draws: one king each, or 100 quiet plies.
 - **Türk Daması, quiet-move variant (approved):** the 100-ply quiet counter resets **only on a capture or a forward man move**. A sideways man move counts as quiet. The task specification says "no capture and no man move", but sideways man moves can repeat forever and that would break the required guaranteed termination. Men never move backwards, so there are at most 88 forward moves per colour (176 in total) plus 31 captures, each followed by at most 100 quiet plies, so a game ends within 20 800 plies. Tests cover the reset rule, the 100-ply draw, win-over-draw precedence and 60-seed playouts at that cap.
 - **Tavla:** no doubling cube; mars = 2 points with no triple game; maximum-dice rule enforced; resigning concedes the whole match.
+- **İhaleli / Eşli Batak:** minimum bid 5 / 7, maximum 13; the last seat is forced to bid when everyone passes (no redeal); the bidder names trump and leads; must follow, beat and trump (under-trumping allowed when no trump can win); trump cannot be led until broken in the hand; failed contract scores −bid for the bidder and tricks for defenders; Eşli pools partners' tricks (failed: −bid to the bidder seat, 0 to the partner); random first dealer then rotation; 4/8/12 hands (default 8); ties share the win. Full list: `docs/games/batak.md`.
+- **Pişti seats:** 2 or 4 only (catalog `seatCounts`); a three-seat room is rejected.
 - **Okey / 101 Okey:** 12-13-1 allowed and 13-1-2 not; finish scoring −2 per other player with ×2 for an okey finish or seven pairs (stacking to ×4); stock exhaustion voids the hand; 101 rules are in `docs/games/okey.md`.

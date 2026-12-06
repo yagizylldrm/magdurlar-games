@@ -38,6 +38,14 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - The actor's auth session is checked when the action enters the runtime queue, and again inside the commit transaction after the room lock (`FOR SHARE` on the session row orders the commit against sign-out).
 - Private projections go only to the owner's `user:<id>` sockets, after a Postgres check of each socket's session held under `FOR SHARE` while emitting. Revoked or expired sockets are disconnected instead. `game:sync` requires current membership in the same query, and its reply is sent under the same `FOR SHARE` session check (a session revoked while the reply is built gets UNAUTHENTICATED and is disconnected).
 
+## CP3 additions (Phase 2 final review)
+
+- Hidden information per game: Pişti hands and stock; Okey/101 racks, stock and the indicator draw pool; Batak hands and the not-yet-named trump. Tavla, Dama and Satranç have no hidden state. Non-interference tests and frame-level e2e assertions cover Pişti, Okey, 101 and both Batak variants.
+- The production registry contains no fixture game; `ENABLE_TEST_GAMES` with `NODE_ENV=production` is refused at startup. Smoke and e2e unset every shell variable that the generated env file controls, so an exported `NODE_ENV` or `ENABLE_TEST_GAMES` cannot change the stack under test.
+- Worktree dev stacks always pass the validated project name to Compose with `-p`; the heavy-run lock reaps an unstamped lock only when the lock directory itself is at least 5 s old.
+- Room capacity is validated against the game's allowed seat counts on create and update.
+- Review records: `docs/reviews/cp3.md` (this review), `docs/reviews/*.md` (tracks), CP1 fixes in c6afe5f.
+
 ## Web client
 
 - Auth state lives only in httpOnly cookies; the client never stores tokens (no localStorage/sessionStorage) and renders user text only through React text nodes (no `dangerouslySetInnerHTML`).

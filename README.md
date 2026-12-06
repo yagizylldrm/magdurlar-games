@@ -2,7 +2,24 @@
 
 Open-source, self-hosted multiplayer platform for Turkish tabletop and card games (101 Okey, Okey, Tavla, Türk Daması, Satranç, İhaleli Batak, Eşli Batak, Pişti), built for playing with friends. The UI is Turkish.
 
-> Phase 1 (foundation) provides auth, realtime lobby and a server-authoritative game engine. Production games come in later phases.
+## Games
+
+All eight games are implemented and available (server registry, `GET /api/games`):
+
+| Game          | Players | Notes                                            |
+| ------------- | ------- | ------------------------------------------------ |
+| Pişti         | 2 or 4  | partners optional; target 51/101/151             |
+| Satranç       | 2       | automatic draws, no claims                       |
+| Türk Daması   | 2       | forced maximal capture, flying kings             |
+| Tavla         | 2       | no doubling cube; mars = 2 points                |
+| Okey          | 4       | private racks, indicator tile                    |
+| 101 Okey      | 4       | solo or partners                                 |
+| İhaleli Batak | 4       | auction, trump named by the winner, 4/8/12 hands |
+| Eşli Batak    | 4       | partner pooling, minimum bid 7                   |
+
+A `fixture` test game exists only when `ENABLE_TEST_GAMES=true` (refused in production). Rule variants: [docs/DECISIONS.md](docs/DECISIONS.md) D14 and `docs/games/*.md`.
+
+Start locally: `cp .env.example .env`, `bun install`, `bun run dev`, open <http://localhost:8080>, register two or more accounts in separate browsers, create a room and start a game.
 
 ## Requirements
 
@@ -40,6 +57,8 @@ E2E_BASE_URL=http://localhost:8080 bun run test:e2e   # reuse a running stack (n
 
 `docker compose up -d --build` with a production `.env`. nginx listens on `127.0.0.1:${HTTP_PORT}` for Cloudflare Tunnel.
 
-Docs: [architecture](docs/ARCHITECTURE.md) · [security](docs/SECURITY.md) · [decisions](docs/DECISIONS.md) · [plan](docs/PLAN.md)
+Checklist: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+Docs: [architecture](docs/ARCHITECTURE.md) · [security](docs/SECURITY.md) · [decisions](docs/DECISIONS.md) · [plan](docs/PLAN.md) · [deployment](docs/DEPLOYMENT.md)
 
 License: see repository.

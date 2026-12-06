@@ -1,5 +1,15 @@
 # Handoff
 
+**Status (2026-12-06): CP3 done. Phase 2 complete on `feat/phase2-integration`; PR to `main` open, not merged, nothing deployed.** All eight games are available (Pişti, Satranç, Türk Daması, Tavla, Okey, 101 Okey, İhaleli Batak, Eşli Batak). Batak merged as 6e57a70 (`--no-ff`, worker commits preserved). Final Codex review (high, read-only): no critical findings; one high and five medium findings, all verified and fixed in 106a400 (details and tests: `docs/reviews/cp3.md`). No follow-up review was run.
+
+**Verified on the final tree (INT isolation):** lint, typecheck (workspaces + e2e), `bun test` 468/0, integration 105/0, build plus engine-leak scan (26 files), e2e 13/13 (batak ×2, dama, okey, pisti, platform ×5, satranc, tavla ×2), smoke passed. Fresh `mg-int-e2e-*`/`mg-int-smoke-*` projects were used with the heavy-run lock; no containers, volumes, networks or images from them remain and the lock directory is empty. The main `magdurlar` project was not touched.
+
+**Remaining:** human review and merge of the PR; deployment per `docs/DEPLOYMENT.md` (not executed). Known limitations: `docs/ARCHITECTURE.md` and DECISIONS D14.
+
+---
+
+Earlier status (CP2):
+
 **Status (2026-12-06): CP2 integration done: tracks A–E merged on `feat/phase2-integration`; pre-Batak checkpoint.** Playable games: Pişti, Satranç, Türk Daması, Tavla, Okey, 101 Okey. Batak (İhaleli, Eşli) is not implemented; track F (`mg-batak`, `feat/game-batak`) is developed independently and is not merged. Nothing is merged into `main`, pushed or deployed.
 
 **CP1 review (Codex High, targeted):** 4 high findings, all verified and fixed in c6afe5f: (1) stale-lock takeover race in the heavy-run lock, now serialized by a guard directory with a re-check; (2) the 20 GiB disk preflight would fail on CI runners, so `ci.yml` sets 8 GiB for the compose job; (3) Linux route parsing misread netstat, so Linux now uses `ip -4 route`; (4) `worktree-env.sh` create path omitted the internal-subnet keys and now calls `write_isolation`. No critical findings; cleanup, the production register limit and completed-game handling had none.

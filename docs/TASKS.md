@@ -64,7 +64,7 @@
 - [x] C Tavla (merged at CP2)
 - [x] D Türk Daması (merged at CP2)
 - [x] E Okey + 101 Okey (merged at CP2)
-- [ ] F İhaleli + Eşli Batak (after CP1)
+- [x] F İhaleli + Eşli Batak (merged at CP3, 6e57a70)
 
 ## Integration
 
@@ -72,5 +72,6 @@
 - [x] CP1 shared fixes: registry-derived availability test, read-only finished board, fixed 10.93/16 subnets with route checks, disk preflight, heavy-run lock, `--rmi local`, e2e registration limit
 - [x] Tracks verified through trial merges on the CP1 head (including Dama e2e)
 - [x] CP2 merge A → B → D → C → E; full suite, e2e 11/11, smoke green; CP1 Codex review fixed (c6afe5f)
-- [ ] F merge (Batak, pending)
-- [ ] CP3 full suite, PLAN §8 checklist, D14 variant record, final Codex review, PR to main (not merged)
+- [x] F merge (6e57a70); all eight games available
+- [x] CP3 full suite, final Codex review (6 findings fixed in 106a400, `docs/reviews/cp3.md`), D14 record, README/ARCHITECTURE/SECURITY/DEPLOYMENT docs
+- [ ] PR to `main` open; human review and merge; deployment (see `docs/DEPLOYMENT.md`)
