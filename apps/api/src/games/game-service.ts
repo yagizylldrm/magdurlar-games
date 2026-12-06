@@ -85,6 +85,36 @@ export class GameService implements GameLauncher {
     return !entry?.seatCounts || entry.seatCounts.includes(capacity);
   }
 
+  teamPlan(gameId: string, config: unknown, memberSeats: readonly number[], capacity: number): (number | null)[] {
+    const none = Array.from({ length: capacity }, () => null as number | null);
+    const def = this.deps.registry.get(gameId)?.definition;
+    if (!def?.assignTeams) return none;
+    const parsed = def.configSchema.safeParse(config ?? {});
+    if (!parsed.success) return none;
+    const cfg = parsed.data;
+    const plan = (count: number): (number | null)[] | null => {
+      try {
+        if (count < 1 || def.checkSeats?.(cfg, count)) return null;
+        return def.assignTeams?.(cfg, count) ?? null;
+      } catch {
+        return null;
+      }
+    };
+    // Game seats are the room seats compacted in order (see start()), so map by rank when started as-is.
+    const seats = [...memberSeats].sort((a, b) => a - b);
+    const now = plan(seats.length);
+    if (now) {
+      const out = [...none];
+      seats.forEach((seat, rank) => {
+        if (seat < capacity) out[seat] = now[rank] ?? null;
+      });
+      return out;
+    }
+    // Not startable yet (e.g. a team game waiting for its fourth player): show the plan for a full table.
+    const full = plan(capacity);
+    return full ? none.map((_, seat) => full[seat] ?? null) : none;
+  }
+
   isAvailable(gameId: string): boolean {
     return this.deps.registry.has(gameId);
   }
