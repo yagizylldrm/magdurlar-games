@@ -101,4 +101,12 @@
 - [x] Effects for cards, boards and tiles; phone 101 meld disclosure; 101 opening cue
 - [x] Profile panel and in-game mute control
 - [x] Unit tests, E2E (feedback, 390×520 gameplay), Codex High review (4 findings fixed)
-- [ ] Approval, then UI-6
+- [x] Approval of UI-5 (123fa8e)
+
+## Phase 4 — UI-6 release gate
+
+- [x] Axe accessibility gate (14 real states, WCAG 2.2 AA) and fixes (dialog focus restore in WebKit, scroll-padding, promotion dialog)
+- [x] Responsive sweep (6 viewports × 8 games), Firefox/WebKit runs, lab performance, security and production-surface audit
+- [x] Codex High release review (5 medium) and one follow-up (1 high), all fixed
+- [x] Final verification, release docs (`docs/reviews/ui6.md`, `docs/phase4/RELEASE.md`)
+- [ ] Approval; merge, push and deploy are human decisions
