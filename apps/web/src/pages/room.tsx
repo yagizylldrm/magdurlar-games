@@ -31,7 +31,7 @@ import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
 import { isFixtureView } from "@/lib/fixture-view.ts";
-import { applyPush, canAct, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
+import { canAct, isEarlyPush, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
 import { findGame, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { emitAck, useSocket, useSocketEvent } from "@/lib/socket.tsx";
@@ -578,6 +578,10 @@ function useGame(room: RoomSnapshot, live: boolean) {
 
   const activeSession = useRef(room.gameSessionId);
   activeSession.current = room.gameSessionId;
+  const shown = useRef(message);
+  shown.current = message;
+  /** An opening projection that beat the room snapshot naming its session. */
+  const early = useRef<GameStateMessage | null>(null);
 
   const sync = useCallback(async () => {
     try {
@@ -588,13 +592,21 @@ function useGame(room: RoomSnapshot, live: boolean) {
     }
   }, [socket]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: resync when a new game session starts in this room
   useEffect(() => {
+    const held = early.current;
+    early.current = null;
+    if (held && held.gameSessionId === room.gameSessionId) {
+      setMessage((prev) => newerGame(prev, held, activeSession.current));
+    }
     if (live) void sync();
   }, [live, sync, room.gameSessionId]);
 
   useSocketEvent("game:state", (next) => {
-    setMessage((prev) => applyPush(prev, next, activeSession.current));
+    if (isEarlyPush(shown.current, activeSession.current)) {
+      early.current = next;
+      return;
+    }
+    setMessage((prev) => newerGame(prev, next, activeSession.current));
     setActionError(null);
   });
 

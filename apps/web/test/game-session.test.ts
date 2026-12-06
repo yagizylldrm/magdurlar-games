@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { GameStateMessage } from "@magdurlar/shared";
-import { applyPush, canAct, newerGame, tableMode } from "../src/lib/game-session.ts";
+import { canAct, isEarlyPush, newerGame, tableMode } from "../src/lib/game-session.ts";
 
 function msg(overrides: Partial<GameStateMessage> = {}): GameStateMessage {
   return {
@@ -80,14 +80,12 @@ describe("canAct", () => {
   });
 });
 
-describe("applyPush", () => {
-  test("a push is not a room's first projection while the room has no session", () => {
-    expect(applyPush(null, msg({ gameSessionId: "other-room" }), null)).toBeNull();
+describe("isEarlyPush", () => {
+  test("a push is early while no table is shown and the room names no session", () => {
+    expect(isEarlyPush(null, null)).toBe(true);
   });
-  test("a push is taken once the room names a session, or when a table is already shown", () => {
-    const next = msg({ gameSessionId: "s1" });
-    expect(applyPush(null, next, "s1")).toBe(next);
-    const prev = msg({ gameSessionId: "s1", version: 3 });
-    expect(applyPush(prev, msg({ gameSessionId: "s1", version: 4 }), null)?.version).toBe(4);
+  test("a push is live once the room names a session or a table is already shown", () => {
+    expect(isEarlyPush(null, "s1")).toBe(false);
+    expect(isEarlyPush(msg({ gameSessionId: "s1" }), null)).toBe(false);
   });
 });
