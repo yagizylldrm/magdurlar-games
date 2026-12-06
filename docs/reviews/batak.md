@@ -28,4 +28,10 @@ See the 16 numbered decisions in `docs/games/batak.md`. Notable: under-trumping 
 
 ## Findings and dispositions
 
-_(filled in after the Codex review)_
+Codex review 1 (gpt-6.2-sol, high) at 50e9f84: 3 findings, all verified and fixed. No follow-up review was run.
+
+1. **Medium, confirmed and fixed.** The 4th card of a trick vanished at once because the server clears `trick` and sets `lastTrick` in the same update. The board now renders `lastTrick.cards` (dimmed, "Son el: X aldı") in the centre while the trick is empty. e2e asserts 4 `last-trick-card` elements.
+2. **Medium, confirmed and fixed.** The board showed only 3 seat panels (the bottom seat was missing, so a player did not see their own dealer marker; spectators never saw seat 0). The bottom seat panel is now rendered; e2e asserts 4 `seat-panel` elements.
+3. **Low, confirmed and fixed.** The wire-privacy tests stripped `trick` before scanning. They now strip only `lastTrick` (the one field whose cards may legitimately recur after a redeal), in both the API integration test and the e2e.
+
+Codex could not run Docker, so integration and e2e were verified by me: see the track report.

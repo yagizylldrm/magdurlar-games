@@ -24,6 +24,7 @@ const PHASE_LABEL = {
 /** Seats sit counter-clockwise around the table: me at the bottom, then right, top, left. */
 const POSITION = ["right", "top", "left"] as const;
 const POSITION_CLASS = {
+  bottom: "col-start-2 row-start-3",
   top: "col-start-2 row-start-1",
   left: "col-start-1 row-start-2",
   right: "col-start-3 row-start-2",
@@ -246,7 +247,10 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
   const active = message.status === "ACTIVE" && view.phase !== "complete";
   const myTurn = active && mySeat !== null && view.turn === mySeat;
   const bottom = mySeat ?? 0;
-  const around = POSITION.map((position, i) => ({ position, seat: (bottom + 1 + i) % 4 }));
+  const around = [
+    ...POSITION.map((position, i) => ({ position, seat: (bottom + 1 + i) % 4 })),
+    { position: "bottom" as const, seat: bottom },
+  ];
   const title = view.variant === "esli" ? "Eşli Batak" : "İhaleli Batak";
 
   return (
@@ -260,7 +264,7 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
         <TurnIndicator message={message} activeSeat={active ? view.turn : null} nameOf={nameOf} />
       </div>
 
-      <div className="grid grid-cols-3 grid-rows-[auto_auto] items-center gap-3">
+      <div className="grid grid-cols-3 grid-rows-[auto_auto_auto] items-center gap-3">
         <ul className="contents" aria-label="Oyuncular">
           {around.map(({ position, seat }) => (
             <SeatPanel
@@ -279,7 +283,21 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
           className="col-start-2 row-start-2 flex min-h-28 flex-wrap items-center justify-center gap-2 rounded-lg border border-line bg-felt-950 p-3"
         >
           {view.trick.length === 0 ? (
-            <span className="text-xs text-cream-500">Masa boş</span>
+            view.lastTrick ? (
+              <>
+                <span className="w-full text-center text-xs text-cream-500">
+                  Son el: {nameOf(view.lastTrick.winner)} aldı
+                </span>
+                {view.lastTrick.cards.map((t) => (
+                  <figure key={t.seat} className="flex flex-col items-center gap-1 opacity-70" data-seat={t.seat}>
+                    <PlayingCard code={t.card} size="sm" testId="last-trick-card" />
+                    <figcaption className="text-xs text-cream-500">{nameOf(t.seat)}</figcaption>
+                  </figure>
+                ))}
+              </>
+            ) : (
+              <span className="text-xs text-cream-500">Masa boş</span>
+            )
           ) : (
             view.trick.map((t) => (
               <figure key={t.seat} className="flex flex-col items-center gap-1" data-seat={t.seat}>
@@ -290,12 +308,6 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
           )}
         </section>
       </div>
-
-      {view.lastTrick ? (
-        <p className="text-xs text-cream-500" data-testid="last-trick">
-          Son el: {nameOf(view.lastTrick.winner)} aldı
-        </p>
-      ) : null}
 
       {view.phase === "bidding" ? (
         <AuctionBar view={view} nameOf={nameOf} canBid={myTurn} pending={pending} onAction={onAction} />

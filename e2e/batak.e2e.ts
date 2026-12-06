@@ -151,7 +151,8 @@ test("İhaleli Batak: auction, trump and a first trick; each browser sees only i
     for (const p of players) await expect(p.page.getByTestId("trick-card")).toHaveCount(i < 3 ? i + 1 : 0);
   }
   for (const p of players) {
-    await expect(p.page.getByTestId("last-trick")).toBeVisible();
+    await expect(p.page.getByTestId("last-trick-card")).toHaveCount(4);
+    await expect(p.page.getByTestId("seat-panel")).toHaveCount(4);
     await expect(p.page.getByTestId("hand-card")).toHaveCount(12);
   }
   // The winner of the trick leads the next one.
@@ -181,7 +182,7 @@ test("İhaleli Batak: auction, trump and a first trick; each browser sees only i
       for (const [otherSeat, otherViews] of perPlayer) {
         const other = otherViews.get(version);
         if (otherSeat === seat || !other) continue;
-        const raw = JSON.stringify({ ...other, trick: [], lastTrick: null });
+        const raw = JSON.stringify({ ...other, lastTrick: null });
         for (const card of view.hand)
           expect(raw.includes(`"${card}"`), `v${version}: ${card} leaked to seat ${otherSeat}`).toBe(false);
         compared++;

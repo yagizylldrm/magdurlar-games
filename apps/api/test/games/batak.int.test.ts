@@ -70,8 +70,9 @@ function assertNoCrossSeatLeaks(table: GameTable<BatakPlayerView>): void {
       if (!owner) continue;
       for (const other of pushes) {
         if (!other || other === owner) continue;
-        // The trick and the previous trick are public. After a new deal their cards may legitimately recur in a hand.
-        const raw = JSON.stringify({ ...other.view, trick: [], lastTrick: null });
+        // The previous trick is public; after a new deal its cards may legitimately recur in a hand. Cards in the
+        // current trick were played, so they can never be in a hand at the same version.
+        const raw = JSON.stringify({ ...other.view, lastTrick: null });
         for (const card of owner.view.hand) {
           expect(
             raw.includes(`"${card}"`),
