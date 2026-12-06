@@ -163,11 +163,14 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
   };
 
   return (
-    <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start" data-testid="dama-board">
-      <div className="flex min-w-0 flex-col gap-2">
-        {plate(topSeat)}
+    <div
+      className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
+      data-testid="dama-board"
+    >
+      <div className="flex min-w-0 flex-col gap-2 short-land:contents">
+        <div className="short-land:col-start-2 short-land:row-start-1">{plate(topSeat)}</div>
         <fieldset
-          className="mx-auto w-full max-w-[min(100%,calc(100svh-18rem))] min-w-0 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--dama-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
+          className="short-land:col-start-1 short-land:row-span-6 short-land:row-start-1 short-land:max-w-[min(100%,calc(100svh-5rem))] mx-auto w-full max-w-[min(100%,calc(100svh-18rem))] min-w-0 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--dama-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
           style={DAMA_VARS}
           disabled={pending}
         >
@@ -243,8 +246,8 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
             })}
           </div>
         </fieldset>
-        {plate(bottomSeat)}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
+        <div className="short-land:col-start-2 short-land:row-start-2">{plate(bottomSeat)}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-3">
           <span
             className={cn(
               "rounded-full px-3 py-1 font-medium has-[[data-testid=turn-indicator]:empty]:hidden",
@@ -255,7 +258,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
           </span>
         </div>
         <div
-          className="flex flex-wrap items-center gap-2 text-sm text-secondary"
+          className="flex flex-wrap items-center gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-4"
           data-testid="dama-status"
           aria-live="polite"
         >
@@ -276,7 +279,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-3 short-land:col-start-2 short-land:row-start-5">
         {live && mySeat !== null ? (
           <div className="flex flex-wrap items-center gap-2">
             {offerToMe ? (

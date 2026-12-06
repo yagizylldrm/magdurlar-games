@@ -52,11 +52,15 @@ export function HandFan({
   const isLegal = (card: CardCode) => legal === null || legal.has(card);
   const click = (card: CardCode) => {
     if (!twoStep) return onPlay(card);
-    if (selected === card) {
-      setSelected(null);
-      return onPlay(card);
-    }
-    setSelected(card);
+    // A card is only played by the confirm button: tapping the selected card again just deselects it, so a
+    // double tap (or a repeated Enter) never commits a move.
+    setSelected(selected === card ? null : card);
+  };
+  const confirm = () => {
+    if (selected === null || !canAct || !isLegal(selected)) return;
+    const card = selected;
+    setSelected(null);
+    onPlay(card);
   };
 
   return (
@@ -98,7 +102,7 @@ export function HandFan({
         data-testid="hand-hint"
       >
         {twoStep && selected !== null ? (
-          <Button size="md" disabled={pending} onClick={() => click(selected)}>
+          <Button size="md" disabled={pending} onClick={confirm}>
             Oyna: {cardLabel(selected)}
           </Button>
         ) : canAct ? (

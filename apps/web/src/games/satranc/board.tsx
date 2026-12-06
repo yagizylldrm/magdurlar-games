@@ -194,12 +194,15 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
   };
 
   return (
-    <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start" data-testid="satranc-table">
+    <div
+      className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
+      data-testid="satranc-table"
+    >
       <PieceDefs />
-      <div className="flex min-w-0 flex-col gap-2">
-        {plate(top, "chess-player")}
+      <div className="flex min-w-0 flex-col gap-2 short-land:contents">
+        <div className="short-land:col-start-2 short-land:row-start-1">{plate(top, "chess-player")}</div>
         <div
-          className="mx-auto w-full max-w-[min(100%,calc(100svh-18rem))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--sq-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
+          className="short-land:col-start-1 short-land:row-span-6 short-land:row-start-1 short-land:max-w-[min(100%,calc(100svh-5rem))] mx-auto w-full max-w-[min(100%,calc(100svh-18rem))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--sq-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
           style={BOARD_VARS}
         >
           <section
@@ -267,8 +270,8 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
             })}
           </section>
         </div>
-        {plate(bottom, "chess-player")}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
+        <div className="short-land:col-start-2 short-land:row-start-2">{plate(bottom, "chess-player")}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-3">
           <span
             className={cn(
               "rounded-full px-3 py-1 font-medium has-[[data-testid=turn-indicator]:empty]:hidden",
@@ -281,10 +284,12 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
             <span className="rounded-md bg-check px-2 py-0.5 text-sm font-semibold text-paper">Şah!</span>
           ) : null}
         </div>
-        <ResultBanner message={message} view={view} nameOf={nameOf} />
+        <div className="short-land:col-start-2 short-land:row-start-4 short-land:empty:hidden">
+          <ResultBanner message={message} view={view} nameOf={nameOf} />
+        </div>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-3 short-land:col-start-2 short-land:row-start-5">
         {mySeat !== null && live ? (
           <Controls
             view={view}
