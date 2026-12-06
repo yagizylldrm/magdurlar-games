@@ -72,14 +72,16 @@ test("category filter, long names and the way back to the current room", async (
   const host = await track(register(browser, "uzun", "Uzun İsimli Oyuncu Çağlayanlar"));
   const viewer = await track(register(browser, "izle", "İzleyici"));
   await viewer.page.setViewportSize({ width: 390, height: 844 });
-  const longName = "Çay saati pişti turnuvası ve çay ç";
+  // A per-run tag keeps the row unique when another browser project left its own public table behind.
+  const tag = Math.random().toString(36).slice(2, 6);
+  const longName = `Çay ${tag} pişti turnuvası ve çay ç`;
   await createRoom(host, "pisti", longName.slice(0, 32));
 
   await viewer.page.reload();
-  const row = viewer.page.getByTestId("lobby-room").filter({ hasText: "Çay saati" });
+  const row = viewer.page.getByTestId("lobby-room").filter({ hasText: `Çay ${tag}` });
   await expect(row).toBeVisible();
   // Truncated names stay discoverable, and occupancy is drawn as seat dots next to the numbers.
-  await expect(row.locator("p[title^='Çay saati']")).toHaveCount(1);
+  await expect(row.locator(`p[title^='Çay ${tag}']`)).toHaveCount(1);
   await expect(row.getByText("1/4")).toBeVisible();
   await expect(viewer.page.getByRole("button", { name: "Tahta oyunu" })).toBeVisible();
   await viewer.page.getByRole("button", { name: "Tahta oyunu" }).click();
@@ -103,7 +105,7 @@ test("category filter, long names and the way back to the current room", async (
   await row.getByRole("button", { name: "Katıl" }).click();
   await expect(viewer.page).toHaveURL(/\/oda\/[A-Z0-9]{6}$/);
   await viewer.page.goto("/lobi");
-  await expect(viewer.page.getByTestId("current-room")).toContainText("Çay saati");
+  await expect(viewer.page.getByTestId("current-room")).toContainText(`Çay ${tag}`);
   await expect(viewer.page.getByRole("button", { name: "Masa kur", exact: true })).toBeDisabled();
   await viewer.page.getByRole("link", { name: "Masaya dön" }).click();
   await expect(viewer.page).toHaveURL(/\/oda\/[A-Z0-9]{6}$/);
