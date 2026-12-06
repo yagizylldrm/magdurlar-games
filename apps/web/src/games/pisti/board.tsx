@@ -1,8 +1,12 @@
 import { type CardCode, cardLabel } from "@magdurlar/shared/games/cards";
 import { isPistiPlayerView, isPistiView, type PistiHandBreakdown, type PistiView } from "@magdurlar/shared/games/pisti";
+import { ScorePanel } from "@/components/game/score-panel.tsx";
+import { TeamMark } from "@/components/game/team-mark.tsx";
 import { cn } from "@/lib/cn.ts";
-import { CardRow, FaceDownRow } from "../cards/card-row.tsx";
+import { FaceDownRow } from "../cards/card-row.tsx";
+import { HandFan } from "../cards/hand-fan.tsx";
 import { PlayingCard } from "../cards/playing-card.tsx";
+import { Chip, Felt, TableSeat } from "../cards/table-seat.tsx";
 import { TurnIndicator } from "../common/turn-indicator.tsx";
 import type { BoardProps } from "../common/types.ts";
 
@@ -37,39 +41,116 @@ function opponentSlots(view: PistiView, mySeat: number | null): { seat: number; 
 }
 
 const SLOT_CLASS = {
-  top: "col-start-2 row-start-1 justify-self-center",
+  top: "col-span-3 row-start-1 justify-self-center",
   left: "col-start-1 row-start-2 self-center",
-  right: "col-start-3 row-start-2 self-center justify-self-end",
+  right: "col-start-3 row-start-2 self-center",
 } as const;
 
-function SeatBox({
+function Seat({
   view,
   seat,
   nameOf,
+  mySeat,
   className,
+  wide = false,
 }: {
   view: PistiView;
   seat: number;
   nameOf: (seat: number) => string;
+  mySeat: number | null;
   className?: string;
+  wide?: boolean;
 }) {
-  const active = view.turn === seat;
+  const active = view.turn === seat && view.phase === "playing";
   const count = view.handCounts[seat] ?? 0;
+  const team = view.partners ? (view.sideOfSeat[seat] ?? null) : null;
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center gap-1 rounded-md border border-line bg-canvas px-3 py-2 text-sm",
-        active && "border-accent",
-        className,
-      )}
-      aria-current={active ? "true" : undefined}
-      data-testid={`seat-${seat}`}
+    <TableSeat
+      name={nameOf(seat)}
+      isSelf={seat === mySeat}
+      isTurn={active}
+      team={team}
+      testId={`seat-${seat}`}
+      seat={seat}
+      wide={wide}
+      className={className}
+      chips={view.dealer === seat ? <Chip>Dağıtan</Chip> : null}
     >
-      <span className={active ? "font-medium text-accent" : "text-fg"}>
-        {nameOf(seat)}
-        {view.dealer === seat ? " · dağıtan" : ""}
-      </span>
-      <FaceDownRow count={count} label={`${nameOf(seat)}: ${count} kapalı kart`} testId={`seat-${seat}-hand`} />
+      {seat === mySeat ? null : (
+        <FaceDownRow count={count} label={`${nameOf(seat)}: ${count} kapalı kart`} testId={`seat-${seat}-hand`} />
+      )}
+    </TableSeat>
+  );
+}
+
+function Pile({ view, said }: { view: PistiView; said: string }) {
+  // Cards under the top card are shown as a few offset edges: depth reads at a glance without leaking anything.
+  const under = Math.min(3, Math.max(0, view.tableCount - 1));
+  return (
+    <div className="relative flex flex-col items-center gap-2">
+      <p
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none absolute -top-8 left-1/2 z-20 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 justify-center text-center text-base font-semibold text-accent sm:text-lg"
+        data-testid="pisti-announcement"
+      >
+        {said ? (
+          <span className="block max-w-full truncate rounded-full bg-canvas px-3 py-0.5 motion-safe:animate-pulse">
+            {said}
+          </span>
+        ) : null}
+      </p>
+      <div className="flex items-end gap-3 sm:gap-5">
+        <div className="flex flex-col items-center gap-1" data-testid="stock">
+          {view.stockCount > 0 ? (
+            <PlayingCard faceDown size="md" label={`Deste: ${view.stockCount} kart`} />
+          ) : (
+            <span className="block aspect-[5/7] w-[var(--play-card-w)] rounded-md border border-dashed border-edge" />
+          )}
+          <span className="text-xs text-secondary">
+            Deste <span data-testid="stock-count">{view.stockCount}</span>
+          </span>
+        </div>
+        <section
+          aria-label="Yerdeki kartlar"
+          className="flex flex-col items-center gap-1"
+          data-testid="pile"
+          data-count={view.tableCount}
+        >
+          <div className="relative flex items-end gap-1">
+            {view.faceDownCount > 0 ? (
+              <PlayingCard faceDown size="md" label={`${view.faceDownCount} kapalı kart`} testId="pile-face-down" />
+            ) : null}
+            <div className="relative" style={{ paddingRight: `${under * 3}px`, paddingBottom: `${under * 3}px` }}>
+              {Array.from({ length: under }, (_, i) => (
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: decorative layers
+                  key={i}
+                  aria-hidden="true"
+                  className="absolute aspect-[5/7] w-[calc(var(--play-card-w)*1.12)] rounded-md border border-paper-edge bg-paper-dim"
+                  style={{ left: `${(under - i) * 3}px`, top: `${(under - i) * 3}px` }}
+                />
+              ))}
+              {view.tableTop ? (
+                <PlayingCard
+                  code={view.tableTop}
+                  size="lg"
+                  label={`Yerdeki üst kart: ${cardLabel(view.tableTop)}`}
+                  testId="table-top"
+                  className="relative"
+                />
+              ) : (
+                <span className="flex aspect-[5/7] w-[calc(var(--play-card-w)*1.12)] items-center justify-center rounded-md border border-dashed border-edge text-xs text-muted">
+                  Boş
+                </span>
+              )}
+            </div>
+          </div>
+          <span className="text-xs text-secondary">
+            Yerde <span data-testid="table-count">{view.tableCount}</span>
+          </span>
+        </section>
+      </div>
     </div>
   );
 }
@@ -94,150 +175,155 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
   const myTurn = mySeat !== null && view.turn === mySeat && message.status === "ACTIVE";
   const sides = view.scores.map((_, side) => side);
   const said = announcement(view, nameOf);
+  const mySide = mySeat !== null ? (view.sideOfSeat[mySeat] ?? null) : null;
 
   const play = (card: CardCode) => onAction({ type: "play", card });
 
   return (
-    <div className="flex flex-col gap-5" data-testid="pisti-board" data-version={message.version}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
-        <span>
-          {view.handNumber}. el · Hedef {view.targetScore} · Dağıtan {nameOf(view.dealer)}
-          {view.seatCount === 4 ? (view.partners ? " · Eşli" : " · Tekli") : ""}
-        </span>
-        <TurnIndicator message={message} activeSeat={view.turn} nameOf={nameOf} />
-      </div>
-
-      <p
-        role="status"
-        aria-live="polite"
-        className="min-h-6 text-center text-lg font-semibold text-accent"
-        data-testid="pisti-announcement"
-      >
-        {said ? <span className="inline-block motion-safe:animate-pulse">{said}</span> : null}
-      </p>
-
-      {mySeat === null ? (
-        <div className="flex flex-wrap justify-center gap-2">
-          {view.handCounts.map((_, seat) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: seats are positional and stable
-            <SeatBox key={seat} view={view} seat={seat} nameOf={nameOf} />
-          ))}
+    <div className="flex flex-col gap-3" data-testid="pisti-board" data-version={message.version}>
+      <Felt className="flex flex-col gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
+          <span className="flex flex-wrap items-center gap-1.5">
+            <Chip>{view.handNumber}. el</Chip>
+            <Chip>Hedef {view.targetScore}</Chip>
+            {view.seatCount === 4 ? <Chip>{view.partners ? "Eşli" : "Tekli"}</Chip> : null}
+          </span>
+          <TurnIndicator message={message} activeSeat={view.turn} nameOf={nameOf} />
         </div>
-      ) : null}
 
-      <div className="grid grid-cols-3 grid-rows-2 items-center gap-3">
-        {opponentSlots(view, mySeat).map(({ seat, slot }) => (
-          <SeatBox key={seat} view={view} seat={seat} nameOf={nameOf} className={SLOT_CLASS[slot]} />
-        ))}
-
-        <section
-          aria-label="Yerdeki kartlar"
-          className="col-start-2 row-start-2 flex flex-col items-center gap-2 rounded-lg border border-line bg-canvas p-4"
-          data-testid="pile"
-          data-count={view.tableCount}
-        >
-          <div className="flex items-end gap-2">
-            {view.faceDownCount > 0 ? (
-              <PlayingCard faceDown size="md" label={`${view.faceDownCount} kapalı kart`} testId="pile-face-down" />
-            ) : null}
-            {view.tableTop ? (
-              <PlayingCard
-                code={view.tableTop}
-                size="lg"
-                label={`Yerdeki üst kart: ${cardLabel(view.tableTop)}`}
-                testId="table-top"
-              />
-            ) : (
-              <span className="flex h-24 w-16 items-center justify-center rounded-md border border-dashed border-line text-xs text-muted">
-                Boş
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted">
-            Yerde <span data-testid="table-count">{view.tableCount}</span> kart · Destede{" "}
-            <span data-testid="stock-count">{view.stockCount}</span> kart
-          </p>
+        <section aria-label="Puan durumu" data-testid="scores">
+          <ul className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2">
+            {sides.map((side) => (
+              <li
+                key={side}
+                className={cn(
+                  "flex min-w-0 items-center gap-2 rounded-lg bg-canvas/70 px-3 py-1.5 text-sm",
+                  mySide === side && "ring-1 ring-accent-dim",
+                )}
+                data-testid={`side-${side}`}
+              >
+                {view.partners ? <TeamMark team={side} /> : null}
+                <span className="min-w-0 flex-1 truncate text-secondary" title={sideName(view, side, nameOf)}>
+                  {sideName(view, side, nameOf)}
+                  {mySide === side ? " (sen)" : ""}
+                </span>
+                <span className="text-lg font-semibold tabular-nums text-fg" data-testid={`side-${side}-score`}>
+                  {view.scores[side] ?? 0}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
-      </div>
 
-      {mine ? (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm text-muted">Elindeki kartlar</h3>
-          <CardRow
-            cards={mine.hand}
-            label="Elindeki kartlar"
-            size="lg"
-            onPlay={play}
-            disabled={!myTurn || pending}
-            testId="my-hand"
-            cardTestId="hand-card"
-          />
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3">
+          <ul aria-label="Oyuncular" className="contents">
+            {mySeat === null
+              ? view.handCounts.map((_, seat) => (
+                  <Seat
+                    // biome-ignore lint/suspicious/noArrayIndexKey: seats are positional and stable
+                    key={seat}
+                    view={view}
+                    seat={seat}
+                    nameOf={nameOf}
+                    mySeat={mySeat}
+                    className="col-span-3 justify-self-center"
+                    wide
+                  />
+                ))
+              : opponentSlots(view, mySeat).map(({ seat, slot }) => (
+                  <Seat
+                    key={seat}
+                    view={view}
+                    seat={seat}
+                    nameOf={nameOf}
+                    mySeat={mySeat}
+                    className={SLOT_CLASS[slot]}
+                  />
+                ))}
+          </ul>
+          <div className="col-start-2 row-start-2 justify-self-center">
+            <Pile view={view} said={said} />
+          </div>
         </div>
-      ) : null}
 
-      <section aria-label="Puan durumu" className="rounded-lg border border-line bg-canvas p-4" data-testid="scores">
-        <h3 className="mb-2 text-sm font-medium text-fg">Puanlar</h3>
+        {mine ? (
+          <>
+            <ul aria-label="Sen" className="flex justify-center">
+              <Seat view={view} seat={mine.seat} nameOf={nameOf} mySeat={mySeat} wide />
+            </ul>
+            <HandFan
+              cards={mine.hand}
+              label="Elindeki kartlar"
+              size="lg"
+              legal={null}
+              actionLabel={(card) => `${cardLabel(card)} oyna`}
+              active={myTurn}
+              pending={pending}
+              onPlay={play}
+              testId="my-hand"
+              cardTestId="hand-card"
+            />
+          </>
+        ) : null}
+      </Felt>
+
+      <ScorePanel
+        title="Puan dökümü"
+        summary={sides.map((side) => `${sideName(view, side, nameOf)} $view.scores[side] ?? 0`).join(" · ")}
+      >
         <ul className="grid gap-2 sm:grid-cols-2">
           {sides.map((side) => (
-            <li
-              key={side}
-              className="flex items-center justify-between rounded-md bg-surface px-3 py-2 text-sm"
-              data-testid={`side-${side}`}
-            >
-              <span className="text-fg">
-                {sideName(view, side, nameOf)}
-                {mySeat !== null && view.sideOfSeat[mySeat] === side ? " (sen)" : ""}
-              </span>
+            <li key={side} className="flex items-center justify-between gap-2 rounded-md bg-canvas px-3 py-2 text-sm">
+              <span className="min-w-0 truncate text-fg">{sideName(view, side, nameOf)}</span>
               <span className="tabular-nums text-secondary">
-                <span className="font-semibold text-fg" data-testid={`side-${side}-score`}>
-                  {view.scores[side] ?? 0}
-                </span>{" "}
-                puan · {view.capturedCounts[side] ?? 0} kart · {view.pistis[side]?.normal ?? 0} pişti
-                {(view.pistis[side]?.vale ?? 0) > 0 ? ` · ${view.pistis[side]?.vale} vale piştisi` : ""}
+                {view.capturedCounts[side] ?? 0} kart · {view.pistis[side]?.normal ?? 0} pişti
+                {(view.pistis[side]?.vale ?? 0) > 0 ? ` · $view.pistis[side]?.valevale piştisi` : ""}
               </span>
             </li>
           ))}
         </ul>
 
         {view.lastHand ? (
-          <table className="mt-4 w-full text-sm tabular-nums text-secondary" data-testid="last-hand">
-            <caption className="mb-1 text-left text-xs text-muted">{view.lastHand.handNumber}. elin dökümü</caption>
-            <thead>
-              <tr className="text-xs text-muted">
-                <th scope="col" className="px-2 py-1 text-left">
-                  Taraf
-                </th>
-                <th scope="col" className="px-2 py-1 text-right">
-                  Kart
-                </th>
-                <th scope="col" className="px-2 py-1 text-right">
-                  As/Vale/♣2/♦10
-                </th>
-                <th scope="col" className="px-2 py-1 text-right">
-                  Çoğunluk
-                </th>
-                <th scope="col" className="px-2 py-1 text-right">
-                  Pişti
-                </th>
-                <th scope="col" className="px-2 py-1 text-right">
-                  Toplam
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.lastHand.sides.map((row, side) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: sides are positional and stable
-                <tr key={side} className="border-t border-line">
-                  <th scope="row" className="px-2 py-1 text-left font-normal text-fg">
-                    {sideName(view, side, nameOf)}
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm tabular-nums text-secondary" data-testid="last-hand">
+              <caption className="mb-1 text-left text-xs text-muted">{view.lastHand.handNumber}. elin dökümü</caption>
+              <thead>
+                <tr className="text-xs text-muted">
+                  <th scope="col" className="px-2 py-1 text-left">
+                    Taraf
                   </th>
-                  <Breakdown row={row} />
+                  <th scope="col" className="px-2 py-1 text-right">
+                    Kart
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-right">
+                    As/Vale/♣2/♦10
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-right">
+                    Çoğunluk
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-right">
+                    Pişti
+                  </th>
+                  <th scope="col" className="px-2 py-1 text-right">
+                    Toplam
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {view.lastHand.sides.map((row, side) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: sides are positional and stable
+                  <tr key={side} className="border-t border-line">
+                    <th scope="row" className="px-2 py-1 text-left font-normal text-fg">
+                      {sideName(view, side, nameOf)}
+                    </th>
+                    <Breakdown row={row} />
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : null}
-      </section>
+      </ScorePanel>
     </div>
   );
 }

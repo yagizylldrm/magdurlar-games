@@ -6,10 +6,15 @@ import {
   mustBid,
   nextMinBid,
 } from "@magdurlar/shared/games/batak";
-import { type CardCode, SUIT_LABEL, SUIT_SYMBOL, SUITS, type Suit } from "@magdurlar/shared/games/cards";
+import { type CardCode, isRedSuit, SUIT_LABEL, SUIT_SYMBOL, SUITS, type Suit } from "@magdurlar/shared/games/cards";
+import { ScorePanel } from "@/components/game/score-panel.tsx";
+import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
+import { FaceDownRow } from "../cards/card-row.tsx";
+import { HandFan } from "../cards/hand-fan.tsx";
 import { PlayingCard } from "../cards/playing-card.tsx";
+import { Chip, Felt, TableSeat } from "../cards/table-seat.tsx";
 import { TurnIndicator } from "../common/turn-indicator.tsx";
 import type { BoardProps } from "../common/types.ts";
 
@@ -21,58 +26,150 @@ const PHASE_LABEL = {
   complete: "Oyun bitti",
 } as const;
 
+type Position = "bottom" | "right" | "top" | "left";
+
 /** Seats sit counter-clockwise around the table: me at the bottom, then right, top, left. */
-const POSITION = ["right", "top", "left"] as const;
-const POSITION_CLASS = {
-  bottom: "col-start-2 row-start-3",
+const ORDER: readonly Position[] = ["bottom", "right", "top", "left"];
+
+const SEAT_CLASS = {
+  top: "col-span-3 row-start-1 justify-self-center",
+  left: "col-start-1 row-start-2 self-center",
+  right: "col-start-3 row-start-2 self-center",
+  bottom: "col-span-3 row-start-3 justify-self-center",
+} as const;
+
+const TRICK_CLASS = {
   top: "col-start-2 row-start-1",
   left: "col-start-1 row-start-2",
   right: "col-start-3 row-start-2",
+  bottom: "col-start-2 row-start-3",
+} as const;
+
+/** A small fixed tilt per seat so the trick looks like cards thrown on a table. */
+const TILT = {
+  top: "rotate-[-4deg]",
+  left: "rotate-[5deg]",
+  right: "rotate-[-6deg]",
+  bottom: "rotate-[3deg]",
 } as const;
 
 function suitText(suit: Suit): string {
   return `${SUIT_SYMBOL[suit]} ${SUIT_LABEL[suit]}`;
 }
 
-function SeatPanel({
+/** The trump suit as a printed index: paper chip, big suit, written name. */
+function TrumpBadge({ suit, broken }: { suit: Suit; broken: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-md bg-paper px-2 py-0.5 text-sm font-semibold text-ink">
+      <span className={cn("text-xl leading-none", isRedSuit(suit) && "text-red-700")}>{SUIT_SYMBOL[suit]}</span>
+      <span>
+        Koz: {suitText(suit)}
+        <span className="ml-1 text-xs font-normal">{broken ? "(kırıldı)" : "(kırılmadı)"}</span>
+      </span>
+    </span>
+  );
+}
+
+function seatPosition(seat: number, bottomSeat: number): Position {
+  return ORDER[(seat - bottomSeat + 4) % 4] ?? "bottom";
+}
+
+function SeatPlate({
   seat,
   view,
   nameOf,
   mySeat,
   className,
+  wide = false,
 }: {
   seat: number;
   view: BatakView;
   nameOf: (seat: number) => string;
   mySeat: number | null;
   className?: string;
+  wide?: boolean;
 }) {
-  const active = view.turn === seat;
+  const active = view.turn === seat && view.phase !== "complete";
   const team = view.teams[seat];
+  const auction = view.phase === "bidding" ? view.auction : null;
+  const count = view.handCounts[seat] ?? 0;
+  const bid =
+    view.contract?.seat === seat
+      ? `İhale: ${view.contract.bid}`
+      : auction?.highestSeat === seat && auction.highestBid !== null
+        ? `Teklif: ${auction.highestBid}`
+        : null;
   return (
-    <li
-      data-testid="seat-panel"
-      data-seat={seat}
-      aria-current={active ? "true" : undefined}
-      className={cn(
-        "flex flex-col items-center gap-0.5 rounded-md border bg-canvas px-3 py-2 text-center text-sm",
-        active ? "border-accent" : "border-line",
-        className,
-      )}
+    <TableSeat
+      testId="seat-panel"
+      seat={seat}
+      name={nameOf(seat)}
+      isSelf={seat === mySeat}
+      isTurn={active}
+      team={team ?? null}
+      score={view.scores[seat] ?? 0}
+      className={className}
+      wide={wide}
+      chips={
+        <>
+          {view.dealer === seat ? <Chip>Dağıtıcı</Chip> : null}
+          {bid ? <Chip tone="accent">{bid}</Chip> : null}
+          {auction?.passed.includes(seat) ? <Chip>Pas</Chip> : null}
+          <Chip>
+            <span className="tabular-nums">{view.tricksWon[seat] ?? 0}</span> el
+          </Chip>
+        </>
+      }
     >
-      <span className={active ? "font-medium text-accent" : "text-fg"}>
-        {nameOf(seat)}
-        {seat === mySeat ? " (sen)" : ""}
-      </span>
-      <span className="text-xs tabular-nums text-muted">
-        {view.handCounts[seat] ?? 0} kart · {view.tricksWon[seat] ?? 0} el
-        {team !== null && team !== undefined ? ` · Takım ${team + 1}` : ""}
-      </span>
-      <span className="text-xs text-muted">
-        {view.dealer === seat ? "Dağıtıcı" : ""}
-        {view.contract?.seat === seat ? `${view.dealer === seat ? " · " : ""}İhale: ${view.contract.bid}` : ""}
-      </span>
-    </li>
+      {seat === mySeat ? null : (
+        <FaceDownRow count={count} label={`${nameOf(seat)}: ${count} kapalı kart`} testId={`seat-${seat}-hand`} />
+      )}
+    </TableSeat>
+  );
+}
+
+function TrickArea({
+  view,
+  nameOf,
+  bottomSeat,
+}: {
+  view: BatakView;
+  nameOf: (seat: number) => string;
+  bottomSeat: number;
+}) {
+  const showLast = view.trick.length === 0 && view.lastTrick !== null;
+  const cards = showLast ? (view.lastTrick?.cards ?? []) : view.trick;
+  const winner = showLast ? (view.lastTrick?.winner ?? null) : null;
+  return (
+    <section
+      aria-label="Ortadaki kartlar"
+      data-testid="trick"
+      className="col-start-2 row-start-2 flex flex-col items-center gap-1 self-center"
+    >
+      <p className="min-h-4 text-center text-xs text-secondary">
+        {showLast && winner !== null ? `Son el: ${nameOf(winner)} aldı` : cards.length === 0 ? "Masa boş" : ""}
+      </p>
+      <div className="grid grid-cols-[repeat(3,auto)] grid-rows-[repeat(3,auto)] items-center justify-items-center gap-0.5">
+        {cards.map((t) => {
+          const position = seatPosition(t.seat, bottomSeat);
+          return (
+            <figure
+              key={t.seat}
+              data-seat={t.seat}
+              className={cn(TRICK_CLASS[position], TILT[position], showLast && "opacity-75", "m-0")}
+            >
+              <PlayingCard
+                code={t.card}
+                size="sm"
+                testId={showLast ? "last-trick-card" : "trick-card"}
+                className={cn(winner === t.seat && "rounded-md outline outline-2 outline-offset-1 outline-accent")}
+              />
+              <figcaption className="sr-only">{nameOf(t.seat)}</figcaption>
+            </figure>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -100,7 +197,7 @@ function ScoreTable({ view, nameOf }: { view: BatakView; nameOf: (seat: number) 
         <tbody>
           {seats.map((seat) => (
             <tr key={seat} data-testid="score-row" data-seat={seat} className="border-t border-line">
-              <th scope="row" className="px-2 py-1 text-left font-normal text-fg">
+              <th scope="row" className="max-w-[8rem] truncate px-2 py-1 text-left font-normal text-fg">
                 {nameOf(seat)}
               </th>
               {view.handResults.map((r) => (
@@ -113,21 +210,28 @@ function ScoreTable({ view, nameOf }: { view: BatakView; nameOf: (seat: number) 
               </td>
             </tr>
           ))}
-          {view.teamScores ? (
-            <tr className="border-t border-line text-secondary" data-testid="team-scores">
-              <th scope="row" className="px-2 py-1 text-left font-normal">
-                Takımlar
-              </th>
-              <td colSpan={view.handResults.length + 1} className="px-2 py-1 text-right">
-                {Object.entries(view.teamScores)
-                  .map(([team, total]) => `Takım ${Number(team) + 1}: ${total}`)
-                  .join(" · ")}
-              </td>
-            </tr>
-          ) : null}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** What the last finished hand did: who bid, whether it was made, and the points. */
+function HandRecap({ view, nameOf }: { view: BatakView; nameOf: (seat: number) => string }) {
+  const last = view.handResults.at(-1);
+  if (!last) return null;
+  const bidderTricks = last.tricks[last.contract.seat] ?? 0;
+  return (
+    <p
+      className={cn(
+        "rounded-lg bg-canvas/70 px-3 py-2 text-center text-sm",
+        last.made ? "text-success" : "text-danger",
+      )}
+      data-testid="hand-recap"
+    >
+      {last.hand}. el: {nameOf(last.contract.seat)} {last.contract.bid} ihale etti, {bidderTricks} el aldı —{" "}
+      {last.made ? "ihale tuttu" : "ihale battı"}
+    </p>
   );
 }
 
@@ -148,7 +252,7 @@ function AuctionBar({
   const min = nextMinBid(view);
   const amounts = Array.from({ length: Math.max(0, 13 - min + 1) }, (_, i) => min + i);
   return (
-    <section aria-label="İhale" data-testid="auction-bar" className="flex flex-col gap-2">
+    <section aria-label="İhale" data-testid="auction-bar" className="flex flex-col gap-2 rounded-xl bg-surface p-3">
       <p className="text-sm text-secondary">
         {auction?.highestBid != null && auction.highestSeat !== null
           ? `En yüksek ihale: ${auction.highestBid} (${nameOf(auction.highestSeat)})`
@@ -160,8 +264,8 @@ function AuctionBar({
           {amounts.map((amount) => (
             <Button
               key={amount}
-              size="sm"
               disabled={pending}
+              className="min-w-11 tabular-nums"
               aria-label={`${amount} ihale ver`}
               data-testid={`bid-${amount}`}
               onClick={() => onAction({ type: "bid", amount })}
@@ -170,8 +274,7 @@ function AuctionBar({
             </Button>
           ))}
           <Button
-            size="sm"
-            variant="ghost"
+            variant="secondary"
             disabled={pending || mustBid(view)}
             aria-label="Pas geç"
             data-testid="bid-pass"
@@ -187,21 +290,30 @@ function AuctionBar({
 
 function TrumpPicker({ pending, onAction }: { pending: boolean; onAction: BoardProps["onAction"] }) {
   return (
-    <section aria-label="Koz seçimi" data-testid="trump-picker" className="flex flex-wrap items-center gap-2">
+    <section
+      aria-label="Koz seçimi"
+      data-testid="trump-picker"
+      className="flex flex-col gap-2 rounded-xl bg-surface p-3"
+    >
       <span className="text-sm text-secondary">Kozu seçin:</span>
-      {SUITS.map((suit) => (
-        <Button
-          key={suit}
-          size="sm"
-          variant="secondary"
-          disabled={pending}
-          aria-label={`Koz: ${SUIT_LABEL[suit]}`}
-          data-testid={`trump-${suit}`}
-          onClick={() => onAction({ type: "trump", suit })}
-        >
-          {suitText(suit)}
-        </Button>
-      ))}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {SUITS.map((suit) => (
+          <Button
+            key={suit}
+            size="lg"
+            variant="secondary"
+            disabled={pending}
+            aria-label={`Koz: ${SUIT_LABEL[suit]}`}
+            data-testid={`trump-${suit}`}
+            onClick={() => onAction({ type: "trump", suit })}
+          >
+            <span className={cn("text-2xl leading-none", isRedSuit(suit) && "text-danger")} aria-hidden="true">
+              {SUIT_SYMBOL[suit]}
+            </span>
+            {SUIT_LABEL[suit]}
+          </Button>
+        ))}
+      </div>
     </section>
   );
 }
@@ -218,23 +330,17 @@ function Hand({
   onAction: BoardProps["onAction"];
 }) {
   const legal = new Set<CardCode>(view.legalCards);
-  const canPlay = myTurn && view.phase === "playing" && !pending;
   return (
-    <section aria-label="Elindeki kartlar" className="flex flex-col gap-2">
-      <h3 className="text-sm text-muted">Elindeki kartlar</h3>
-      <ul className="flex min-h-20 flex-wrap gap-2" data-testid="my-hand">
-        {view.hand.map((card) => (
-          <li key={card}>
-            <PlayingCard
-              code={card}
-              testId="hand-card"
-              onSelect={() => onAction({ type: "play", card })}
-              disabled={!canPlay || !legal.has(card)}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
+    <HandFan
+      cards={view.hand}
+      label="Elindeki kartlar"
+      legal={legal}
+      active={myTurn && view.phase === "playing"}
+      pending={pending}
+      onPlay={(card) => onAction({ type: "play", card })}
+      testId="my-hand"
+      cardTestId="hand-card"
+    />
   );
 }
 
@@ -246,68 +352,64 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
   const mySeat = message.seat;
   const active = message.status === "ACTIVE" && view.phase !== "complete";
   const myTurn = active && mySeat !== null && view.turn === mySeat;
-  const bottom = mySeat ?? 0;
-  const around = [
-    ...POSITION.map((position, i) => ({ position, seat: (bottom + 1 + i) % 4 })),
-    { position: "bottom" as const, seat: bottom },
-  ];
-  const title = view.variant === "esli" ? "Eşli Batak" : "İhaleli Batak";
+  const bottomSeat = mySeat ?? 0;
+  const seats = [0, 1, 2, 3];
+  const teamEntries = view.teamScores ? Object.entries(view.teamScores) : [];
 
   return (
-    <div className="flex flex-col gap-5" data-testid="batak-table" data-phase={view.phase}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
-        <span data-testid="batak-status">
-          {title} · El {view.handNumber}/{view.hands} · {PHASE_LABEL[view.phase]}
-          {view.trump ? ` · Koz: ${suitText(view.trump)}` : ""}
-          {view.trump ? (view.trumpBroken ? " (kırıldı)" : " (kırılmadı)") : ""}
-        </span>
-        <TurnIndicator message={message} activeSeat={active ? view.turn : null} nameOf={nameOf} />
-      </div>
-
-      <div className="grid grid-cols-3 grid-rows-[auto_auto_auto] items-center gap-3">
-        <ul className="contents" aria-label="Oyuncular">
-          {around.map(({ position, seat }) => (
-            <SeatPanel
-              key={seat}
-              seat={seat}
-              view={view}
-              nameOf={nameOf}
-              mySeat={mySeat}
-              className={POSITION_CLASS[position]}
-            />
-          ))}
-        </ul>
-        <section
-          aria-label="Ortadaki kartlar"
-          data-testid="trick"
-          className="col-start-2 row-start-2 flex min-h-28 flex-wrap items-center justify-center gap-2 rounded-lg border border-line bg-canvas p-3"
-        >
-          {view.trick.length === 0 ? (
-            view.lastTrick ? (
-              <>
-                <span className="w-full text-center text-xs text-muted">
-                  Son el: {nameOf(view.lastTrick.winner)} aldı
+    <div className="flex flex-col gap-3" data-testid="batak-table" data-phase={view.phase}>
+      <Felt className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
+          <span className="flex flex-wrap items-center gap-1.5" data-testid="batak-status">
+            <Chip>
+              El {view.handNumber}/{view.hands}
+            </Chip>
+            <Chip tone={view.phase === "playing" ? "plain" : "accent"}>{PHASE_LABEL[view.phase]}</Chip>
+            {view.trump ? <TrumpBadge suit={view.trump} broken={view.trumpBroken} /> : null}
+            {view.contract && view.phase !== "bidding" ? (
+              <Chip>
+                İhale: {view.contract.bid} ·{" "}
+                <span className="inline-block max-w-[9rem] truncate align-bottom" title={nameOf(view.contract.seat)}>
+                  {nameOf(view.contract.seat)}
                 </span>
-                {view.lastTrick.cards.map((t) => (
-                  <figure key={t.seat} className="flex flex-col items-center gap-1 opacity-70" data-seat={t.seat}>
-                    <PlayingCard code={t.card} size="sm" testId="last-trick-card" />
-                    <figcaption className="text-xs text-muted">{nameOf(t.seat)}</figcaption>
-                  </figure>
-                ))}
-              </>
-            ) : (
-              <span className="text-xs text-muted">Masa boş</span>
-            )
-          ) : (
-            view.trick.map((t) => (
-              <figure key={t.seat} className="flex flex-col items-center gap-1" data-seat={t.seat}>
-                <PlayingCard code={t.card} size="sm" testId="trick-card" />
-                <figcaption className="text-xs text-muted">{nameOf(t.seat)}</figcaption>
-              </figure>
-            ))
-          )}
-        </section>
-      </div>
+              </Chip>
+            ) : null}
+          </span>
+          <TurnIndicator message={message} activeSeat={active ? view.turn : null} nameOf={nameOf} />
+        </div>
+
+        {teamEntries.length > 0 ? (
+          <div className="flex flex-wrap justify-center gap-2" data-testid="team-scores">
+            {teamEntries.map(([team, total]) => (
+              <span key={team} className="flex items-center gap-2 rounded-lg bg-canvas/70 px-3 py-1.5 text-sm">
+                <TeamMark team={Number(team)} />
+                <span className="text-lg font-semibold tabular-nums text-fg">{total}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3">
+          <ul aria-label="Oyuncular" className="contents">
+            {seats.map((seat) => (
+              <SeatPlate
+                key={seat}
+                seat={seat}
+                view={view}
+                nameOf={nameOf}
+                mySeat={mySeat}
+                className={SEAT_CLASS[seatPosition(seat, bottomSeat)]}
+                wide={["top", "bottom"].includes(seatPosition(seat, bottomSeat))}
+              />
+            ))}
+          </ul>
+          <TrickArea view={view} nameOf={nameOf} bottomSeat={bottomSeat} />
+        </div>
+
+        {view.phase === "handOver" || view.phase === "complete" ? <HandRecap view={view} nameOf={nameOf} /> : null}
+
+        {isBatakPlayerView(view) ? <Hand view={view} myTurn={myTurn} pending={pending} onAction={onAction} /> : null}
+      </Felt>
 
       {view.phase === "bidding" ? (
         <AuctionBar view={view} nameOf={nameOf} canBid={myTurn} pending={pending} onAction={onAction} />
@@ -316,15 +418,18 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
         myTurn ? (
           <TrumpPicker pending={pending} onAction={onAction} />
         ) : (
-          <p className="text-sm text-secondary" data-testid="trump-wait">
+          <p className="rounded-xl bg-surface p-3 text-sm text-secondary" data-testid="trump-wait">
             {view.contract ? `${nameOf(view.contract.seat)} kozu seçiyor.` : ""}
           </p>
         )
       ) : null}
 
-      {isBatakPlayerView(view) ? <Hand view={view} myTurn={myTurn} pending={pending} onAction={onAction} /> : null}
-
-      <ScoreTable view={view} nameOf={nameOf} />
+      <ScorePanel
+        title="Puan tablosu"
+        summary={seats.map((seat) => `${nameOf(seat)} ${view.scores[seat] ?? 0}`).join(" · ")}
+      >
+        <ScoreTable view={view} nameOf={nameOf} />
+      </ScorePanel>
     </div>
   );
 }
