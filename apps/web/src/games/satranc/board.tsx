@@ -13,10 +13,11 @@ import {
   squareIndex,
   squareName,
 } from "@magdurlar/shared/games/satranc";
-import { type JSX, useEffect, useId, useRef, useState } from "react";
+import { type JSX, useEffect, useState } from "react";
 import { PieceEffects } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { Dialog } from "@/components/ui/dialog.tsx";
 import { cn } from "@/lib/cn.ts";
 import { TurnIndicator } from "../common/turn-indicator.tsx";
 import type { BoardProps } from "../common/types.ts";
@@ -466,34 +467,24 @@ function PromotionDialog({
   onPick: (p: SatrancPromotion) => void;
   onCancel: () => void;
 }) {
-  const titleId = useId();
-  const first = useRef<HTMLButtonElement>(null);
+  // The shared native <dialog> traps focus and handles Escape; focus goes back to the square the move started from.
   useEffect(() => {
-    first.current?.focus();
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-canvas/80 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        data-testid="promotion-dialog"
-        className="flex w-full max-w-sm flex-col gap-3 rounded-xl border border-line bg-surface p-4 shadow-xl"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onCancel();
-        }}
-      >
-        <h3 id={titleId} className="text-fg">
-          Piyon hangi taşa terfi etsin?
-        </h3>
+    <Dialog open onClose={onCancel} title="Piyon hangi taşa terfi etsin?">
+      <div data-testid="promotion-dialog" className="flex flex-col gap-3">
         <div className="grid grid-cols-4 gap-2" style={BOARD_VARS}>
           {SATRANC_PROMOTIONS.map((p, i) => {
             const piece = (color === "w" ? p.toUpperCase() : p) as SatrancPiece;
             return (
               <button
                 key={p}
-                ref={i === 0 ? first : undefined}
                 type="button"
+                data-autofocus={i === 0 ? "" : undefined}
                 disabled={pending}
                 aria-label={`${promotionLabel(p)} seç`}
                 data-testid={`promote-${p}`}
@@ -509,7 +500,7 @@ function PromotionDialog({
           Vazgeç
         </Button>
       </div>
-    </div>
+    </Dialog>
   );
 }
 

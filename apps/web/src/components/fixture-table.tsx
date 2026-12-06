@@ -6,7 +6,7 @@ import { Button } from "./ui/button.tsx";
  * Client-side shape of the test fixture game's player view. Declared here on purpose:
  * apps/web never imports game packages.
  */
-interface FixtureView {
+export interface FixtureView {
   phase: "bidding" | "playing" | "complete";
   round: number;
   rounds: number;
@@ -23,12 +23,6 @@ interface FixtureView {
   } | null;
   contract: { seat: number; bid: number } | null;
   hand?: number[];
-}
-
-export function isFixtureView(view: unknown): view is FixtureView {
-  if (typeof view !== "object" || view === null) return false;
-  const v = view as Record<string, unknown>;
-  return typeof v.phase === "string" && Array.isArray(v.handCounts) && Array.isArray(v.scores);
 }
 
 export function FixtureTable({

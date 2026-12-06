@@ -9,9 +9,8 @@ import {
   type UpdateRoomSettingsInput,
 } from "@magdurlar/shared";
 import { LogOut } from "lucide-react";
-import { type FormEvent, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { FixtureTable, isFixtureView } from "@/components/fixture-table.tsx";
 import { FeedbackProvider } from "@/components/game/feedback.tsx";
 import { GameHeader, InviteCode } from "@/components/game/game-header.tsx";
 import { GameResult } from "@/components/game/game-result.tsx";
@@ -31,7 +30,8 @@ import type { BoardProps } from "@/games/common/types.ts";
 import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
-import { canAct, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
+import { isFixtureView } from "@/lib/fixture-view.ts";
+import { applyPush, canAct, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
 import { findGame, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { emitAck, useSocket, useSocketEvent } from "@/lib/socket.tsx";
@@ -261,6 +261,9 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
   );
 }
 
+/** The test-only fixture table is its own lazy chunk: production never fetches it (the server never starts that game). */
+const FixtureTable = lazy(async () => ({ default: (await import("@/components/fixture-table.tsx")).FixtureTable }));
+
 /** The board for the session's game (lazy chunk), or the test-only fixture table. */
 function GameBoard(props: BoardProps) {
   const Board = boardFor(props.message.gameId);
@@ -273,7 +276,13 @@ function GameBoard(props: BoardProps) {
       </BoardBoundary>
     );
   }
-  if (isFixtureView(props.message.view)) return <FixtureTable {...props} view={props.message.view} />;
+  if (isFixtureView(props.message.view)) {
+    return (
+      <Suspense fallback={<Spinner label="Masa hazırlanıyor" />}>
+        <FixtureTable {...props} view={props.message.view} />
+      </Suspense>
+    );
+  }
   return <p className="text-secondary">Bu oyunun masası henüz hazır değil.</p>;
 }
 
@@ -585,7 +594,7 @@ function useGame(room: RoomSnapshot, live: boolean) {
   }, [live, sync, room.gameSessionId]);
 
   useSocketEvent("game:state", (next) => {
-    setMessage((prev) => newerGame(prev, next, activeSession.current));
+    setMessage((prev) => applyPush(prev, next, activeSession.current));
     setActionError(null);
   });
 

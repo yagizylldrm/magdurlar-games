@@ -61,6 +61,8 @@ export function GameResult({
     teams: message.outcome?.teamScores !== undefined,
   });
   const hasScores = ranked.some((row) => row.score !== 0);
+  // Team games are decided on the team totals the server reports, not on the individual rows below them.
+  const teamTotals = Object.entries(message.outcome?.teamScores ?? {}).sort(([a], [b]) => Number(a) - Number(b));
   const { ready, total } = readiness(room);
   const v = verdict(message);
   const end = useFx("end");
@@ -104,7 +106,19 @@ export function GameResult({
       </div>
       {!aborted && hasScores ? (
         <div>
-          <p className="mb-1 text-xs text-muted">{penalty ? "Ceza puanları (en düşük kazanır)" : "Puanlar"}</p>
+          {teamTotals.length > 0 ? (
+            <p className="mb-2 text-sm font-medium tabular-nums text-fg" data-testid="team-totals">
+              {teamTotals.map(([team, total]) => `Takım ${Number(team) + 1}: ${total}`).join(" · ")}
+              {penalty ? " (en düşük kazanır)" : ""}
+            </p>
+          ) : null}
+          <p className="mb-1 text-xs text-muted">
+            {penalty
+              ? teamTotals.length > 0
+                ? "Bireysel ceza puanları"
+                : "Ceza puanları (en düşük kazanır)"
+              : "Puanlar"}
+          </p>
           <ol className="flex flex-col gap-1 text-sm">
             {ranked.map((row) => (
               <li

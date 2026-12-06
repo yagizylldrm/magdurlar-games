@@ -86,6 +86,7 @@ export function FeedbackProvider({
     if (isSynced(message)) {
       for (const t of timers.current) window.clearTimeout(t);
       timers.current = [];
+      setBatch((b) => (b.events.length > 0 ? { token: b.token, events: [] } : b));
       return;
     }
     const events = deriveGameEvents(before, message, mySeat);

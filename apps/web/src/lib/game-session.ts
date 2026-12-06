@@ -17,6 +17,20 @@ export function newerGame(
 }
 
 /**
+ * A live push as the first projection of a room page is only taken when the room already runs a session.
+ * Pushes carry no room id, so this stops a delayed push from the room the player just left from becoming the
+ * table of a fresh room; the real game is then fetched by `game:sync` once the room snapshot names its session.
+ */
+export function applyPush(
+  prev: GameStateMessage | null,
+  next: GameStateMessage,
+  activeSessionId: string | null,
+): GameStateMessage | null {
+  if (prev === null && activeSessionId === null) return null;
+  return newerGame(prev, next, activeSessionId);
+}
+
+/**
  * How the room page shows the game table:
  * - "live": the current game is running; the board accepts actions.
  * - "finished": the last game this player took part in has ended (completed or aborted) and no new game
