@@ -93,4 +93,12 @@
 - [x] Safe-area viewport, scrollable dialogs, mobile Okey/101 and card-table compaction, landscape layout for Tavla/Satranç/Dama
 - [x] Real 101 Okey E2E and phone card-confirm E2E
 - [x] Verification (unit, integration, typecheck, build + leak, e2e 22/22, smoke) and one Codex High review (2 high, fixed)
-- [ ] Approval, then UI-5
+- [x] Approval of UI-4 (conditional, 4142c4d)
+
+## Phase 4 — UI-5 gameplay feel
+
+- [x] Motion tokens, prefs (sound, volume, turn sound, motion, vibration), synthesized audio, confirmed-transition events
+- [x] Effects for cards, boards and tiles; phone 101 meld disclosure; 101 opening cue
+- [x] Profile panel and in-game mute control
+- [x] Unit tests, E2E (feedback, 390×520 gameplay), Codex High review (4 findings fixed)
+- [ ] Approval, then UI-6
