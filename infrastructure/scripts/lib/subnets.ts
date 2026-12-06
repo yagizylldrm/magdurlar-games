@@ -9,7 +9,20 @@
  * CLI: bun subnets.ts <track> <kind>  → prints EDGE_SUBNET=… INTERNAL_SUBNET=… HOSTDEV_SUBNET=… lines.
  */
 export const SUBNET_BASE = "10.93";
-export const TRACKS = { int: 0, pisti: 1, satranc: 2, tavla: 3, dama: 4, okey: 5, batak: 6, default: 15 } as const;
+export const TRACKS = {
+  int: 0,
+  pisti: 1,
+  satranc: 2,
+  tavla: 3,
+  dama: 4,
+  okey: 5,
+  batak: 6,
+  ui: 7,
+  uicards: 8,
+  uiboards: 9,
+  uitiles: 10,
+  default: 15,
+} as const;
 export const KINDS = { dev: 0, e2e: 1, smoke: 2 } as const;
 export const NETWORKS = { edge: 0, internal: 1, hostdev: 2 } as const;
 export type Track = keyof typeof TRACKS;

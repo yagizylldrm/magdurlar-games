@@ -2,7 +2,7 @@
 # Creates .env and .env.isolation for one Phase 2 worktree, with fresh development-only credentials
 # generated here (never copied from another checkout) and the track's dedicated compose project, ports,
 # subnets and test databases (docs/phase2/PLAN.md §7). Run from the worktree root in any shell:
-#   bun run worktree:env <int|pisti|satranc|tavla|dama|okey|batak>
+#   bun run worktree:env <int|pisti|satranc|tavla|dama|okey|batak|ui|uicards|uiboards|uitiles>
 #   bun run worktree:env <track> --refresh-network
 # Refuses to overwrite existing files and refuses to run in the main checkout. --refresh-network rewrites
 # only the network keys of an existing .env (credentials stay) and regenerates .env.isolation; afterwards
@@ -20,8 +20,10 @@ case "$mode" in create | --refresh-network) ;; *)
 esac
 case "$track" in
   int) n=0 ;; pisti) n=1 ;; satranc) n=2 ;; tavla) n=3 ;; dama) n=4 ;; okey) n=5 ;; batak) n=6 ;;
+  # Phase 4 UI tracks: ui = integration, uicards = cards, uiboards = boards, uitiles = tiles
+  ui) n=7 ;; uicards) n=8 ;; uiboards) n=9 ;; uitiles) n=10 ;;
   *)
-    echo "usage: worktree-env.sh <int|pisti|satranc|tavla|dama|okey|batak>" >&2
+    echo "usage: worktree-env.sh <int|pisti|satranc|tavla|dama|okey|batak|ui|uicards|uiboards|uitiles>" >&2
     exit 2
     ;;
 esac

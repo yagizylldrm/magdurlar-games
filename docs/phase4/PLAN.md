@@ -179,3 +179,11 @@ Known limitations (UI-3): the room snapshot does not carry game options, so part
 ## 9. Out of scope (would need backend work)
 
 Avatars or uploads, rankings or win statistics, friends lists, chat or emotes, spectator counts or lists, rule explainers beyond catalog text, server-driven sounds, per-user themes, languages other than Turkish. If the design later wants one, it becomes a separate API proposal outside Phase 4.
+
+## 9. UI-3 refinements and UI-4P0 (2026-12-06)
+
+- **UI-3 refinements (`4892d34`):** waiting-room tables are game-family previews (framed card oval, 8×8 board for Satranç/Dama, backgammon board, tile table with racks); they are decoration only, seats, readiness, host and empty seats are unchanged and sit outside the table so long names cannot overlap it. Lobby: wrapped category filters, illustrated empty state with the primary action "Masa aç", seat-dot occupancy next to the numbers, `title` on truncated room and owner names. The select chevron was missing because an arbitrary `bg-[url(…)]` value cannot contain spaces; it is now the `select-chevron` utility in `styles.css`.
+- **Room contract (`6e50ac8`):** `RoomSnapshot.teams` and `turnOrder` (see `ROOM-CONTRACT.md`); the only backend change. The web no longer derives teams from seat parity.
+- **Gameplay foundations (`14c962b`):** `apps/web/src/components/game/*` (GameHeader, PlayerSeat/PlayerStrip, ScorePanel, ProgressMeter, GameResult, GameStage), `lib/game-ui.ts`, `play-target` states and sizing variables. Boards are untouched. The strip stays under the board until a track's board draws equivalent seats itself (then Integration drops it for that game).
+- **E2E changes:** `lobby.e2e.ts` gained assertions (title on truncated names, occupancy text, bottom nav never covers the last room on a 360 px-high phone) and one test (select chevron drawn; Pişti partner labels come from the room metadata: alone → planned teams, two players → none, three → 0 & 2 vs 1 & 3). No selector of an existing test changed.
+- **Tracks:** `TRACKS.md` holds worktrees, ownership and the three specs. Not launched.

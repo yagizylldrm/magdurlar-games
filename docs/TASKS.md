@@ -75,3 +75,13 @@
 - [x] F merge (6e57a70); all eight games available
 - [x] CP3 full suite, final Codex review (6 findings fixed in 106a400, `docs/reviews/cp3.md`), D14 record, README/ARCHITECTURE/SECURITY/DEPLOYMENT docs
 - [ ] PR to `main` open; human review and merge; deployment (see `docs/DEPLOYMENT.md`)
+
+## Phase 4 UI/UX overhaul
+
+- [x] UI-0 audit, UI-1a tokens, UI-1b brand and design system, UI-2 public pages, UI-3 navigation/lobby/waiting rooms (all approved)
+- [x] UI-3 refinements: table previews per game family, lobby filters/empty state/occupancy, select chevron
+- [x] Room contract: public `teams` and `turnOrder` (integration-tested)
+- [x] UI-4 shared gameplay foundations (header, seats, score panel, result, stage, play states)
+- [x] Three track worktrees prepared (A cards, B boards, C tiles); specs in `docs/phase4/TRACKS.md`
+- [ ] Launch tracks A, B, C (not started); each: implementation → verification → report
+- [ ] Integration: merge tracks, drop `PlayerStrip` where boards draw their own seats, full suite, Codex review at the milestone, human review

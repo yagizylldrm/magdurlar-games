@@ -1,5 +1,9 @@
 # Handoff
 
+**Phase 4 (UI/UX overhaul), 2026-12-06: UI-4P0 reached on `feat/phase4-ui-1b`.** UI-1a…UI-3 approved. UI-3 refinements, the room-contract metadata and the shared gameplay foundations are committed; the three UI-4 track worktrees are prepared and **not launched**. Resume from `docs/phase4/PLAN.md` §9, `docs/phase4/TRACKS.md` and `docs/phase4/ROOM-CONTRACT.md`; Phase 2 status follows below.
+
+---
+
 **Status (2026-12-06): CP3 done. Phase 2 complete on `feat/phase2-integration`; PR to `main` open, not merged, nothing deployed.** All eight games are available (Pişti, Satranç, Türk Daması, Tavla, Okey, 101 Okey, İhaleli Batak, Eşli Batak). Batak merged as 6e57a70 (`--no-ff`, worker commits preserved). Final Codex review (high, read-only): no critical findings; one high and five medium findings, all verified and fixed in 106a400 (details and tests: `docs/reviews/cp3.md`). No follow-up review was run.
 
 **Verified on the final tree (INT isolation):** lint, typecheck (workspaces + e2e), `bun test` 468/0, integration 105/0, build plus engine-leak scan (26 files), e2e 13/13 (batak ×2, dama, okey, pisti, platform ×5, satranc, tavla ×2), smoke passed. Fresh `mg-int-e2e-*`/`mg-int-smoke-*` projects were used with the heavy-run lock; no containers, volumes, networks or images from them remain and the lock directory is empty. The main `magdurlar` project was not touched.
