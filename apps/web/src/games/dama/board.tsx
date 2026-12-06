@@ -47,7 +47,7 @@ const COLOR_NAME: Record<DamaColor, string> = { white: "Beyaz", black: "Siyah" }
 const REASON_TEXT: Record<DamaResultReason, string> = {
   noPieces: "rakibinin taşı kalmadı",
   noMoves: "rakibinin oynayacak hamlesi kalmadı",
-  resign: "rakibi pes etti",
+  resign: "rakibi teslim oldu",
   agreement: "Anlaşmalı beraberlik",
   kingVsKing: "Birer dama kaldı: beraberlik",
   quietMoves: "50 hamle boyunca taş alınmadı: beraberlik",
@@ -320,16 +320,16 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                 <Button
                   variant="danger"
                   data-testid="dama-confirm-resign"
-                  aria-label="Pes etmeyi onayla"
+                  aria-label="Teslim olmayı onayla"
                   disabled={pending}
                   onClick={() => {
                     setConfirmResign(false);
                     onAction({ type: "resign" });
                   }}
                 >
-                  Evet, pes et
+                  Evet, teslim ol
                 </Button>
-                <Button variant="ghost" aria-label="Pes etmekten vazgeç" onClick={() => setConfirmResign(false)}>
+                <Button variant="ghost" aria-label="Teslim olmaktan vazgeç" onClick={() => setConfirmResign(false)}>
                   Vazgeç
                 </Button>
               </>
@@ -337,11 +337,11 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
               <Button
                 variant="danger"
                 data-testid="dama-resign"
-                aria-label="Pes et"
+                aria-label="Teslim ol"
                 disabled={pending}
                 onClick={() => setConfirmResign(true)}
               >
-                Pes et
+                Teslim ol
               </Button>
             )}
           </div>

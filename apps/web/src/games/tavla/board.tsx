@@ -502,7 +502,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
           {view.phase === "matchOver" ? (
             <p className="text-sm font-medium text-accent" data-testid="tavla-match-over">
               {view.resignedBy !== null
-                ? `${nameOf(view.resignedBy)} maçı bıraktı; maçı ${nameOf(1 - view.resignedBy)} kazandı.`
+                ? `${nameOf(view.resignedBy)} teslim oldu; maçı ${nameOf(1 - view.resignedBy)} kazandı.`
                 : `Maçı ${nameOf(view.score[0] >= view.matchPoints ? 0 : 1)} kazandı.`}
             </p>
           ) : null}
@@ -580,7 +580,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
                   disabled={pending}
                   data-testid="tavla-resign-confirm"
                 >
-                  Evet, maçı bırak
+                  Evet, teslim ol
                 </Button>
                 <Button variant="ghost" onClick={() => setConfirmResign(false)}>
                   Vazgeç
@@ -593,7 +593,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
                 disabled={pending}
                 data-testid="tavla-resign"
               >
-                Maçı bırak
+                Teslim ol
               </Button>
             )}
           </div>

@@ -6,7 +6,7 @@ import { ProgressMeter } from "./score-panel.tsx";
 
 /** Why a game ended, in words; unknown reasons say nothing rather than guess. */
 const REASON: Record<string, string> = {
-  resign: "Rakip oyunu bıraktı.",
+  resign: "Rakip teslim oldu.",
   checkmate: "Şah mat.",
   stalemate: "Pat: oyun berabere bitti.",
   agreement: "Oyuncular beraberlik üzerinde anlaştı.",
@@ -87,7 +87,7 @@ export function GameResult({
               ) : (
                 "Kazanan yok."
               )}
-              {reason ? <span className="text-muted"> {reason}</span> : null}
+              {reason ? <span className="block text-muted">{reason}</span> : null}
             </p>
           </>
         )}
@@ -104,10 +104,12 @@ export function GameResult({
                   row.winner ? "bg-table text-fg" : "text-secondary",
                 )}
               >
-                <span className="min-w-0 truncate" title={nameOf(row.seat)}>
-                  {row.rank !== null ? <span className="tabular-nums text-muted">{row.rank}. </span> : null}
-                  {nameOf(row.seat)}
-                  {row.winner ? <span className="ml-2 text-accent">kazanan</span> : null}
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="min-w-0 truncate" title={nameOf(row.seat)}>
+                    {row.rank !== null ? <span className="tabular-nums text-muted">{row.rank}. </span> : null}
+                    {nameOf(row.seat)}
+                  </span>
+                  {row.winner ? <span className="shrink-0 text-accent">kazanan</span> : null}
                 </span>
                 <span className="font-semibold tabular-nums">{row.score}</span>
               </li>
