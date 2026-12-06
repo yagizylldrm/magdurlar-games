@@ -63,17 +63,34 @@ export function FaceDownRow({
   // Tighter overlap for big hands so 13 backs stay narrower than a phone's side column.
   const step = count > 8 ? 0.82 : count > 5 ? 0.7 : 0.55;
   return (
-    <div role="img" aria-label={label} data-testid={testId} data-count={count} className="flex min-h-6">
-      {Array.from({ length: count }, (_, i) => (
-        <span
-          // biome-ignore lint/suspicious/noArrayIndexKey: face-down cards are interchangeable
-          key={i}
-          aria-hidden="true"
-          style={i === 0 ? undefined : { marginLeft: `calc(var(--play-card-w) * -${step} * 0.78)` }}
-        >
-          <PlayingCard faceDown size={size} />
+    <div role="img" aria-label={label} data-testid={testId} data-count={count} className="min-h-6">
+      <div className="flex max-sm:hidden">
+        {Array.from({ length: count }, (_, i) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: face-down cards are interchangeable
+            key={i}
+            aria-hidden="true"
+            style={i === 0 ? undefined : { marginLeft: `calc(var(--play-card-w) * -${step} * 0.78)` }}
+          >
+            <PlayingCard faceDown size={size} />
+          </span>
+        ))}
+      </div>
+      {/* Phones: a short stack and the count, so a 13-card hand does not take a third of the table. */}
+      <div aria-hidden="true" className="hidden items-center justify-center gap-1.5 max-sm:flex">
+        <span className="flex">
+          {Array.from({ length: Math.min(count, 3) }, (_, i) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: face-down cards are interchangeable
+              key={i}
+              style={i === 0 ? undefined : { marginLeft: "calc(var(--play-card-w) * -0.5)" }}
+            >
+              <PlayingCard faceDown size="sm" />
+            </span>
+          ))}
         </span>
-      ))}
+        <span className="text-xs font-medium tabular-nums text-secondary">×{count}</span>
+      </div>
     </div>
   );
 }

@@ -61,8 +61,7 @@ function suitText(suit: Suit): string {
 function TrumpBadge({ suit, broken }: { suit: Suit; broken: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-md bg-paper px-2 py-0.5 text-sm font-semibold text-ink">
-      <span className={cn("text-xl leading-none", isRedSuit(suit) && "text-red-700")}>{SUIT_SYMBOL[suit]}</span>
-      <span>
+      <span className={cn(isRedSuit(suit) && "text-red-700")}>
         Koz: {suitText(suit)}
         <span className="ml-1 text-xs font-normal">{broken ? "(kırıldı)" : "(kırılmadı)"}</span>
       </span>

@@ -19,6 +19,7 @@ import {
 } from "@magdurlar/shared/games/okey";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { SeatPresence, usePresence } from "@/components/game/presence.tsx";
 import { ProgressMeter, ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Avatar } from "@/components/ui/avatar.tsx";
@@ -135,6 +136,7 @@ export default function OkeyBoard(props: BoardProps) {
 }
 
 function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { view: OkeyAnyView }) {
+  const online = usePresence();
   const extras = message.seat === null ? null : playerExtras(view);
   const okey = view.okey;
   const seatCount = view.rackCounts.length;
@@ -255,7 +257,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
       pos === "bottom" ? null : (
         <span
           aria-hidden="true"
-          className={cn("flex", vertical ? "flex-col items-center pt-1" : "justify-center pl-2")}
+          className={cn("flex max-sm:hidden", vertical ? "flex-col items-center pt-1" : "justify-center pl-2")}
         >
           {Array.from({ length: Math.min(count, 15) }, (_, i) => (
             <TileBack
@@ -267,28 +269,31 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
         </span>
       );
     return (
-      <div className={cn("flex min-w-0 flex-col items-center gap-1", vertical ? "w-[4.5rem] sm:w-28" : "")}>
+      <div className={cn("flex min-w-0 flex-col items-center gap-1 max-sm:w-full", vertical ? "sm:w-28" : "")}>
         {backs}
         <div
           data-testid="seat-info"
           data-seat={seat}
           data-turn={isTurn}
+          data-online={online(seat)}
           aria-current={isTurn ? "true" : undefined}
           className={cn(
-            "flex w-full min-w-0 max-w-56 items-center gap-2 rounded-lg border bg-surface px-2 py-1.5",
-            vertical && "flex-col gap-1 text-center",
+            "flex w-full min-w-0 max-w-56 items-center gap-2 rounded-lg border bg-surface px-2 py-1.5 max-sm:flex-col max-sm:items-stretch max-sm:gap-0.5 max-sm:overflow-hidden max-sm:text-center",
+            vertical && "sm:flex-col sm:gap-1 sm:text-center",
             isTurn ? "border-accent ring-2 ring-accent" : "border-line",
           )}
         >
-          <Avatar name={nameOf(seat)} size="sm" className={cn(vertical && "max-sm:hidden")} />
+          <Avatar name={nameOf(seat)} size="sm" className="max-sm:hidden" />
           <span className="w-full min-w-0 flex-1">
             <span className="block truncate text-sm font-medium" title={nameOf(seat)}>
               {nameOf(seat)}
               {seat === extras?.seat ? <span className="font-normal text-muted"> (sen)</span> : null}
             </span>
+            <SeatPresence seat={seat} />
             <span
               className={cn(
                 "flex flex-wrap gap-x-2 text-[0.7rem] leading-tight text-muted tabular-nums",
+                (vertical || true) && "max-sm:justify-center",
                 vertical && "justify-center",
               )}
             >
@@ -415,16 +420,20 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
 
       {/* The table, seen from above: the viewer at the bottom, play passes to the viewer's left. */}
       <div data-testid="okey-table" className="rounded-2xl border border-line bg-table/70 p-2 shadow-inner sm:p-4">
-        <div className="flex items-end justify-center gap-2">
-          {seatBlock("top")}
-          {pileBlock("top")}
-        </div>
-        <div className="my-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 sm:gap-x-3">
-          <div className="flex flex-col items-center gap-1 sm:flex-row sm:gap-3">
+        <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-3 sm:gap-y-2">
+          <div className="flex min-w-0 flex-col items-center gap-1 max-sm:order-2 max-sm:col-span-2 sm:col-start-2 sm:row-start-1 sm:flex-row sm:items-end sm:justify-center">
+            {seatBlock("top")}
+            {pileBlock("top")}
+          </div>
+          <div className="flex min-w-0 flex-col items-center gap-1 max-sm:order-1 max-sm:col-span-2 sm:col-start-1 sm:row-start-2 sm:flex-row sm:gap-3">
             {seatBlock("left")}
             {pileBlock("left")}
           </div>
-          <div className="flex flex-col items-center gap-1">
+          <div className="flex min-w-0 flex-col items-center gap-1 max-sm:order-3 max-sm:col-span-2 sm:col-start-3 sm:row-start-2 sm:flex-row-reverse sm:gap-3">
+            {seatBlock("right")}
+            {pileBlock("right")}
+          </div>
+          <div className="flex min-w-0 flex-col items-center justify-center gap-1 max-sm:order-4 max-sm:col-span-3 sm:col-start-2 sm:row-start-2">
             <div className="flex items-end justify-center gap-3 py-1">
               <div className="flex flex-col items-center gap-1">
                 <button
@@ -459,14 +468,10 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
               </span>
             </p>
           </div>
-          <div className="flex flex-col items-center gap-1 sm:flex-row-reverse sm:gap-3">
-            {seatBlock("right")}
-            {pileBlock("right")}
+          <div className="flex min-w-0 flex-col items-center gap-1 max-sm:order-5 max-sm:col-span-3 sm:col-start-2 sm:row-start-3 sm:flex-row sm:items-end sm:justify-center">
+            {seatBlock("bottom")}
+            {pileBlock("bottom")}
           </div>
-        </div>
-        <div className="flex items-end justify-center gap-2">
-          {seatBlock("bottom")}
-          {pileBlock("bottom")}
         </div>
       </div>
 
@@ -496,7 +501,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
 
       {meldPlayers ? (
         <section
-          className="rounded-2xl border border-line bg-table/50 p-3"
+          className="rounded-2xl border border-line bg-table/50 p-3 max-sm:order-2"
           aria-label="Masadaki perler"
           data-testid="meld-area"
         >
@@ -566,7 +571,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
       ) : null}
 
       {extras ? (
-        <section className="flex flex-col gap-2" aria-label="Istakan">
+        <section className="flex flex-col gap-2 max-sm:order-1" aria-label="Istakan">
           <div className="flex items-center gap-0.5 sm:gap-2">
             <h3 className="mr-auto min-w-0 truncate text-sm text-secondary">Istakan · {rack.length}</h3>
             <Button
@@ -843,6 +848,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
       ) : null}
 
       <ScorePanel
+        className="max-sm:order-3"
         title="Puan tablosu"
         summary={
           extras

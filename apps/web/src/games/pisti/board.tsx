@@ -269,7 +269,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
 
       <ScorePanel
         title="Puan dökümü"
-        summary={sides.map((side) => `${sideName(view, side, nameOf)} $view.scores[side] ?? 0`).join(" · ")}
+        summary={sides.map((side) => `${sideName(view, side, nameOf)} ${view.scores[side] ?? 0}`).join(" · ")}
       >
         <ul className="grid gap-2 sm:grid-cols-2">
           {sides.map((side) => (
@@ -277,7 +277,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
               <span className="min-w-0 truncate text-fg">{sideName(view, side, nameOf)}</span>
               <span className="tabular-nums text-secondary">
                 {view.capturedCounts[side] ?? 0} kart · {view.pistis[side]?.normal ?? 0} pişti
-                {(view.pistis[side]?.vale ?? 0) > 0 ? ` · $view.pistis[side]?.valevale piştisi` : ""}
+                {(view.pistis[side]?.vale ?? 0) > 0 ? ` · ${view.pistis[side]?.vale} vale piştisi` : ""}
               </span>
             </li>
           ))}
