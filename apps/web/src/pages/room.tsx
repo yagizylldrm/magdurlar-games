@@ -12,7 +12,8 @@ import { Check, Copy, LogOut } from "lucide-react";
 import { type FormEvent, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { FixtureTable, isFixtureView } from "@/components/fixture-table.tsx";
-import { SeatStrip, teamOfSeat, WaitingTable } from "@/components/room/waiting-table.tsx";
+import { PlayerStrip } from "@/components/game/player-seat.tsx";
+import { WaitingTable } from "@/components/room/waiting-table.tsx";
 import { useImmersive } from "@/components/shell-context.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
@@ -224,7 +225,7 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
               </Notice>
             ) : null}
           </section>
-          <SeatStrip room={room} game={game} myId={myId} />
+          <PlayerStrip room={room} myId={myId} />
         </>
       ) : (
         <WaitingTable room={room} game={game} myId={myId} heading="Masa" />
@@ -346,8 +347,8 @@ function Controls({
         ? "Herkesin hazır olması bekleniyor."
         : null;
   const partner =
-    self && teamOfSeat(game, self.seat) !== null
-      ? room.members.find((m) => m.seat !== self.seat && m.seat % 2 === self.seat % 2)
+    self && room.teams[self.seat] != null
+      ? room.members.find((m) => m.seat !== self.seat && room.teams[m.seat] === room.teams[self.seat])
       : undefined;
 
   return (

@@ -78,6 +78,10 @@ test("category filter, long names and the way back to the current room", async (
   await viewer.page.reload();
   const row = viewer.page.getByTestId("lobby-room").filter({ hasText: "Çay saati" });
   await expect(row).toBeVisible();
+  // Truncated names stay discoverable, and occupancy is drawn as seat dots next to the numbers.
+  await expect(row.locator("p[title^='Çay saati']")).toHaveCount(1);
+  await expect(row.getByText("1/4")).toBeVisible();
+  await expect(viewer.page.getByRole("button", { name: "Tahta oyunu" })).toBeVisible();
   await viewer.page.getByRole("button", { name: "Tahta oyunu" }).click();
   await expect(row).toHaveCount(0);
   await expect(viewer.page.getByText("Bu türde açık masa yok")).toBeVisible();
@@ -87,6 +91,14 @@ test("category filter, long names and the way back to the current room", async (
   await expect(viewer.page.getByRole("button", { name: "Kart oyunu" })).toHaveAttribute("aria-pressed", "true");
   const overflow = await viewer.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+  // On a short phone the bottom tabs never cover the last room.
+  await viewer.page.setViewportSize({ width: 390, height: 360 });
+  await viewer.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const last = await viewer.page.getByTestId("lobby-room").last().boundingBox();
+  const nav = await viewer.page.getByRole("navigation", { name: "Ana gezinme" }).boundingBox();
+  if (!last || !nav) throw new Error("missing boxes");
+  expect(last.y + last.height).toBeLessThanOrEqual(nav.y + 1);
+  await viewer.page.setViewportSize({ width: 390, height: 844 });
 
   await row.getByRole("button", { name: "Katıl" }).click();
   await expect(viewer.page).toHaveURL(/\/oda\/[A-Z0-9]{6}$/);
@@ -196,4 +208,28 @@ test("registration: invite mode asks for a code, open mode does not; fields keep
   await expect(page.getByRole("alert")).toContainText("Davet kodu geçersiz");
   expect(sent).toMatchObject({ inviteCode: "YANLIS-KOD", username: "davetli_kisi" });
   await expect(page).toHaveURL(/\/kayit$/);
+});
+
+test("select chevron is drawn and public team metadata drives the partner labels", async ({ browser }) => {
+  const host = await track(register(browser, "takim", "Takım Kaptanı"));
+  await host.page.goto("/lobi");
+  await host.page.getByRole("button", { name: "Masa kur", exact: true }).click();
+  const image = await host.page.getByLabel("Oyun").evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(image).toContain("data:image/svg+xml");
+  await host.page.keyboard.press("Escape");
+
+  // Pişti with partners: the third player's arrival shows the planned teams (0 & 2 vs 1 & 3) before the table is full.
+  const code = await createRoom(host, "pisti", "Ortaklı pişti", { priv: true, capacity: 4 });
+  await expect(host.page.getByTestId("seat").first()).toBeVisible();
+  // Alone at a four-seat table the game is not startable yet, so the plan for a full table is shown.
+  await expect(host.page.getByText("Takım 1")).toHaveCount(1);
+  const second = await track(register(browser, "takimb", "İkinci Oyuncu"));
+  const third = await track(register(browser, "takimc", "Üçüncü Oyuncu"));
+  // Two players would start as a two-player game: no teams.
+  await joinByCode(second, code);
+  await expect(host.page.getByText(/Takım \d/)).toHaveCount(0);
+  await joinByCode(third, code);
+  await expect(host.page.getByText("Takım 1")).toHaveCount(2);
+  await expect(host.page.getByText("Takım 2")).toHaveCount(1);
+  await expect(host.page.getByText("Ortağın:")).toContainText("Üçüncü Oyuncu");
 });

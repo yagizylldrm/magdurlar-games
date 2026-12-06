@@ -9,7 +9,7 @@ export const inputClass =
 export const selectClass = cn(
   inputClass,
   "appearance-none bg-[length:1rem] bg-[right_0.75rem_center] bg-no-repeat pr-9",
-  "bg-[url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a3b1c4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.500 6 4.500 4.500L12.500 6'/%3E%3C/svg%3E\")]",
+  "select-chevron",
 );
 
 interface ShellProps {

@@ -11,6 +11,7 @@ import {
 import { type FormEvent, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { GameArt, hasGameArt } from "@/components/art/game-art.tsx";
+import { EmptyTableArt } from "@/components/art/hero-art.tsx";
 import { Button, buttonVariants } from "@/components/ui/button.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
 import { Field, Radio, SelectField } from "@/components/ui/field.tsx";
@@ -106,7 +107,7 @@ export function LobbyPage() {
             Açık masalar
           </h2>
           {categories.length > 1 ? (
-            <fieldset className="m-0 -mx-4 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 p-0 sm:mx-0 sm:flex-wrap sm:px-0">
+            <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
               <legend className="sr-only">Tür filtresi</legend>
               {(["all", ...categories] as Filter[]).map((value) => (
                 <button
@@ -115,7 +116,7 @@ export function LobbyPage() {
                   aria-pressed={filter === value}
                   onClick={() => setFilter(value)}
                   className={cn(
-                    "h-9 shrink-0 rounded-md px-3 text-sm font-medium",
+                    "h-9 rounded-md px-3 text-sm font-medium",
                     filter === value
                       ? "bg-accent text-canvas"
                       : "bg-surface text-secondary hover:bg-table hover:text-fg",
@@ -137,10 +138,11 @@ export function LobbyPage() {
         ) : null}
         {rooms && visible.length === 0 ? (
           <EmptyState
+            art={<EmptyTableArt className="w-full" />}
             title={rooms.length === 0 ? "Şu an açık masa yok" : "Bu türde açık masa yok"}
             action={
               rooms.length === 0 ? (
-                <Button size="sm" onClick={() => setCreateOpen(true)} disabled={Boolean(current)}>
+                <Button onClick={() => setCreateOpen(true)} disabled={Boolean(current)}>
                   Masa aç
                 </Button>
               ) : (
@@ -205,14 +207,27 @@ function RoomRow({ room, game, disabled }: { room: RoomListItem; game: GameListI
         {hasGameArt(room.gameId) ? <GameArt id={room.gameId} className="w-full" /> : <div className="aspect-4/3" />}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold text-fg">{room.name}</p>
-        <p className="truncate text-sm text-muted">
+        <p className="truncate font-semibold text-fg" title={room.name}>
+          {room.name}
+        </p>
+        <p className="truncate text-sm text-muted" title={`${game?.name ?? room.gameId} · ${room.ownerName}`}>
           {game?.name ?? room.gameId} · {room.ownerName}
         </p>
         <p className="mt-0.5 flex items-center gap-3 text-sm text-secondary">
-          <span className="tabular-nums">
-            {room.memberCount}/{room.capacity}
-            <span className="sr-only"> oyuncu</span>
+          <span className="flex items-center gap-2 tabular-nums">
+            <span aria-hidden="true" className="flex gap-0.5">
+              {Array.from({ length: room.capacity }, (_, i) => (
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length decorative dots
+                  key={i}
+                  className={cn("size-2 rounded-full", i < room.memberCount ? "bg-accent" : "border border-edge")}
+                />
+              ))}
+            </span>
+            <span>
+              {room.memberCount}/{room.capacity}
+              <span className="sr-only"> oyuncu</span>
+            </span>
           </span>
           {room.status === "IN_GAME" ? (
             <StatusLabel tone="warning" className="text-xs">

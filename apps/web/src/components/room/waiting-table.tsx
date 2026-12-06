@@ -1,28 +1,147 @@
 import type { GameListItem, RoomMemberView, RoomSnapshot } from "@magdurlar/shared";
 import { cn } from "@/lib/cn.ts";
+import { TeamMark } from "../game/team-mark.tsx";
 import { Avatar } from "../ui/avatar.tsx";
 import { CheckIcon, CrownIcon } from "../ui/icons.tsx";
 import { StatusLabel } from "../ui/status.tsx";
 
-/** Seats that play as partners (opposite seats) in a game that is always played in teams. */
-export function teamOfSeat(game: GameListItem | undefined, seat: number): number | null {
-  return game?.id === "esli-batak" ? seat % 2 : null;
+/** What the table looks like: decoration only, chosen from the game id. Seats, teams and readiness come from the room. */
+type TableKind = "cards" | "square" | "backgammon" | "tiles" | "plain";
+export function tableKind(gameId: string): TableKind {
+  if (["pisti", "ihaleli-batak", "esli-batak"].includes(gameId)) return "cards";
+  if (gameId === "satranc" || gameId === "dama") return "square";
+  if (gameId === "tavla") return "backgammon";
+  if (gameId === "okey" || gameId === "okey-101") return "tiles";
+  return "plain";
 }
 
-/** Team 1 draws a square, team 2 a diamond: the pair is recognisable without colour. */
-function TeamMark({ team }: { team: number }) {
+const DECOR = "pointer-events-none absolute inset-0";
+
+/** Framed oval felt with a deck and a few cards lying about. */
+function CardsSurface() {
   return (
-    <span className="inline-flex items-center gap-1 text-xs text-secondary">
-      <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
-        {team === 0 ? (
-          <rect x="1.500" y="1.500" width="9" height="9" rx="1.500" className="fill-accent" />
-        ) : (
-          <path d="M6 1 11 6 6 11 1 6Z" className="fill-none stroke-accent" strokeWidth="1.800" />
-        )}
+    <div aria-hidden="true" className="absolute inset-0 rounded-[50%] border-4 border-line bg-table">
+      <div className="absolute inset-2 rounded-[50%] border border-edge/60" />
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 60"
+        className={cn(DECOR, "size-full")}
+        preserveAspectRatio="xMidYMid meet"
+        focusable="false"
+      >
+        <g transform="translate(15 22) rotate(-12)">
+          <rect width="9" height="13" rx="1.200" className="fill-surface stroke-accent-dim" strokeWidth="0.500" />
+          <rect
+            x="1.200"
+            y="1.200"
+            width="6.600"
+            height="10.600"
+            rx="0.600"
+            className="fill-none stroke-accent-dim"
+            strokeWidth="0.300"
+          />
+        </g>
+        <g transform="translate(17 21.500) rotate(-6)">
+          <rect width="9" height="13" rx="1.200" className="fill-surface stroke-accent-dim" strokeWidth="0.500" />
+          <path d="M4.500 3.500 6.800 6.500 4.500 9.500 2.200 6.500Z" className="fill-accent-dim" />
+        </g>
+        <g transform="translate(76 25) rotate(10)">
+          <rect width="9" height="13" rx="1.200" className="fill-paper stroke-paper-edge" strokeWidth="0.400" />
+          <path d="M4.500 3.500 6.800 6.500 4.500 9.500 2.200 6.500Z" className="fill-ink-soft" />
+        </g>
       </svg>
-      Takım {team + 1}
-    </span>
+    </div>
   );
+}
+
+/** Eight-by-eight board seen from above (chess and draughts). */
+function SquareSurface() {
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute inset-0 rounded-lg border-4 border-line"
+      style={{
+        background: "repeating-conic-gradient(var(--color-paper-dim) 0 25%, var(--color-table) 0 50%) 0 0 / 25% 25%",
+        opacity: 0.55,
+      }}
+    />
+  );
+}
+
+/** Backgammon board: two halves of six points each around a centre bar. */
+function BackgammonSurface() {
+  const point = (i: number) => (i < 6 ? 2 + i * 9 : 64 + (i - 6) * 9);
+  return (
+    <svg viewBox="0 0 120 80" aria-hidden="true" focusable="false" className="absolute inset-0 size-full">
+      <rect x="0.500" y="0.500" width="119" height="79" rx="4" className="fill-table stroke-line" strokeWidth="1" />
+      <rect x="56" y="1" width="8" height="78" className="fill-surface" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <g key={point(i)}>
+          <path
+            d={`M${point(i)} 2h9l-4.500 32Z`}
+            className={i % 2 === 0 ? "fill-edge" : "fill-paper-dim"}
+            opacity="0.7"
+          />
+          <path
+            d={`M${point(i)} 78h9l-4.500 -32Z`}
+            className={i % 2 === 0 ? "fill-paper-dim" : "fill-edge"}
+            opacity="0.7"
+          />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** Four-player tile table: a rack on every side and a few tiles in the middle. */
+function TilesSurface() {
+  const rack = "absolute rounded-sm border border-paper-edge/70 bg-paper-dim/25";
+  const row = "repeating-linear-gradient(90deg, var(--color-paper) 0 9px, transparent 9px 12px)";
+  const col = "repeating-linear-gradient(180deg, var(--color-paper) 0 9px, transparent 9px 12px)";
+  return (
+    <div aria-hidden="true" className="absolute inset-0 rounded-3xl border-4 border-line bg-table">
+      <div className={cn(rack, "inset-x-[22%] top-2 h-3")} style={{ backgroundImage: row }} />
+      <div className={cn(rack, "inset-x-[22%] bottom-2 h-3")} style={{ backgroundImage: row }} />
+      <div className={cn(rack, "inset-y-[22%] left-2 w-3")} style={{ backgroundImage: col }} />
+      <div className={cn(rack, "inset-y-[22%] right-2 w-3")} style={{ backgroundImage: col }} />
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 60"
+        className={cn(DECOR, "size-full")}
+        preserveAspectRatio="xMidYMid meet"
+        focusable="false"
+      >
+        {[0, 1, 2].map((i) => (
+          <rect
+            key={i}
+            x={72 + i * 4}
+            y={40 - i * 1.5}
+            width="6"
+            height="8.500"
+            rx="1"
+            className="fill-paper stroke-paper-edge"
+            strokeWidth="0.300"
+            transform={`rotate(${-8 + i * 8} 75 44)`}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function TableSurface({ kind }: { kind: TableKind }) {
+  switch (kind) {
+    case "cards":
+      return <CardsSurface />;
+    case "square":
+      return <SquareSurface />;
+    case "backgammon":
+      return <BackgammonSurface />;
+    case "tiles":
+      return <TilesSurface />;
+    default:
+      return <div aria-hidden="true" className="absolute inset-0 rounded-[50%] bg-table" />;
+  }
 }
 
 export function SeatChip({
@@ -73,7 +192,7 @@ export function SeatChip({
           </span>
         ) : null}
       </div>
-      <p className="max-w-full truncate text-sm font-semibold text-fg">
+      <p className="max-w-full truncate text-sm font-semibold text-fg" title={member.displayName}>
         {member.displayName}
         {isSelf ? <span className="font-normal text-muted"> (sen)</span> : null}
       </p>
@@ -138,7 +257,7 @@ export function WaitingTable({
         member={member}
         isOwner={member.userId === room.ownerId}
         isSelf={member.userId === myId}
-        team={teamOfSeat(game, seat)}
+        team={room.teams[seat] ?? null}
       />
     ) : (
       <EmptySeat />
@@ -156,21 +275,43 @@ export function WaitingTable({
     </div>
   );
 
+  const kind = tableKind(room.gameId);
+  const centreBox = (
+    <div
+      className={cn(
+        "relative grid place-items-center",
+        kind === "square" || kind === "backgammon" ? "m-auto rounded-lg bg-canvas/85 px-4 py-2" : "",
+      )}
+    >
+      {centre}
+    </div>
+  );
+
   if (n <= 2) {
     const [me, other] = order;
+    const shape =
+      kind === "square"
+        ? "aspect-square w-44 sm:w-56"
+        : kind === "backgammon"
+          ? "aspect-3/2 w-60 sm:w-80"
+          : "w-full max-w-xs rounded-[50%] py-8 sm:py-10";
     return (
       <section aria-label={heading} className="mx-auto flex w-full max-w-md flex-col items-center gap-3 py-2">
         {other !== undefined ? seatNode(other) : null}
-        <div className="grid w-full place-items-center rounded-full bg-table py-4">{centre}</div>
+        <div className={cn("relative grid place-items-center", shape)}>
+          <TableSurface kind={kind} />
+          {centreBox}
+        </div>
         {me !== undefined ? seatNode(me) : null}
       </section>
     );
   }
 
   return (
-    <section aria-label={heading} className="relative mx-auto mb-4 aspect-5/6 w-full max-w-2xl sm:aspect-7/5">
-      <div className="absolute inset-x-[15%] inset-y-[18%] grid place-items-center rounded-[50%] bg-table sm:inset-x-[18%]">
-        {centre}
+    <section aria-label={heading} className="relative mx-auto mb-4 aspect-5/6 w-full max-w-2xl sm:aspect-7/6">
+      <div className="absolute inset-x-[27%] inset-y-[27%] grid place-items-center sm:inset-x-[25%] sm:inset-y-[29%]">
+        <TableSurface kind={kind} />
+        {centreBox}
       </div>
       {order.map((seat, k) => {
         const theta = Math.PI / 2 + (k * 2 * Math.PI) / n;
@@ -187,49 +328,5 @@ export function WaitingTable({
         );
       })}
     </section>
-  );
-}
-
-/** Slim seat row kept under a running game: same test attributes, one line per player. */
-export function SeatStrip({
-  room,
-  game,
-  myId,
-}: {
-  room: RoomSnapshot;
-  game: GameListItem | undefined;
-  myId: string | undefined;
-}) {
-  return (
-    <ul aria-label="Oyuncular" className="flex flex-wrap gap-x-5 gap-y-2">
-      {[...room.members]
-        .sort((a, b) => a.seat - b.seat)
-        .map((m) => {
-          const team = teamOfSeat(game, m.seat);
-          return (
-            <li
-              key={m.userId}
-              className="flex min-w-0 items-center gap-2"
-              data-testid="seat"
-              data-user={m.username}
-              data-ready={m.ready}
-              data-online={m.online}
-              data-seat={m.seat}
-            >
-              <Avatar name={m.displayName} size="sm" className={cn(!m.online && "opacity-60")} />
-              <span className="min-w-0">
-                <span className="block max-w-32 truncate text-sm font-medium">
-                  {m.displayName}
-                  {m.userId === myId ? <span className="font-normal text-muted"> (sen)</span> : null}
-                </span>
-                <span className="flex items-center gap-1.5 text-xs text-muted">
-                  {m.online ? "çevrim içi" : "bağlantı koptu"}
-                  {team !== null ? <TeamMark team={team} /> : null}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-    </ul>
   );
 }

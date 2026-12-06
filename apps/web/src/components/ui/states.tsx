@@ -8,15 +8,18 @@ export function EmptyState({
   title,
   children,
   action,
+  art,
   className,
 }: {
   title: string;
+  art?: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn("flex flex-col items-start gap-2 py-8", className)}>
+      {art ? <div className="mb-2 w-40 max-w-full">{art}</div> : null}
       <h3 className="text-base">{title}</h3>
       {children ? <p className="max-w-prose text-sm text-secondary">{children}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
