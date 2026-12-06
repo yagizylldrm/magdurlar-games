@@ -10,15 +10,24 @@ export interface RankedScore {
   seat: number;
   score: number;
   winner: boolean;
-  /** 1-based; equal scores share a rank. */
-  rank: number;
+  /** 1-based; equal scores share a rank. Null for team games. */
+  rank: number | null;
 }
 
-/** Scores highest first (seat order breaks ties); winners are flagged by the server's winner seats, never guessed from scores. */
-export function rankScores(scores: Record<number, number>, winners: readonly number[]): RankedScore[] {
+/**
+ * Rows for the result list. The server's winner seats come first (never guessed from scores); the rest follow by
+ * score, best first. Most games count points up; 101 Okey counts penalty points, so there the lowest score is best.
+ * Team games get no rank numbers: their standing is the team total, which the winner flags already carry.
+ */
+export function rankScores(
+  scores: Record<number, number>,
+  winners: readonly number[],
+  options: { lowerWins?: boolean; teams?: boolean } = {},
+): RankedScore[] {
+  const dir = options.lowerWins ? 1 : -1;
   const rows = Object.entries(scores)
-    .map(([seat, score]) => ({ seat: Number(seat), score }))
-    .sort((a, b) => b.score - a.score || a.seat - b.seat);
+    .map(([seat, score]) => ({ seat: Number(seat), score, winner: winners.includes(Number(seat)) }))
+    .sort((a, b) => Number(b.winner) - Number(a.winner) || dir * (a.score - b.score) || a.seat - b.seat);
   let rank = 0;
   let last: number | null = null;
   return rows.map((row, index) => {
@@ -26,7 +35,7 @@ export function rankScores(scores: Record<number, number>, winners: readonly num
       rank = index + 1;
       last = row.score;
     }
-    return { ...row, winner: winners.includes(row.seat), rank };
+    return { ...row, rank: options.teams ? null : rank };
   });
 }
 

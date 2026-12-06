@@ -1,6 +1,6 @@
 # Phase 4 · UI-4 parallel tracks
 
-Status: **prepared, not launched** (UI-4P0, base `14c962b` + docs). Read `docs/phase4/PLAN.md` (approved; do not replan), `docs/phase4/AUDIT.md` and this file. Workers never receive conversation history: they get a commit SHA, this file and their own spec below.
+Status: **prepared, not launched** (UI-4P0; branches start at the UI-4P0 head, see `git log` of each worktree). Read `docs/phase4/PLAN.md` (approved; do not replan), `docs/phase4/AUDIT.md` and this file. Workers never receive conversation history: they get a commit SHA, this file and their own spec below.
 
 ## 1. Worktrees and isolation
 

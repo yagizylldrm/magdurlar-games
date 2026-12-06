@@ -15,7 +15,10 @@ export function GameResult({
 }) {
   const aborted = message.status === "ABORTED";
   const winners = message.outcome?.winnerSeats ?? [];
-  const ranked = rankScores(message.outcome?.scores ?? {}, winners);
+  const ranked = rankScores(message.outcome?.scores ?? {}, winners, {
+    lowerWins: message.gameId === "okey-101",
+    teams: message.outcome?.teamScores !== undefined,
+  });
   const { ready, total } = readiness(room);
   return (
     <section aria-labelledby="oyun-sonucu" data-testid="game-result" className="rounded-lg bg-surface p-5">
@@ -40,7 +43,7 @@ export function GameResult({
                   )}
                 >
                   <span className="min-w-0 truncate">
-                    <span className="tabular-nums text-muted">{row.rank}. </span>
+                    {row.rank !== null ? <span className="tabular-nums text-muted">{row.rank}. </span> : null}
                     {nameOf(row.seat)}
                     {row.winner ? <span className="ml-2 text-accent">kazanan</span> : null}
                   </span>
