@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Phones held sideways: the board takes the height, the player plates and controls stack beside it. */
+@custom-variant short-land (@media (max-height: 520px) and (orientation: landscape));
+
 /*
  * Typography: Roboto Slab Variable (Apache-2.0, @fontsource-variable/roboto-slab) for everything.
  * Only the Latin and Latin Extended subsets are shipped; together they cover Turkish

@@ -369,17 +369,17 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
 
   return (
     <div
-      className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
+      className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-x-3 short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
       data-testid="tavla-board"
       data-phase={view.phase}
       data-version={message.version}
       data-turn={view.turn}
     >
-      <div className="flex min-w-0 flex-col gap-2">
-        {plate(opponent)}
+      <div className="flex min-w-0 flex-col gap-2 short-land:contents">
+        <div className="short-land:col-start-2 short-land:row-start-1">{plate(opponent)}</div>
 
         <fieldset
-          className="mx-auto w-full min-w-0 max-w-[min(100%,calc((100svh-17rem)*1.7))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--tv-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
+          className="mx-auto w-full min-w-0 max-w-[min(100%,calc((100svh-17rem)*1.7))] short-land:col-start-1 short-land:row-span-6 short-land:row-start-1 short-land:max-w-[min(100%,calc((100svh-5rem)*1.7))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--tv-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
           style={TAVLA_VARS}
         >
           <legend className="sr-only">Tavla tahtası</legend>
@@ -458,9 +458,12 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
           </div>
         </fieldset>
 
-        {plate(viewerSeat)}
+        <div className="short-land:col-start-2 short-land:row-start-2">{plate(viewerSeat)}</div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-live="polite">
+        <div
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 short-land:col-start-2 short-land:row-start-3"
+          aria-live="polite"
+        >
           {view.phase === "move" ? (
             <div
               className="flex min-h-16 items-center gap-2.5 rounded-lg bg-surface px-3 py-2"
@@ -516,7 +519,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
             </Button>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-4">
           <span
             className={cn(
               "rounded-full px-3 py-1 font-medium has-[[data-testid=turn-indicator]:empty]:hidden",
@@ -533,7 +536,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex min-w-0 flex-col gap-3 short-land:col-start-2 short-land:row-start-5">
         {myTurnToMove && uniqueSteps.length > 0 ? (
           <details
             className="rounded-lg bg-surface"
