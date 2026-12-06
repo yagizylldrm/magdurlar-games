@@ -49,5 +49,7 @@ test("phone: a card needs select then confirm; a second tap deselects instead of
   await confirm.click();
   await expect(cards).toHaveCount(3);
   await expect(page.locator(`[data-testid="hand-card"][data-card="${code}"]`)).toHaveCount(0);
-  await expect(page.getByTestId("table-top")).toHaveAttribute("data-card", code ?? "");
+  // The card lands on the pile, or (rank match or Vale, about one deal in five) it captures the pile and the table empties.
+  const top = page.getByTestId("table-top");
+  await expect.poll(async () => (await top.count()) === 0 || (await top.getAttribute("data-card")) === code).toBe(true);
 });

@@ -104,7 +104,7 @@ test("landscape phone (844x390): chess legal-move selection and move go through"
   for (const p of ps) {
     if (!(await p.page.getByTestId("turn-indicator").textContent())?.includes("Sıra sende")) continue;
     await p.page.setViewportSize({ width: 844, height: 390 });
-    const from = p.page.locator("[data-testid=square][data-piece]:not([disabled])").first();
+    const from = p.page.locator("[data-testid=square]:not([data-piece=''], [disabled])").first();
     await from.scrollIntoViewIfNeeded();
     await from.click();
     const target = p.page.locator("[data-testid=square][data-legal=true]").first();

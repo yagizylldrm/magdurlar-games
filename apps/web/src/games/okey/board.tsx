@@ -263,7 +263,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
     return (
       <>
         <span>{count} taş</span>
-        <span className="font-medium text-secondary">{view.scores[seat] ?? 0} skor</span>
+        <span className="font-medium text-secondary">{view.scores[seat] ?? 0} puan</span>
         <span>{state === "melds" ? "açtı" : state === "pairs" ? "çiftten açtı" : "açmadı"}</span>
         {team !== null && team !== undefined ? <TeamMark team={team} /> : null}
       </>
@@ -925,7 +925,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
           extras
             ? view.variant === "okey"
               ? `Sen ${view.points[extras.seat] ?? 0} puan`
-              : `Sen ${view.scores[extras.seat] ?? 0} skor`
+              : `Sen ${view.scores[extras.seat] ?? 0} puan`
             : undefined
         }
       >
@@ -934,7 +934,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
             <tr>
               <th className="py-1 font-medium">Oyuncu</th>
               <th className="py-1 text-right font-medium">Taş</th>
-              <th className="py-1 text-right font-medium">{view.variant === "okey" ? "Puan" : "Skor"}</th>
+              <th className="py-1 text-right font-medium">Puan</th>
             </tr>
           </thead>
           <tbody>

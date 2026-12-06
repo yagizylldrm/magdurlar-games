@@ -161,7 +161,7 @@ test("returning to a table after missing a move: state converges, nothing replay
   // The second player leaves the table view, misses a move, then comes back (same path as a long reconnect:
   // a fresh snapshot that is newer than anything it saw).
   await other.page.goto("/lobi");
-  await me.page.locator("[data-testid=square][data-piece]:not([disabled])").first().click();
+  await me.page.locator("[data-testid=square]:not([data-piece=''], [disabled])").first().click();
   await me.page.locator("[data-testid=square][data-legal=true]").first().click();
   await expect(me.page.getByTestId("turn-indicator")).not.toContainText("Sıra sende");
   await other.page.goto(room);
@@ -172,7 +172,12 @@ test("returning to a table after missing a move: state converges, nothing replay
   expect(await fxCount(other.page)).toBe(0);
   // Live play resumes: the next move is a clean +1 and is heard by the browser that stayed.
   const before = await sounds(me.page);
-  await other.page.locator("[data-testid=square][data-piece]:not([disabled])").first().click();
+  const piece = other.page.locator("[data-testid=square]:not([data-piece=''], [disabled])").first();
+  // A late projection legitimately clears a half-made selection (stale-selection guard), so select until it holds.
+  await expect(async () => {
+    if ((await piece.getAttribute("aria-pressed")) !== "true") await piece.click();
+    await expect(piece).toHaveAttribute("aria-pressed", "true", { timeout: 1500 });
+  }).toPass({ timeout: 20_000 });
   await other.page.locator("[data-testid=square][data-legal=true]").first().click();
   await expect(me.page.getByTestId("turn-indicator")).toContainText("Sıra sende");
   await expect.poll(() => sounds(me.page)).toBeGreaterThan(before);

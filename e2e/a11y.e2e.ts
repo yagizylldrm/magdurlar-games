@@ -125,7 +125,7 @@ test("legal-move highlighting: chess piece selected", async ({ browser }) => {
   await createRoomAndStart(ps, "satranc");
   for (const p of ps) {
     if (!(await p.page.getByTestId("turn-indicator").textContent())?.includes("Sıra sende")) continue;
-    await p.page.locator("[data-testid=square][data-piece]:not([disabled])").first().click();
+    await p.page.locator("[data-testid=square]:not([data-piece=''], [disabled])").first().click();
     await expect(p.page.locator("[data-testid=square][data-legal=true]").first()).toBeVisible();
     await scan(p.page, "chess with legal targets");
   }

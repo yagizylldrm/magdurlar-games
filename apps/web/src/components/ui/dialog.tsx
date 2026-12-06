@@ -3,6 +3,22 @@ import { cn } from "@/lib/cn.ts";
 import { Button } from "./button.tsx";
 import { CloseIcon } from "./icons.tsx";
 
+/**
+ * Safari (macOS and iOS) does not focus a button when it is clicked, so the browser has nothing to restore focus
+ * to when a dialog closes. The last clicked control is tracked so the dialog can hand focus back explicitly.
+ */
+let lastClicked: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "click",
+    (e) => {
+      const control = e.target instanceof Element ? e.target.closest<HTMLElement>("button, a[href], summary") : null;
+      if (control) lastClicked = control;
+    },
+    true,
+  );
+}
+
 interface DialogProps {
   open: boolean;
   onClose: () => void;
@@ -22,16 +38,32 @@ export function Dialog({ open, onClose, title, description, children, variant = 
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
+  const opener = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (open && !el.open) {
+      const active = document.activeElement;
+      // Safari may report <main tabindex=-1> or <body> as active after a click: prefer the control that was clicked.
+      const interactive =
+        active instanceof HTMLElement && active.matches("button, a[href], input, select, textarea, summary");
+      opener.current = interactive ? active : lastClicked?.isConnected ? lastClicked : null;
       el.showModal();
       // Move focus to the first control of the form (not the close button) so typing can start at once.
       el.querySelector<HTMLElement>("[data-autofocus], input:not([type=hidden]), select, textarea")?.focus();
     }
-    if (!open && el.open) el.close();
+    if (!open && el.open) {
+      el.close();
+      const back = opener.current;
+      opener.current = null;
+      const restore = () => {
+        if (back?.isConnected && document.activeElement !== back) back.focus();
+      };
+      restore();
+      // WebKit finishes its own close steps after this effect; hand focus back once more afterwards.
+      requestAnimationFrame(restore);
+    }
   }, [open]);
 
   return (
