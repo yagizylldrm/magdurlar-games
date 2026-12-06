@@ -352,7 +352,9 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
               {lastCaptured.size > 0 ? ` (${lastCaptured.size} taş alındı)` : ""}
             </p>
             <ProgressMeter label="Sessiz hamle sayacı" value={view.quietPlies} max={100} />
-            <p className="text-xs text-muted">100 hamle boyunca taş alınmazsa oyun berabere biter.</p>
+            <p className="text-xs text-muted">
+              Taş alınmadan ve taş ilerlemeden 100 hamle geçerse oyun berabere biter.
+            </p>
           </div>
         </ScorePanel>
       </div>

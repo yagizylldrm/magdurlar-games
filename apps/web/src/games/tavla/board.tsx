@@ -8,7 +8,7 @@ import {
   type TavlaView,
   tavlaPlaceLabel,
 } from "@magdurlar/shared/games/tavla";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
@@ -202,6 +202,16 @@ function pips(view: TavlaView, seat: number): number {
 export default function TavlaBoard({ message, nameOf, onAction, pending }: BoardProps) {
   const [selected, setSelected] = useState<TavlaFrom | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const stepList = useRef<HTMLDivElement>(null);
+  // After a move from the list, keep keyboard users in the list: focus its first step once the new projection arrives.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once per projection
+  useEffect(() => {
+    const list = stepList.current;
+    if (list && listOpen && (document.activeElement === document.body || !document.activeElement?.isConnected)) {
+      list.querySelector<HTMLElement>('[data-testid="tavla-step"]')?.focus();
+    }
+  }, [message.version]);
   // A new projection invalidates any half-made selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the version changes
   useEffect(() => {
@@ -215,7 +225,8 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
   const me = message.seat;
   const live = message.status === "ACTIVE";
   const orientation = me ?? 0;
-  const myMove = live && me !== null && view.phase === "move" && view.turn === me && !pending;
+  const myTurnToMove = live && me !== null && view.phase === "move" && view.turn === me;
+  const myMove = myTurnToMove && !pending;
   const steps: TavlaStep[] = myMove ? view.legalSteps : [];
   const sources = new Set<TavlaFrom>(steps.map((s) => s.from));
   const targets = new Map<number | "off", TavlaStep>();
@@ -349,8 +360,10 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
 
   const stepLabel = (s: TavlaStep) =>
     `${tavlaPlaceLabel(s.from)}${s.from === "bar" ? "" : "den"} ${tavlaPlaceLabel(s.to)}${s.to === "off" ? "" : "ye"}, ${s.die} zarı ile`;
-  const uniqueSteps = steps.filter(
-    (s, i) => steps.findIndex((o) => o.from === s.from && o.to === s.to && o.die === s.die) === i,
+  // The list stays mounted while a move is in flight (buttons disabled), so keyboard focus and the open state survive.
+  const listed = myTurnToMove ? view.legalSteps : [];
+  const uniqueSteps = listed.filter(
+    (s, i) => listed.findIndex((o) => o.from === s.from && o.to === s.to && o.die === s.die) === i,
   );
 
   return (
@@ -370,7 +383,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
         >
           <legend className="sr-only">Tavla tahtası</legend>
           <div className="@container">
-            <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,1.1fr)_repeat(6,minmax(0,1fr))_minmax(0,1.35fr)] grid-rows-[auto_auto_auto_auto] gap-x-px rounded-md bg-(--tv-felt) px-0.5">
+            <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,1.4fr)_repeat(6,minmax(0,1fr))_minmax(0,2fr)] grid-rows-[auto_auto_auto_auto] gap-x-px rounded-md bg-(--tv-felt) px-0.5">
               {FAR_ROW.map((rel) => numberCell(rel, true))}
               {FAR_ROW.map((rel) => pointCell(rel, true))}
               {NEAR_ROW.map((rel) => pointCell(rel, false))}
@@ -520,12 +533,17 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
       </div>
 
       <div className="flex min-w-0 flex-col gap-3">
-        {myMove && uniqueSteps.length > 0 ? (
-          <details className="rounded-lg bg-surface" data-testid="tavla-step-list">
+        {myTurnToMove && uniqueSteps.length > 0 ? (
+          <details
+            className="rounded-lg bg-surface"
+            data-testid="tavla-step-list"
+            open={listOpen}
+            onToggle={(e) => setListOpen(e.currentTarget.open)}
+          >
             <summary className="flex min-h-11 cursor-pointer items-center px-4 py-2 text-base font-semibold">
               Hamleyi listeden seç
             </summary>
-            <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto px-3 pb-3">
+            <div ref={stepList} className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto px-3 pb-3">
               {uniqueSteps.map((s) => (
                 <button
                   key={`${s.from}-${s.to}-${s.die}`}

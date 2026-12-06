@@ -74,7 +74,10 @@ function Captured({ pieces, color, advantage }: { pieces: string[]; color: "w" |
   const groups = CAPTURE_ORDER.map((t) => [t, pieces.filter((p) => p === t).length] as const).filter(([, n]) => n > 0);
   return (
     <span className="flex shrink-0 items-center gap-1.5" data-testid="captured">
-      <span className="sr-only">Alınan taşlar: {pieces.length}</span>
+      <span className="sr-only">
+        Alınan taşlar:{" "}
+        {groups.map(([t, n]) => `${n} ${pieceLabel((color === "w" ? t.toUpperCase() : t) as SatrancPiece)}`).join(", ")}
+      </span>
       <span aria-hidden="true" className="flex items-center gap-1">
         {groups.map(([t, n]) => (
           <span key={t} className="flex items-center rounded-md bg-(--sq-dark) px-0.5" style={BOARD_VARS}>
@@ -152,13 +155,16 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
   const top = flipped ? view.white : 1 - view.white;
   const bottom = 1 - top;
 
+  const material = (color: "w" | "b") =>
+    view.board.reduce(
+      (n, piece) => (piece && pieceColor(piece) === color ? n + (VALUE[piece.toLowerCase()] ?? 0) : n),
+      0,
+    );
   const capturedBy = (seat: number) => {
-    // Pieces of the opponent's colour that this seat took.
+    // Pieces of the opponent's colour that this seat took; the badge compares material on the board, so promotions count.
     const color = seat === view.white ? "b" : "w";
-    const pieces = capturedOf(view, color);
-    const ownPieces = capturedOf(view, color === "w" ? "b" : "w");
-    const sum = (list: string[]) => list.reduce((n, t) => n + (VALUE[t] ?? 0), 0);
-    return { pieces, color, advantage: Math.max(0, sum(pieces) - sum(ownPieces)) } as const;
+    const own = color === "w" ? "b" : "w";
+    return { pieces: capturedOf(view, color), color, advantage: Math.max(0, material(own) - material(color)) } as const;
   };
 
   const plate = (seat: number, testId: string) => {
