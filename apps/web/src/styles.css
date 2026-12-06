@@ -106,6 +106,9 @@
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* Keep scrolled-to and focused controls clear of the sticky header and the phone tab bar (WCAG 2.4.11). */
+  scroll-padding-top: 4.5rem;
+  scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
 }
 
 ::selection {

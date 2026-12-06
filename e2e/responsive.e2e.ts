@@ -32,18 +32,24 @@ test.afterAll(async () => {
 
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-/** The element at the centre of the target must be the target (or inside it): nothing fixed covers it. */
-async function reachable(page: Page, testId: string): Promise<boolean> {
+/** What covers the target, or "" when it is reachable: nothing fixed may sit on top of a primary control. */
+async function coveredBy(page: Page, testId: string): Promise<string> {
   const loc = page.getByTestId(testId).first();
-  await loc.scrollIntoViewIfNeeded();
+  // "nearest" honours the page's scroll-padding, as keyboard focus does: the control must land clear of fixed bars.
+  await loc.evaluate((el) => el.scrollIntoView({ block: "nearest", inline: "nearest" }));
   return loc.evaluate((el) => {
-    const r = el.getBoundingClientRect();
     // Fanned card hands overlap by design, so the exposed left edge counts as well as the centre.
+    const r = el.getBoundingClientRect();
     const y = r.top + Math.min(r.height / 2, 12);
-    return [0.5, 0.12].some((f) => {
+    let blocker = "";
+    for (const f of [0.5, 0.12]) {
       const hit = document.elementFromPoint(r.left + r.width * f, y);
-      return hit !== null && (el === hit || el.contains(hit));
-    });
+      if (hit !== null && (el === hit || el.contains(hit))) return "";
+      blocker = hit
+        ? `${hit.tagName} in ${hit.closest("[data-testid]")?.getAttribute("data-testid") ?? hit.parentElement?.outerHTML.slice(0, 160)} @${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)} vs ${Math.round(hit.getBoundingClientRect().left)},${Math.round(hit.getBoundingClientRect().top)}`
+        : "none";
+    }
+    return blocker;
   });
 }
 
@@ -65,8 +71,12 @@ for (const [game, count, primary] of GAMES) {
     for (const vp of VIEWPORTS) {
       await probe.page.setViewportSize(vp);
       await probe.page.waitForTimeout(250);
+      // Deal and rearrangement effects are transient; hit-testing waits until they have settled.
+      await probe.page.evaluate(() =>
+        Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))),
+      );
       expect(await overflow(probe.page), `${game} ${vp.name} horizontal overflow`).toBeLessThanOrEqual(0);
-      expect(await reachable(probe.page, primary), `${game} ${vp.name} primary control reachable`).toBe(true);
+      expect(await coveredBy(probe.page, primary), `${game} ${vp.name} primary control covered by`).toBe("");
       const result = probe.page.getByTestId("game-result");
       expect(await result.count()).toBe(0);
     }
