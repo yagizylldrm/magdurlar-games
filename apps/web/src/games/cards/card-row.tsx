@@ -31,7 +31,7 @@ export function CardRow({
   className,
 }: CardRowProps) {
   return (
-    <ul aria-label={label} data-testid={testId} className={cn("flex min-h-20 flex-wrap gap-2", className)}>
+    <ul aria-label={label} data-testid={testId} className={cn("flex flex-wrap gap-2", className)}>
       {cards.map((card) => (
         <li key={card}>
           <PlayingCard
@@ -48,7 +48,7 @@ export function CardRow({
   );
 }
 
-/** A row of face-down cards (e.g. an opponent's hand), showing only the count. */
+/** An opponent's hand: overlapping card backs. Only the count is shown, never a card. */
 export function FaceDownRow({
   count,
   label,
@@ -60,11 +60,17 @@ export function FaceDownRow({
   size?: CardSize;
   testId?: string;
 }) {
+  // Tighter overlap for big hands so 13 backs stay narrower than a phone's side column.
+  const step = count > 8 ? 0.82 : count > 5 ? 0.7 : 0.55;
   return (
-    <div role="img" aria-label={label} data-testid={testId} data-count={count} className="flex min-h-14 -space-x-6">
+    <div role="img" aria-label={label} data-testid={testId} data-count={count} className="flex min-h-6">
       {Array.from({ length: count }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: face-down cards are interchangeable
-        <span key={i} aria-hidden="true">
+        <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: face-down cards are interchangeable
+          key={i}
+          aria-hidden="true"
+          style={i === 0 ? undefined : { marginLeft: `calc(var(--play-card-w) * -${step} * 0.78)` }}
+        >
           <PlayingCard faceDown size={size} />
         </span>
       ))}
