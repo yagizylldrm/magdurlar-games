@@ -120,3 +120,60 @@ test("mute control silences the next move; motion off removes the effect class",
   expect(await sounds(other.page)).toBe(0);
   expect(await fxCount(other.page)).toBe(0);
 });
+
+test("prefers-reduced-motion removes effects but sounds and state still work", async ({ browser }) => {
+  players.length = 0;
+  for (const [base, name] of [
+    ["fx_rm_a", "Ayşe"],
+    ["fx_rm_b", "Burak"],
+  ] as const) {
+    const p = await register(browser, base, name);
+    await p.page.addInitScript(AUDIO_STUB);
+    await p.page.emulateMedia({ reducedMotion: "reduce" });
+    players.push(p);
+  }
+  await createRoomAndStart(players, "pisti");
+  const { me, other } = await actor();
+  await other.page.locator("body").click({ position: { x: 5, y: 5 } });
+  await me.page.getByTestId("hand-card").first().click();
+  await expect(other.page.getByTestId("turn-indicator")).toContainText("Sıra sende");
+  await expect.poll(() => sounds(other.page)).toBeGreaterThan(0);
+  expect(await fxCount(other.page)).toBe(0);
+  expect(await fxCount(me.page)).toBe(0);
+});
+
+test("returning to a table after missing a move: state converges, nothing replays, live play resumes with effects", async ({
+  browser,
+}) => {
+  players.length = 0;
+  for (const [base, name] of [
+    ["fx_rc_a", "Ayşe"],
+    ["fx_rc_b", "Burak"],
+  ] as const) {
+    const p = await register(browser, base, name);
+    await p.page.addInitScript(AUDIO_STUB);
+    players.push(p);
+  }
+  await createRoomAndStart(players, "satranc");
+  const { me, other } = await actor();
+  const room = other.page.url();
+  await me.page.locator("body").click({ position: { x: 5, y: 5 } });
+  // The second player leaves the table view, misses a move, then comes back (same path as a long reconnect:
+  // a fresh snapshot that is newer than anything it saw).
+  await other.page.goto("/lobi");
+  await me.page.locator("[data-testid=square][data-piece]:not([disabled])").first().click();
+  await me.page.locator("[data-testid=square][data-legal=true]").first().click();
+  await expect(me.page.getByTestId("turn-indicator")).not.toContainText("Sıra sende");
+  await other.page.goto(room);
+  await expect(other.page.getByTestId("turn-indicator")).toContainText("Sıra sende", { timeout: 30_000 });
+  await other.page.locator("body").click({ position: { x: 5, y: 5 } });
+  await other.page.waitForTimeout(1200);
+  expect(await sounds(other.page)).toBe(0);
+  expect(await fxCount(other.page)).toBe(0);
+  // Live play resumes: the next move is a clean +1 and is heard by the browser that stayed.
+  const before = await sounds(me.page);
+  await other.page.locator("[data-testid=square][data-piece]:not([disabled])").first().click();
+  await other.page.locator("[data-testid=square][data-legal=true]").first().click();
+  await expect(me.page.getByTestId("turn-indicator")).toContainText("Sıra sende");
+  await expect.poll(() => sounds(me.page)).toBeGreaterThan(before);
+});
