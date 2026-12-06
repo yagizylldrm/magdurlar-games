@@ -1,5 +1,6 @@
 import { type CardCode, cardLabel } from "@magdurlar/shared/games/cards";
 import { isPistiPlayerView, isPistiView, type PistiHandBreakdown, type PistiView } from "@magdurlar/shared/games/pisti";
+import { useFx, useFxAny } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { cn } from "@/lib/cn.ts";
@@ -84,6 +85,9 @@ function Seat({
 }
 
 function Pile({ view, said }: { view: PistiView; said: string }) {
+  const played = useFx("play");
+  const celebrate = useFx("pisti");
+  const taken = useFxAny(["collect", "pisti"]);
   // Cards under the top card are shown as a few offset edges: depth reads at a glance without leaking anything.
   const under = Math.min(3, Math.max(0, view.tableCount - 1));
   return (
@@ -112,8 +116,12 @@ function Pile({ view, said }: { view: PistiView; said: string }) {
           </span>
         </div>
         <section
+          key={taken?.token ?? 0}
           aria-label="Yerdeki kartlar"
-          className="flex flex-col items-center gap-1"
+          className={cn(
+            "flex flex-col items-center gap-1 rounded-lg",
+            taken && (celebrate ? "fx-celebrate" : "fx-ring"),
+          )}
           data-testid="pile"
           data-count={view.tableCount}
         >
@@ -133,11 +141,12 @@ function Pile({ view, said }: { view: PistiView; said: string }) {
               ))}
               {view.tableTop ? (
                 <PlayingCard
+                  key={played?.token ?? 0}
                   code={view.tableTop}
                   size="lg"
                   label={`Yerdeki üst kart: ${cardLabel(view.tableTop)}`}
                   testId="table-top"
-                  className="relative"
+                  className={cn("relative", played && "fx-pop")}
                 />
               ) : (
                 <span className="flex aspect-[5/7] w-[calc(var(--play-card-w)*1.12)] items-center justify-center rounded-md border border-dashed border-edge text-xs text-muted">
@@ -168,6 +177,7 @@ function Breakdown({ row }: { row: PistiHandBreakdown }) {
 }
 
 export default function PistiBoard({ message, nameOf, onAction, pending }: BoardProps) {
+  const scoreFx = useFxAny(["collect", "pisti"]);
   const view = message.view;
   if (!isPistiView(view)) return <p className="text-secondary">Masa yükleniyor…</p>;
   const mine = isPistiPlayerView(view) ? view : null;
@@ -207,7 +217,11 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
                   {sideName(view, side, nameOf)}
                   {mySide === side ? " (sen)" : ""}
                 </span>
-                <span className="text-lg font-semibold tabular-nums text-fg" data-testid={`side-${side}-score`}>
+                <span
+                  key={scoreFx ? `${scoreFx.token}-${view.scores[side]}` : 0}
+                  className={cn("text-lg font-semibold tabular-nums text-fg", scoreFx && "fx-bump")}
+                  data-testid={`side-${side}-score`}
+                >
                   {view.scores[side] ?? 0}
                 </span>
               </li>

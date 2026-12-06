@@ -1,7 +1,9 @@
 import { type CardCode, cardLabel } from "@magdurlar/shared/games/cards";
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { useFx } from "@/components/game/feedback.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
+import { useFlip } from "@/lib/use-flip.ts";
 import { PlayingCard } from "./playing-card.tsx";
 import { useTwoStep } from "./use-two-step.ts";
 
@@ -42,6 +44,9 @@ export function HandFan({
   cardTestId,
 }: HandFanProps) {
   const twoStep = useTwoStep();
+  const listRef = useRef<HTMLUListElement>(null);
+  useFlip(listRef, cards.join());
+  const deal = useFx("deal");
   const [selected, setSelected] = useState<CardCode | null>(null);
   const canAct = active && !pending;
 
@@ -66,16 +71,20 @@ export function HandFan({
   return (
     <div className="flex flex-col gap-1">
       <ul
+        ref={listRef}
         aria-label={label}
         data-testid={testId}
         className="flex items-end justify-center overflow-x-auto px-3 pt-5 pb-2 [scrollbar-width:thin]"
       >
-        {cards.map((card) => {
+        {cards.map((card, index) => {
           const playable = canAct && isLegal(card);
           return (
             <li
               key={card}
+              data-flip={card}
+              style={deal ? ({ "--i": index } as CSSProperties) : undefined}
               className={cn(
+                deal && "fx-deal",
                 "min-w-[1.35rem] flex-[1_1_0] last:max-w-none last:flex-none",
                 size === "lg"
                   ? "max-w-[calc(var(--play-card-w)*1.12+0.5rem)]"

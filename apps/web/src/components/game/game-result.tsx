@@ -2,6 +2,7 @@ import type { GameStateMessage, RoomSnapshot } from "@magdurlar/shared";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn.ts";
 import { rankScores, readiness } from "@/lib/game-ui.ts";
+import { useFx } from "./feedback.tsx";
 import { ProgressMeter } from "./score-panel.tsx";
 
 /** Why a game ended, in words; unknown reasons say nothing rather than guess. */
@@ -62,13 +63,14 @@ export function GameResult({
   const hasScores = ranked.some((row) => row.score !== 0);
   const { ready, total } = readiness(room);
   const v = verdict(message);
+  const end = useFx("end");
   const reason = message.outcome?.reason ? REASON[message.outcome.reason] : undefined;
   return (
     <section
       aria-labelledby="oyun-sonucu"
       data-testid="game-result"
       data-verdict={v.tone}
-      className="flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-5"
+      className="fx-rise flex flex-col gap-3 rounded-lg bg-surface p-4 sm:p-5"
     >
       <div>
         <h2 id="oyun-sonucu" className="text-lg">
@@ -78,7 +80,15 @@ export function GameResult({
           <p className="mt-1 text-secondary">Bir oyuncu ayrıldığı için oyun sona erdi.</p>
         ) : (
           <>
-            <p className={cn("mt-1 text-xl font-semibold", v.tone === "win" ? "text-success" : "text-fg")}>{v.text}</p>
+            <p
+              className={cn(
+                "mt-1 text-xl font-semibold",
+                v.tone === "win" ? "text-success" : "text-fg",
+                end && v.tone === "win" && "fx-celebrate",
+              )}
+            >
+              {v.text}
+            </p>
             <p className="text-secondary">
               {winners.length > 0 ? (
                 <>

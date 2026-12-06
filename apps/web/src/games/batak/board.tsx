@@ -7,6 +7,7 @@ import {
   nextMinBid,
 } from "@magdurlar/shared/games/batak";
 import { type CardCode, isRedSuit, SUIT_LABEL, SUIT_SYMBOL, SUITS, type Suit } from "@magdurlar/shared/games/cards";
+import { useFx } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -59,8 +60,15 @@ function suitText(suit: Suit): string {
 
 /** The trump suit as a printed index: paper chip, big suit, written name. */
 function TrumpBadge({ suit, broken }: { suit: Suit; broken: boolean }) {
+  const fresh = useFx("trump");
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-md bg-paper px-2 py-0.5 text-sm font-semibold text-ink">
+    <span
+      key={fresh?.token ?? 0}
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md bg-paper px-2 py-0.5 text-sm font-semibold text-ink",
+        fresh && "fx-pop",
+      )}
+    >
       <span className={cn(isRedSuit(suit) && "text-red-700")}>
         Koz: {suitText(suit)}
         <span className="ml-1 text-xs font-normal">{broken ? "(kırıldı)" : "(kırılmadı)"}</span>
@@ -136,26 +144,33 @@ function TrickArea({
   nameOf: (seat: number) => string;
   bottomSeat: number;
 }) {
+  const played = useFx("play");
+  const won = useFx("trick");
   const showLast = view.trick.length === 0 && view.lastTrick !== null;
   const cards = showLast ? (view.lastTrick?.cards ?? []) : view.trick;
   const winner = showLast ? (view.lastTrick?.winner ?? null) : null;
   return (
     <section
+      key={won?.token ?? 0}
       aria-label="Ortadaki kartlar"
       data-testid="trick"
-      className="col-start-2 row-start-2 flex flex-col items-center gap-1 self-center"
+      className={cn(
+        "col-start-2 row-start-2 flex flex-col items-center gap-1 self-center rounded-lg",
+        won && "fx-ring",
+      )}
     >
       <p className="min-h-4 text-center text-xs text-secondary">
         {showLast && winner !== null ? `Son el: ${nameOf(winner)} aldı` : cards.length === 0 ? "Masa boş" : ""}
       </p>
       <div className="grid grid-cols-[repeat(3,auto)] grid-rows-[repeat(3,auto)] items-center justify-items-center gap-0.5">
-        {cards.map((t) => {
+        {cards.map((t, i) => {
           const position = seatPosition(t.seat, bottomSeat);
+          const fresh = played && !showLast && i === cards.length - 1;
           return (
             <figure
-              key={t.seat}
+              key={fresh ? `${t.seat}-${played.token}` : t.seat}
               data-seat={t.seat}
-              className={cn(TRICK_CLASS[position], TILT[position], showLast && "opacity-75", "m-0")}
+              className={cn(TRICK_CLASS[position], TILT[position], showLast && "opacity-75", "m-0", fresh && "fx-pop")}
             >
               <PlayingCard
                 code={t.card}
@@ -248,10 +263,16 @@ function AuctionBar({
   onAction: BoardProps["onAction"];
 }) {
   const auction = view.auction;
+  const bid = useFx("bid");
   const min = nextMinBid(view);
   const amounts = Array.from({ length: Math.max(0, 13 - min + 1) }, (_, i) => min + i);
   return (
-    <section aria-label="İhale" data-testid="auction-bar" className="flex flex-col gap-2 rounded-xl bg-surface p-3">
+    <section
+      key={bid?.token ?? 0}
+      aria-label="İhale"
+      data-testid="auction-bar"
+      className={cn("flex flex-col gap-2 rounded-xl bg-surface p-3", bid && "fx-ring")}
+    >
       <p className="text-sm text-secondary">
         {auction?.highestBid != null && auction.highestSeat !== null
           ? `En yüksek ihale: ${auction.highestBid} (${nameOf(auction.highestSeat)})`

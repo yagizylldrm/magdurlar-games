@@ -1,10 +1,20 @@
 import type { GameStateMessage } from "@magdurlar/shared";
 import { Volume2, VolumeX } from "lucide-react";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { audio } from "@/lib/audio.ts";
 import { deriveGameEvents, type GameEvent, soundFor } from "@/lib/game-events.ts";
 import { prefsStore, useMotion, usePrefs } from "@/lib/prefs.ts";
+import { useSlide } from "@/lib/use-flip.ts";
 
 /** How long a batch of events stays visible to the board (longest effect is about 700 ms). */
 const BATCH_MS = 900;
@@ -115,6 +125,20 @@ export function useFx<T extends GameEvent["type"]>(
   return event ? { event, token: batch.token } : null;
 }
 
+/** The first current event whose type is in `types` (and motion is allowed), with the batch token. */
+export function useFxAny(types: readonly GameEvent["type"][]): { event: GameEvent; token: number } | null {
+  const { batch, motion } = useContext(FeedbackContext);
+  if (!motion) return null;
+  const event = batch.events.find((e) => types.includes(e.type));
+  return event ? { event, token: batch.token } : null;
+}
+
+/** The batch token while any confirmed event is current (and motion is allowed), else null. */
+export function useFxToken(): number | null {
+  const { batch, motion } = useContext(FeedbackContext);
+  return motion && batch.events.length > 0 ? batch.token : null;
+}
+
 /** Whether nonessential motion is allowed right now. */
 export function useFxEnabled(): boolean {
   return useContext(FeedbackContext).motion;
@@ -143,4 +167,60 @@ export function SoundToggle() {
       {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
     </Button>
   );
+}
+
+/**
+ * Board piece effects, rendered inside the element that holds the squares (cells carry `data-square`):
+ * slides the moved piece from its origin, flashes a capture, bumps a promoted or crowned piece and the
+ * checked king (`data-check`). `square` maps an event square to its data-square value.
+ */
+export function PieceEffects({ square = (s: string) => s }: { square?: (s: string) => string }) {
+  const marker = useRef<HTMLSpanElement>(null);
+  const root = useMemo(
+    () => ({
+      get current() {
+        return marker.current?.parentElement ?? null;
+      },
+    }),
+    [],
+  );
+  const move = useFx("move");
+  const capture = useFx("capture");
+  const crown = useFxAny(["promote", "king"]);
+  const check = useFx("check");
+  const from = move?.event.from ? square(move.event.from) : null;
+  const to = move?.event.to ? square(move.event.to) : null;
+  useSlide(root, move?.token ?? null, from, to);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one flash per confirmed batch
+  useLayoutEffect(() => {
+    const parent = root.current;
+    if (!parent || !to) return;
+    const cell = parent.querySelector<HTMLElement>(`[data-square="${to}"]`);
+    const piece = cell?.querySelector<HTMLElement | SVGElement>(":scope > :not(.absolute)");
+    const runs: Animation[] = [];
+    if (capture && cell?.animate)
+      runs.push(
+        cell.animate([{ filter: "brightness(1.9)" }, { filter: "none" }], { duration: 320, easing: "ease-out" }),
+      );
+    if (crown && piece?.animate)
+      runs.push(
+        piece.animate([{ transform: "scale(1)" }, { transform: "scale(1.4)" }, { transform: "scale(1)" }], {
+          duration: 520,
+          easing: "ease-out",
+        }),
+      );
+    const king = check ? parent.querySelector<HTMLElement>("[data-check]") : null;
+    const kingPiece = king?.querySelector<HTMLElement | SVGElement>(":scope > :not(.absolute)");
+    if (kingPiece?.animate)
+      runs.push(
+        kingPiece.animate([{ transform: "scale(1)" }, { transform: "scale(1.3)" }, { transform: "scale(1)" }], {
+          duration: 420,
+          easing: "ease-out",
+        }),
+      );
+    return () => {
+      for (const r of runs) r.cancel();
+    };
+  }, [move?.token, capture?.token, crown?.token, check?.token]);
+  return <span ref={marker} hidden aria-hidden="true" />;
 }

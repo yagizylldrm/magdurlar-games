@@ -214,20 +214,20 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <p className="sr-only" role="status" aria-live="polite">
-        {announcement}
-      </p>
-      {playing ? <GameHeader room={room} game={game} /> : <RoomHeader room={room} game={game} />}
-      {showResult && message ? (
-        <GameResult message={message} nameOf={nameOf} room={room}>
-          <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />
-        </GameResult>
-      ) : null}
-      {playing && message ? (
-        <GameStage
-          board={
-            <FeedbackProvider message={message} mySeat={message.seat} actionError={actionError}>
+    <FeedbackProvider message={message} mySeat={message?.seat ?? null} actionError={actionError}>
+      <div className="flex flex-col gap-5">
+        <p className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </p>
+        {playing ? <GameHeader room={room} game={game} /> : <RoomHeader room={room} game={game} />}
+        {showResult && message ? (
+          <GameResult message={message} nameOf={nameOf} room={room}>
+            <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />
+          </GameResult>
+        ) : null}
+        {playing && message ? (
+          <GameStage
+            board={
               <PresenceProvider online={onlineOf}>
                 <section aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
                   <h2 id="oyun-masasi" className="sr-only">
@@ -246,18 +246,18 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
                   ) : null}
                 </section>
               </PresenceProvider>
-            </FeedbackProvider>
-          }
-          aside={boardFor(message.gameId) ? undefined : <PlayerStrip room={room} myId={myId} />}
-        />
-      ) : (
-        <WaitingTable room={room} game={game} myId={myId} heading="Masa" />
-      )}
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-        {showResult ? null : <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />}
-        {isOwner && room.status === "WAITING" ? <Settings room={room} game={game} live={live} /> : null}
+            }
+            aside={boardFor(message.gameId) ? undefined : <PlayerStrip room={room} myId={myId} />}
+          />
+        ) : (
+          <WaitingTable room={room} game={game} myId={myId} heading="Masa" />
+        )}
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+          {showResult ? null : <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />}
+          {isOwner && room.status === "WAITING" ? <Settings room={room} game={game} live={live} /> : null}
+        </div>
       </div>
-    </div>
+    </FeedbackProvider>
   );
 }
 
