@@ -16,12 +16,12 @@ interface FaceProps {
 
 function CardFace({ code, size }: FaceProps) {
   const { suit, rank } = parseCard(code);
-  const tone = isRedSuit(suit) ? "text-red-700" : "text-felt-950";
+  const tone = isRedSuit(suit) ? "text-red-700" : "text-ink";
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "flex flex-col justify-between rounded-md border border-cream-500 bg-cream-50 p-1 font-semibold shadow-sm",
+        "flex flex-col justify-between rounded-md border border-paper-edge bg-paper p-1 font-semibold shadow-sm",
         SIZE[size],
         tone,
       )}
@@ -44,7 +44,7 @@ function CardBack({ size }: { size: CardSize }) {
     <span
       aria-hidden="true"
       className={cn(
-        "block rounded-md border border-brass-500 bg-felt-700 bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,rgb(194_142_53/0.35)_4px,rgb(194_142_53/0.35)_6px)] shadow-sm",
+        "block rounded-md border border-accent-dim bg-table bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,rgb(144_183_215/0.35)_4px,rgb(144_183_215/0.35)_6px)] shadow-sm",
         SIZE[size],
       )}
     />
@@ -98,7 +98,7 @@ export function PlayingCard({
         data-testid={testId}
         className={cn(
           "rounded-md transition-transform motion-safe:duration-150 enabled:hover:-translate-y-1 enabled:focus-visible:-translate-y-1 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transform-none",
-          selected && "-translate-y-2 ring-2 ring-brass-300",
+          selected && "-translate-y-2 ring-2 ring-accent",
           className,
         )}
       >

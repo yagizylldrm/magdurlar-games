@@ -58,14 +58,14 @@ function SeatBox({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-1 rounded-md border border-line bg-felt-900 px-3 py-2 text-sm",
-        active && "border-brass-400",
+        "flex flex-col items-center gap-1 rounded-md border border-line bg-canvas px-3 py-2 text-sm",
+        active && "border-accent",
         className,
       )}
       aria-current={active ? "true" : undefined}
       data-testid={`seat-${seat}`}
     >
-      <span className={active ? "font-medium text-brass-300" : "text-cream-100"}>
+      <span className={active ? "font-medium text-accent" : "text-fg"}>
         {nameOf(seat)}
         {view.dealer === seat ? " · dağıtan" : ""}
       </span>
@@ -81,14 +81,14 @@ function Breakdown({ row }: { row: PistiHandBreakdown }) {
       <td className="px-2 py-1 text-right">{row.cardPoints}</td>
       <td className="px-2 py-1 text-right">{row.majority}</td>
       <td className="px-2 py-1 text-right">{row.pisti + row.valePisti}</td>
-      <td className="px-2 py-1 text-right font-medium text-cream-50">{row.total}</td>
+      <td className="px-2 py-1 text-right font-medium text-fg">{row.total}</td>
     </>
   );
 }
 
 export default function PistiBoard({ message, nameOf, onAction, pending }: BoardProps) {
   const view = message.view;
-  if (!isPistiView(view)) return <p className="text-cream-300">Masa yükleniyor…</p>;
+  if (!isPistiView(view)) return <p className="text-secondary">Masa yükleniyor…</p>;
   const mine = isPistiPlayerView(view) ? view : null;
   const mySeat = mine ? mine.seat : null;
   const myTurn = mySeat !== null && view.turn === mySeat && message.status === "ACTIVE";
@@ -99,7 +99,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
 
   return (
     <div className="flex flex-col gap-5" data-testid="pisti-board" data-version={message.version}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-cream-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
         <span>
           {view.handNumber}. el · Hedef {view.targetScore} · Dağıtan {nameOf(view.dealer)}
           {view.seatCount === 4 ? (view.partners ? " · Eşli" : " · Tekli") : ""}
@@ -110,7 +110,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
       <p
         role="status"
         aria-live="polite"
-        className="min-h-6 text-center text-lg font-semibold text-brass-300"
+        className="min-h-6 text-center text-lg font-semibold text-accent"
         data-testid="pisti-announcement"
       >
         {said ? <span className="inline-block motion-safe:animate-pulse">{said}</span> : null}
@@ -132,7 +132,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
 
         <section
           aria-label="Yerdeki kartlar"
-          className="col-start-2 row-start-2 flex flex-col items-center gap-2 rounded-lg border border-line bg-felt-950 p-4"
+          className="col-start-2 row-start-2 flex flex-col items-center gap-2 rounded-lg border border-line bg-canvas p-4"
           data-testid="pile"
           data-count={view.tableCount}
         >
@@ -148,12 +148,12 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
                 testId="table-top"
               />
             ) : (
-              <span className="flex h-24 w-16 items-center justify-center rounded-md border border-dashed border-line text-xs text-cream-500">
+              <span className="flex h-24 w-16 items-center justify-center rounded-md border border-dashed border-line text-xs text-muted">
                 Boş
               </span>
             )}
           </div>
-          <p className="text-xs text-cream-500">
+          <p className="text-xs text-muted">
             Yerde <span data-testid="table-count">{view.tableCount}</span> kart · Destede{" "}
             <span data-testid="stock-count">{view.stockCount}</span> kart
           </p>
@@ -162,7 +162,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
 
       {mine ? (
         <div className="flex flex-col gap-2">
-          <h3 className="text-sm text-cream-500">Elindeki kartlar</h3>
+          <h3 className="text-sm text-muted">Elindeki kartlar</h3>
           <CardRow
             cards={mine.hand}
             label="Elindeki kartlar"
@@ -175,21 +175,21 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
         </div>
       ) : null}
 
-      <section aria-label="Puan durumu" className="rounded-lg border border-line bg-felt-900 p-4" data-testid="scores">
-        <h3 className="mb-2 text-sm font-medium text-cream-100">Puanlar</h3>
+      <section aria-label="Puan durumu" className="rounded-lg border border-line bg-canvas p-4" data-testid="scores">
+        <h3 className="mb-2 text-sm font-medium text-fg">Puanlar</h3>
         <ul className="grid gap-2 sm:grid-cols-2">
           {sides.map((side) => (
             <li
               key={side}
-              className="flex items-center justify-between rounded-md bg-felt-800 px-3 py-2 text-sm"
+              className="flex items-center justify-between rounded-md bg-surface px-3 py-2 text-sm"
               data-testid={`side-${side}`}
             >
-              <span className="text-cream-100">
+              <span className="text-fg">
                 {sideName(view, side, nameOf)}
                 {mySeat !== null && view.sideOfSeat[mySeat] === side ? " (sen)" : ""}
               </span>
-              <span className="text-cream-300">
-                <span className="font-semibold text-cream-50" data-testid={`side-${side}-score`}>
+              <span className="tabular-nums text-secondary">
+                <span className="font-semibold text-fg" data-testid={`side-${side}-score`}>
                   {view.scores[side] ?? 0}
                 </span>{" "}
                 puan · {view.capturedCounts[side] ?? 0} kart · {view.pistis[side]?.normal ?? 0} pişti
@@ -200,10 +200,10 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
         </ul>
 
         {view.lastHand ? (
-          <table className="mt-4 w-full text-sm text-cream-300" data-testid="last-hand">
-            <caption className="mb-1 text-left text-xs text-cream-500">{view.lastHand.handNumber}. elin dökümü</caption>
+          <table className="mt-4 w-full text-sm tabular-nums text-secondary" data-testid="last-hand">
+            <caption className="mb-1 text-left text-xs text-muted">{view.lastHand.handNumber}. elin dökümü</caption>
             <thead>
-              <tr className="text-xs text-cream-500">
+              <tr className="text-xs text-muted">
                 <th scope="col" className="px-2 py-1 text-left">
                   Taraf
                 </th>
@@ -228,7 +228,7 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
               {view.lastHand.sides.map((row, side) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: sides are positional and stable
                 <tr key={side} className="border-t border-line">
-                  <th scope="row" className="px-2 py-1 text-left font-normal text-cream-100">
+                  <th scope="row" className="px-2 py-1 text-left font-normal text-fg">
                     {sideName(view, side, nameOf)}
                   </th>
                   <Breakdown row={row} />

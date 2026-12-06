@@ -21,7 +21,7 @@ import { PieceIcon } from "./pieces.tsx";
 
 export default function SatrancBoard(props: BoardProps): JSX.Element {
   const view = props.message.view;
-  if (!isSatrancView(view)) return <p className="text-cream-300">Satranç masası yüklenemedi.</p>;
+  if (!isSatrancView(view)) return <p className="text-secondary">Satranç masası yüklenemedi.</p>;
   return <ChessTable {...props} view={view} />;
 }
 
@@ -92,7 +92,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-testid="satranc-table">
       <div className="flex w-full max-w-lg flex-col gap-2">
-        <div className="flex items-center justify-between text-sm text-cream-300">
+        <div className="flex items-center justify-between text-sm text-secondary">
           <PlayerLabel seat={top} white={view.white} nameOf={nameOf} mySeat={mySeat} active={activeSeat === top} />
           <TurnIndicator message={message} activeSeat={activeSeat} nameOf={nameOf} />
         </div>
@@ -128,10 +128,10 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
                 onClick={() => clickSquare(index)}
                 className={cn(
                   "relative flex aspect-square items-center justify-center p-[6%] disabled:cursor-default motion-safe:transition-colors",
-                  dark ? "bg-felt-600" : "bg-cream-300",
-                  last.includes(index) && (dark ? "bg-brass-500" : "bg-brass-300"),
-                  index === checkedKing && "bg-danger-500",
-                  selected === index && "ring-4 ring-inset ring-brass-400",
+                  dark ? "bg-table" : "bg-paper-dim",
+                  last.includes(index) && (dark ? "bg-accent-dim" : "bg-accent"),
+                  index === checkedKing && "bg-check",
+                  selected === index && "ring-4 ring-inset ring-accent",
                 )}
               >
                 {piece ? <PieceIcon piece={piece} /> : null}
@@ -139,8 +139,8 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "absolute rounded-full bg-felt-950/40",
-                      piece ? "inset-1 bg-transparent ring-4 ring-felt-950/40" : "size-1/4",
+                      "absolute rounded-full bg-ink/40",
+                      piece ? "inset-1 bg-transparent ring-4 ring-ink/40" : "size-1/4",
                     )}
                   />
                 ) : null}
@@ -149,7 +149,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
             );
           })}
         </section>
-        <div className="flex items-center justify-between text-sm text-cream-300">
+        <div className="flex items-center justify-between text-sm text-secondary">
           <PlayerLabel
             seat={bottom}
             white={view.white}
@@ -157,7 +157,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
             mySeat={mySeat}
             active={activeSeat === bottom}
           />
-          {view.check && live ? <span className="font-medium text-danger-300">Şah!</span> : null}
+          {view.check && live ? <span className="font-medium text-danger">Şah!</span> : null}
         </div>
         <ResultBanner message={message} view={view} nameOf={nameOf} />
       </div>
@@ -206,7 +206,7 @@ function PlayerLabel({
   active: boolean;
 }) {
   return (
-    <span className={active ? "font-medium text-brass-300" : "text-cream-100"} data-testid="chess-player">
+    <span className={active ? "font-medium text-accent" : "text-fg"} data-testid="chess-player">
       {seat === white ? "Beyaz" : "Siyah"}: {nameOf(seat)}
       {seat === mySeat ? " (sen)" : ""}
     </span>
@@ -218,7 +218,7 @@ function Coordinates({ index, flipped, dark }: { index: number; flipped: boolean
   const rank = index >> 3;
   const showFile = rank === (flipped ? 7 : 0);
   const showRank = file === (flipped ? 7 : 0);
-  const tone = dark ? "text-cream-300" : "text-felt-700";
+  const tone = dark ? "text-muted" : "text-ink-soft";
   return (
     <>
       {showRank ? (
@@ -246,15 +246,19 @@ function MoveList({ view }: { view: SatrancPublicView }) {
     }
   });
   return (
-    <section className="rounded-lg border border-line bg-felt-950 p-3" aria-labelledby="satranc-hamleler">
-      <h3 id="satranc-hamleler" className="text-sm text-cream-500">
+    <section className="rounded-lg border border-line bg-canvas p-3" aria-labelledby="satranc-hamleler">
+      <h3 id="satranc-hamleler" className="text-sm text-muted">
         Hamleler
       </h3>
-      <ol className="mt-2 max-h-64 overflow-y-auto font-mono text-sm" data-testid="move-list">
-        {rows.length === 0 ? <li className="text-cream-500">Henüz hamle yok.</li> : null}
+      <ol className="mt-2 max-h-64 overflow-y-auto tabular-nums text-sm" data-testid="move-list">
+        {rows.length === 0 ? <li className="text-muted">Henüz hamle yok.</li> : null}
         {rows.map((row) => (
-          <li key={row.no} className="grid grid-cols-[2.5rem_1fr_1fr] gap-1 text-cream-100" data-testid="move-row">
-            <span className="text-cream-500">{row.no}.</span>
+          <li
+            key={row.no}
+            className="grid grid-cols-[2.5rem_1fr_1fr] gap-1 tabular-nums text-fg"
+            data-testid="move-row"
+          >
+            <span className="text-muted">{row.no}.</span>
             <span>{row.white}</span>
             <span>{row.black ?? ""}</span>
           </li>
@@ -289,13 +293,10 @@ function Controls({
   // A draw confirmation opened before an offer arrived is no longer valid once one is pending.
   const step: Confirm = confirm === "draw" && offerBy !== null ? null : confirm;
   return (
-    <section
-      className="flex flex-col gap-3 rounded-lg border border-line bg-felt-900 p-3"
-      aria-label="Oyun kontrolleri"
-    >
+    <section className="flex flex-col gap-3 rounded-lg border border-line bg-canvas p-3" aria-label="Oyun kontrolleri">
       {offerBy !== null && offerBy !== mySeat ? (
         <div className="flex flex-col gap-2" data-testid="draw-offer">
-          <p className="text-sm text-cream-100">{nameOf(offerBy)} beraberlik teklif ediyor.</p>
+          <p className="text-sm text-fg">{nameOf(offerBy)} beraberlik teklif ediyor.</p>
           <div className="flex gap-2">
             <Button size="sm" disabled={pending} onClick={() => send({ type: "respondDraw", accept: true })}>
               Kabul et
@@ -311,7 +312,7 @@ function Controls({
           </div>
         </div>
       ) : null}
-      {offerBy === mySeat ? <p className="text-sm text-cream-300">Beraberlik teklifin yanıt bekliyor.</p> : null}
+      {offerBy === mySeat ? <p className="text-sm text-secondary">Beraberlik teklifin yanıt bekliyor.</p> : null}
 
       {step === null ? (
         <div className="flex flex-wrap gap-2">
@@ -326,7 +327,7 @@ function Controls({
         </div>
       ) : (
         <fieldset className="flex flex-col gap-2" data-testid="confirm">
-          <legend className="text-sm text-cream-100">
+          <legend className="text-sm text-fg">
             {step === "resign" ? "Teslim olmak istediğine emin misin?" : "Rakibine beraberlik teklif edilsin mi?"}
           </legend>
           <div className="flex gap-2">
@@ -365,18 +366,18 @@ function PromotionDialog({
     first.current?.focus();
   }, []);
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-felt-950/70 p-4">
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-canvas/70 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         data-testid="promotion-dialog"
-        className="flex flex-col gap-3 rounded-lg border border-line bg-felt-800 p-4"
+        className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4"
         onKeyDown={(e) => {
           if (e.key === "Escape") onCancel();
         }}
       >
-        <h3 id={titleId} className="text-cream-50">
+        <h3 id={titleId} className="text-fg">
           Piyon hangi taşa terfi etsin?
         </h3>
         <div className="flex gap-2">
@@ -391,7 +392,7 @@ function PromotionDialog({
                 aria-label={`${promotionLabel(p)} seç`}
                 data-testid={`promote-${p}`}
                 onClick={() => onPick(p)}
-                className="flex size-16 flex-col items-center justify-center rounded-md border border-line bg-cream-300 p-1 hover:bg-brass-300"
+                className="flex size-16 flex-col items-center justify-center rounded-md border border-line bg-paper-dim p-1 hover:bg-accent"
               >
                 <PieceIcon piece={piece} />
               </button>
@@ -428,7 +429,7 @@ function ResultBanner({
       role="status"
       data-testid="chess-result"
       data-reason={reason}
-      className="rounded-md border border-brass-500/60 bg-felt-800 px-3 py-2 text-cream-50"
+      className="rounded-md border border-accent/60 bg-surface px-3 py-2 text-fg"
     >
       {text}
     </p>

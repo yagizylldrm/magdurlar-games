@@ -17,7 +17,7 @@ export default function OkeyOptions({ gameId, value, onChange, disabled }: Optio
     const startingPoints = pick(OKEY_STARTING_POINTS, value.startingPoints, DEFAULT_STARTING_POINTS);
     return (
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-points`} className="text-sm font-medium text-cream-100">
+        <label htmlFor={`${id}-points`} className="text-sm font-medium text-fg">
           Başlangıç puanı
         </label>
         <select
@@ -48,12 +48,12 @@ export default function OkeyOptions({ gameId, value, onChange, disabled }: Optio
             checked={pairs}
             disabled={disabled}
             onChange={(e) => onChange({ pairs: e.target.checked, hands })}
-            className="accent-brass-400"
+            className="accent-accent"
           />
           <label htmlFor={`${id}-pairs`}>Eşli (karşılıklı ortak)</label>
         </div>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-hands`} className="text-sm font-medium text-cream-100">
+          <label htmlFor={`${id}-hands`} className="text-sm font-medium text-fg">
             El sayısı
           </label>
           <select

@@ -15,7 +15,7 @@ function SkipLink() {
   return (
     <a
       href="#ana-icerik"
-      className="sr-only rounded-md bg-brass-400 px-4 py-2 text-felt-950 focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50"
+      className="sr-only rounded-md bg-accent px-4 py-2 text-canvas focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50"
     >
       İçeriğe atla
     </a>
@@ -26,11 +26,11 @@ function Frame({ header, children }: { header: ReactNode; children: ReactNode })
   return (
     <div className="flex min-h-dvh flex-col">
       <SkipLink />
-      <header className="border-b border-line bg-felt-900">{header}</header>
+      <header className="border-b border-line bg-canvas">{header}</header>
       <main id="ana-icerik" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         {children}
       </main>
-      <footer className="border-t border-line px-4 py-6 text-center text-xs text-cream-500">
+      <footer className="border-t border-line px-4 py-6 text-center text-xs text-muted">
         Mağdurlar Oyun · açık kaynak, kendi sunucumuzda
       </footer>
     </div>
@@ -47,17 +47,17 @@ export function PublicLayout() {
           <Brand />
           <nav aria-label="Hesap" className="flex items-center gap-2">
             {me.data ? (
-              <Link to="/lobi" className="text-sm font-medium text-brass-300 hover:text-brass-300/80">
+              <Link to="/lobi" className="text-sm font-medium text-accent hover:text-accent/80">
                 Lobiye git
               </Link>
             ) : (
               <>
-                <Link to="/giris" className="rounded-md px-3 py-2 text-sm text-cream-300 hover:text-cream-50">
+                <Link to="/giris" className="rounded-md px-3 py-2 text-sm text-secondary hover:text-fg">
                   Giriş yap
                 </Link>
                 <Link
                   to="/kayit"
-                  className="rounded-md bg-brass-400 px-3 py-2 text-sm font-medium text-felt-950 hover:bg-brass-300"
+                  className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-canvas hover:bg-accent-hover"
                 >
                   Kayıt ol
                 </Link>
@@ -82,14 +82,14 @@ const STATUS_TEXT: Record<ConnectionStatus, string> = {
 function ConnectionDot() {
   const { status } = useSocket();
   return (
-    <span className="flex items-center gap-1.5 text-xs text-cream-500" title={STATUS_TEXT[status]}>
+    <span className="flex items-center gap-1.5 text-xs text-muted" title={STATUS_TEXT[status]}>
       <span
         aria-hidden="true"
         className={cn(
           "size-2 rounded-full",
-          status === "connected" && "bg-ok-500",
-          (status === "connecting" || status === "reconnecting") && "animate-pulse bg-brass-400",
-          status === "offline" && "bg-danger-500",
+          status === "connected" && "bg-success",
+          (status === "connecting" || status === "reconnecting") && "animate-pulse bg-accent",
+          status === "offline" && "bg-danger",
         )}
       />
       <span className="sr-only sm:not-sr-only">{STATUS_TEXT[status]}</span>
@@ -142,7 +142,7 @@ export function AppLayout() {
                 className={({ isActive }) =>
                   cn(
                     "rounded-md px-3 py-2 text-sm font-medium",
-                    isActive ? "bg-felt-700 text-cream-50" : "text-cream-300 hover:text-cream-50",
+                    isActive ? "bg-table text-fg" : "text-secondary hover:text-fg",
                   )
                 }
               >
@@ -152,7 +152,7 @@ export function AppLayout() {
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <ConnectionDot />
-            <span className="hidden max-w-40 truncate text-sm text-cream-300 sm:inline">{me.data?.displayName}</span>
+            <span className="hidden max-w-40 truncate text-sm text-secondary sm:inline">{me.data?.displayName}</span>
             <Button variant="ghost" size="sm" onClick={() => logout.mutate()} busy={logout.isPending}>
               <LogOut aria-hidden="true" />
               Çıkış
@@ -164,7 +164,7 @@ export function AppLayout() {
       {status === "reconnecting" || status === "offline" ? (
         <div
           role="status"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-brass-500/50 bg-brass-400/10 px-4 py-3 text-sm text-brass-300"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-warning"
         >
           <span>
             {status === "reconnecting"

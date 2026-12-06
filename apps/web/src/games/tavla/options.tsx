@@ -33,7 +33,7 @@ export default function TavlaOptions({ value, onChange, disabled }: OptionsProps
           </option>
         ))}
       </select>
-      <p className="text-xs text-cream-500">Oyun 1 puan, mars 2 puan. Puana ilk ulaşan maçı kazanır.</p>
+      <p className="text-xs text-muted">Oyun 1 puan, mars 2 puan. Puana ilk ulaşan maçı kazanır.</p>
     </div>
   );
 }

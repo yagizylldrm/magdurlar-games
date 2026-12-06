@@ -10,11 +10,11 @@ export function GameCard({ game, action }: { game: GameListItem; action?: ReactN
   const Icon = ICON[game.category];
   return (
     <article
-      className="flex h-full flex-col gap-4 rounded-lg border border-line bg-felt-800 p-5"
+      className="flex h-full flex-col gap-4 rounded-lg border border-line bg-surface p-5"
       data-testid={`game-${game.id}`}
     >
       <div className="flex items-start justify-between gap-3">
-        <span className="grid size-10 place-items-center rounded-md bg-felt-700 text-brass-300">
+        <span className="grid size-10 place-items-center rounded-md bg-table text-accent">
           <Icon className="size-5" aria-hidden="true" />
         </span>
         {game.available ? (
@@ -24,10 +24,10 @@ export function GameCard({ game, action }: { game: GameListItem; action?: ReactN
         )}
       </div>
       <div className="flex flex-1 flex-col gap-1.5">
-        <h3 className="font-display text-xl text-cream-50">{game.name}</h3>
-        <p className="text-sm text-cream-300">{game.description}</p>
+        <h3 className="font-semibold text-xl text-fg">{game.name}</h3>
+        <p className="text-sm text-secondary">{game.description}</p>
       </div>
-      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-cream-500">
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         <div>
           <dt className="sr-only">Tür</dt>
           <dd>{CATEGORY_LABEL[game.category]}</dd>

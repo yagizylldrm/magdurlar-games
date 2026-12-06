@@ -5,10 +5,10 @@ import { cn } from "@/lib/cn.ts";
 const badgeVariants = cva("inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium", {
   variants: {
     tone: {
-      neutral: "bg-felt-700 text-cream-300",
-      brass: "bg-brass-400/15 text-brass-300",
-      ok: "bg-ok-500/20 text-ok-300",
-      danger: "bg-danger-500/20 text-danger-300",
+      neutral: "bg-table text-secondary",
+      brass: "bg-accent/15 text-accent",
+      ok: "bg-success/20 text-success",
+      danger: "bg-danger/20 text-danger",
     },
   },
   defaultVariants: { tone: "neutral" },

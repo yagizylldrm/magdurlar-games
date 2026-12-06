@@ -16,10 +16,10 @@ function AuthCard({ title, intro, children }: { title: string; intro: ReactNode;
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <h1 className="font-display text-3xl text-cream-50">{title}</h1>
-        <p className="text-cream-300">{intro}</p>
+        <h1 className="font-semibold text-3xl text-fg">{title}</h1>
+        <p className="text-secondary">{intro}</p>
       </div>
-      <div className="rounded-lg border border-line bg-felt-800 p-6">{children}</div>
+      <div className="rounded-lg border border-line bg-surface p-6">{children}</div>
     </div>
   );
 }
@@ -71,7 +71,7 @@ export function LoginPage() {
       intro={
         <>
           Hesabın yok mu?{" "}
-          <Link to="/kayit" className="text-brass-300 underline underline-offset-4">
+          <Link to="/kayit" className="text-accent underline underline-offset-4">
             Kayıt ol
           </Link>
         </>
@@ -150,7 +150,7 @@ export function RegisterPage() {
     return (
       <AuthCard title="Kayıt ol" intro="Yeni hesap açılışı şu anda kapalı.">
         <Notice>Kayıtlar yönetici tarafından kapatıldı. Hesabınız varsa giriş yapabilirsiniz.</Notice>
-        <Link to="/giris" className="mt-4 inline-block text-brass-300 underline underline-offset-4">
+        <Link to="/giris" className="mt-4 inline-block text-accent underline underline-offset-4">
           Giriş yap
         </Link>
       </AuthCard>
@@ -191,7 +191,7 @@ export function RegisterPage() {
       intro={
         <>
           Zaten hesabın var mı?{" "}
-          <Link to="/giris" className="text-brass-300 underline underline-offset-4">
+          <Link to="/giris" className="text-accent underline underline-offset-4">
             Giriş yap
           </Link>
         </>

@@ -21,13 +21,13 @@ export function LandingPage() {
     <div className="flex flex-col gap-16 sm:gap-20">
       <section className="grid gap-10 pt-4 lg:grid-cols-[1.2fr_1fr] lg:items-end">
         <div className="flex flex-col gap-6">
-          <p className="text-sm font-medium tracking-wide text-brass-300 uppercase">Okey · Tavla · Batak · Pişti</p>
-          <h1 className="font-display text-4xl leading-tight text-cream-50 sm:text-6xl">
+          <p className="text-sm font-medium tracking-wide text-accent uppercase">Okey · Tavla · Batak · Pişti</p>
+          <h1 className="font-semibold text-4xl leading-tight text-fg sm:text-6xl">
             Masaya otur,
             <br />
             el dağıtılsın.
           </h1>
-          <p className="max-w-xl text-lg text-cream-300">
+          <p className="max-w-xl text-lg text-secondary">
             Mağdurlar; okey, tavla, batak ve pişti gibi sevdiğimiz oyunları arkadaşlarla çevrim içi oynamak için
             kurduğumuz açık kaynak bir masa. Reklam yok, takip yok, kendi sunucumuzda.
           </p>
@@ -35,7 +35,7 @@ export function LandingPage() {
             {signedIn ? (
               <Link
                 to="/lobi"
-                className="inline-flex h-12 items-center gap-2 rounded-md bg-brass-400 px-6 font-medium text-felt-950 hover:bg-brass-300"
+                className="inline-flex h-12 items-center gap-2 rounded-md bg-accent px-6 font-medium text-canvas hover:bg-accent-hover"
               >
                 Lobiye git <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
@@ -43,13 +43,13 @@ export function LandingPage() {
               <>
                 <Link
                   to="/kayit"
-                  className="inline-flex h-12 items-center rounded-md bg-brass-400 px-6 font-medium text-felt-950 hover:bg-brass-300"
+                  className="inline-flex h-12 items-center rounded-md bg-accent px-6 font-medium text-canvas hover:bg-accent-hover"
                 >
                   Hesap oluştur
                 </Link>
                 <Link
                   to="/giris"
-                  className="inline-flex h-12 items-center rounded-md border border-line bg-felt-800 px-6 font-medium text-cream-50 hover:bg-felt-700"
+                  className="inline-flex h-12 items-center rounded-md border border-line bg-surface px-6 font-medium text-fg hover:bg-table"
                 >
                   Giriş yap
                 </Link>
@@ -59,13 +59,13 @@ export function LandingPage() {
         </div>
         <ol className="grid gap-px overflow-hidden rounded-lg border border-line bg-line">
           {STEPS.map((step, index) => (
-            <li key={step.title} className="flex gap-4 bg-felt-800 p-5">
-              <span className="font-display text-2xl text-brass-300" aria-hidden="true">
+            <li key={step.title} className="flex gap-4 bg-surface p-5">
+              <span className="font-semibold text-2xl text-accent" aria-hidden="true">
                 {index + 1}
               </span>
               <div>
-                <h2 className="font-medium text-cream-50">{step.title}</h2>
-                <p className="mt-1 text-sm text-cream-300">{step.text}</p>
+                <h2 className="font-medium text-fg">{step.title}</h2>
+                <p className="mt-1 text-sm text-secondary">{step.text}</p>
               </div>
             </li>
           ))}
@@ -74,10 +74,10 @@ export function LandingPage() {
 
       <section aria-labelledby="oyunlar-baslik" className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 id="oyunlar-baslik" className="font-display text-2xl text-cream-50 sm:text-3xl">
+          <h2 id="oyunlar-baslik" className="font-semibold text-2xl text-fg sm:text-3xl">
             Masadaki oyunlar
           </h2>
-          <p className="text-sm text-cream-500">Oyunlar hazır oldukça açılıyor. Altyapı ve lobi şimdiden çalışıyor.</p>
+          <p className="text-sm text-muted">Oyunlar hazır oldukça açılıyor. Altyapı ve lobi şimdiden çalışıyor.</p>
         </div>
         {games.data ? (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -90,7 +90,7 @@ export function LandingPage() {
               ))}
           </ul>
         ) : (
-          <p className="text-cream-500">{games.isError ? "Oyun listesi yüklenemedi." : "Oyunlar yükleniyor…"}</p>
+          <p className="text-muted">{games.isError ? "Oyun listesi yüklenemedi." : "Oyunlar yükleniyor…"}</p>
         )}
       </section>
     </div>

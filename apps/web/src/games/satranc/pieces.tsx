@@ -29,7 +29,7 @@ const TIPS: Record<string, [number, number][]> = {
 export function PieceIcon({ piece, className }: { piece: SatrancPiece; className?: string }) {
   const type = piece.toLowerCase();
   const white = pieceColor(piece) === "w";
-  const tone = white ? "fill-cream-50 stroke-felt-950" : "fill-felt-950 stroke-cream-100";
+  const tone = white ? "fill-paper stroke-ink" : "fill-ink stroke-paper";
   return (
     <svg viewBox="0 0 45 45" aria-hidden="true" focusable="false" className={cn("size-full", className)}>
       <g className={tone} strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round">
@@ -39,7 +39,7 @@ export function PieceIcon({ piece, className }: { piece: SatrancPiece; className
         {(TIPS[type] ?? []).map(([cx, cy]) => (
           <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={type === "p" ? 5 : 2.5} />
         ))}
-        {type === "n" ? <circle cx={20} cy={15} r={1} className={white ? "fill-felt-950" : "fill-cream-100"} /> : null}
+        {type === "n" ? <circle cx={20} cy={15} r={1} className={white ? "fill-ink" : "fill-paper"} /> : null}
       </g>
     </svg>
   );

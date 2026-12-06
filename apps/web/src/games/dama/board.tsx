@@ -100,7 +100,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
   const myColor: DamaColor | null = mySeat === null || !view ? null : mySeat === view.white ? "white" : "black";
   const order = useMemo(() => displayOrder(myColor === "black"), [myColor]);
 
-  if (!view) return <p className="text-cream-300">Oyun durumu okunamadı.</p>;
+  if (!view) return <p className="text-secondary">Oyun durumu okunamadı.</p>;
 
   const moves: DamaLegalMove[] = myTurn ? view.legalMoves : [];
   const candidates = selection.length > 0 ? moves.filter((m) => startsWith(m.path, selection)) : [];
@@ -137,7 +137,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
 
   return (
     <div className="flex flex-col gap-4" data-testid="dama-board">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-cream-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
         <span>
           {COLOR_NAME.white}: {nameOf(whiteSeat)}
           {whiteSeat === mySeat ? " (sen)" : ""} · {COLOR_NAME.black}: {nameOf(blackSeat)}
@@ -181,12 +181,12 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                 onClick={() => onSquare(square)}
                 className={cn(
                   "relative flex aspect-square items-center justify-center motion-safe:transition-colors",
-                  dark ? "bg-felt-700" : "bg-felt-600",
-                  lastPath.has(square) && "bg-brass-500/25",
-                  isSelected && "bg-brass-400/40",
-                  isTarget && "ring-2 ring-inset ring-brass-300",
-                  lastCaptured.has(square) && "bg-danger-500/20",
-                  willCapture && "bg-danger-500/30",
+                  dark ? "bg-surface" : "bg-table",
+                  lastPath.has(square) && "bg-accent/25",
+                  isSelected && "bg-accent/40",
+                  isTarget && "ring-2 ring-inset ring-accent",
+                  lastCaptured.has(square) && "bg-danger/20",
+                  willCapture && "bg-danger/30",
                   (isTarget || isStart || isSelected) && "cursor-pointer",
                 )}
               >
@@ -195,10 +195,8 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                     aria-hidden="true"
                     className={cn(
                       "flex size-4/5 items-center justify-center rounded-full border-2 text-sm font-bold shadow-md motion-safe:transition-transform",
-                      piece.color === "white"
-                        ? "border-cream-300 bg-cream-50 text-felt-950"
-                        : "border-felt-950 bg-felt-950 text-cream-100",
-                      piece.king && "ring-2 ring-brass-400",
+                      piece.color === "white" ? "border-paper-dim bg-paper text-ink" : "border-ink bg-ink text-paper",
+                      piece.king && "ring-2 ring-accent",
                       willCapture && "opacity-50",
                       isStart && "motion-safe:hover:scale-105",
                     )}
@@ -206,11 +204,11 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                     {piece.king ? "D" : ""}
                   </span>
                 ) : lastCaptured.has(square) ? (
-                  <span aria-hidden="true" className="text-lg font-bold text-danger-300">
+                  <span aria-hidden="true" className="text-lg font-bold text-danger">
                     ×
                   </span>
                 ) : isTarget ? (
-                  <span aria-hidden="true" className="size-3 rounded-full bg-brass-300/80" />
+                  <span aria-hidden="true" className="size-3 rounded-full bg-accent/80" />
                 ) : null}
               </button>
             );
@@ -218,7 +216,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
         </div>
       </fieldset>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm text-cream-300" data-testid="dama-status">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-secondary" data-testid="dama-status">
         {view.result ? (
           <span>
             {view.result.winner === null
@@ -227,9 +225,9 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
           </span>
         ) : (
           <>
-            {myTurn && mustCapture ? <span className="text-brass-300">Taş almak zorunlu.</span> : null}
+            {myTurn && mustCapture ? <span className="text-warning">Taş almak zorunlu.</span> : null}
             {myTurn && selection.length > 1 ? <span>Almaya devam edin: sonraki kareyi seçin.</span> : null}
-            <span className="text-cream-500">Sessiz hamle sayacı: {view.quietPlies}/100</span>
+            <span className="tabular-nums text-muted">Sessiz hamle sayacı: {view.quietPlies}/100</span>
           </>
         )}
       </div>
@@ -238,9 +236,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
         <div className="flex flex-wrap items-center gap-2">
           {offerToMe ? (
             <>
-              <span className="text-sm text-cream-100">
-                {nameOf(view.drawOffer as number)} beraberlik teklif ediyor.
-              </span>
+              <span className="text-sm text-fg">{nameOf(view.drawOffer as number)} beraberlik teklif ediyor.</span>
               <Button
                 size="sm"
                 data-testid="dama-accept-draw"
@@ -262,7 +258,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
               </Button>
             </>
           ) : offerFromMe ? (
-            <span className="text-sm text-cream-500">Beraberlik teklifin yanıt bekliyor.</span>
+            <span className="text-sm text-muted">Beraberlik teklifin yanıt bekliyor.</span>
           ) : (
             <Button
               size="sm"

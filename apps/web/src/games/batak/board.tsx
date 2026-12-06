@@ -55,20 +55,20 @@ function SeatPanel({
       data-seat={seat}
       aria-current={active ? "true" : undefined}
       className={cn(
-        "flex flex-col items-center gap-0.5 rounded-md border bg-felt-900 px-3 py-2 text-center text-sm",
-        active ? "border-brass-400" : "border-line",
+        "flex flex-col items-center gap-0.5 rounded-md border bg-canvas px-3 py-2 text-center text-sm",
+        active ? "border-accent" : "border-line",
         className,
       )}
     >
-      <span className={active ? "font-medium text-brass-300" : "text-cream-100"}>
+      <span className={active ? "font-medium text-accent" : "text-fg"}>
         {nameOf(seat)}
         {seat === mySeat ? " (sen)" : ""}
       </span>
-      <span className="text-xs text-cream-500">
+      <span className="text-xs tabular-nums text-muted">
         {view.handCounts[seat] ?? 0} kart · {view.tricksWon[seat] ?? 0} el
         {team !== null && team !== undefined ? ` · Takım ${team + 1}` : ""}
       </span>
-      <span className="text-xs text-cream-500">
+      <span className="text-xs text-muted">
         {view.dealer === seat ? "Dağıtıcı" : ""}
         {view.contract?.seat === seat ? `${view.dealer === seat ? " · " : ""}İhale: ${view.contract.bid}` : ""}
       </span>
@@ -80,10 +80,10 @@ function ScoreTable({ view, nameOf }: { view: BatakView; nameOf: (seat: number) 
   const seats = view.scores.map((_, seat) => seat);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm" data-testid="score-table">
-        <caption className="mb-1 text-left text-sm text-cream-500">Puan tablosu</caption>
+      <table className="w-full text-sm tabular-nums" data-testid="score-table">
+        <caption className="mb-1 text-left text-sm text-muted">Puan tablosu</caption>
         <thead>
-          <tr className="text-cream-500">
+          <tr className="text-muted">
             <th scope="col" className="px-2 py-1 text-left font-normal">
               Oyuncu
             </th>
@@ -100,21 +100,21 @@ function ScoreTable({ view, nameOf }: { view: BatakView; nameOf: (seat: number) 
         <tbody>
           {seats.map((seat) => (
             <tr key={seat} data-testid="score-row" data-seat={seat} className="border-t border-line">
-              <th scope="row" className="px-2 py-1 text-left font-normal text-cream-100">
+              <th scope="row" className="px-2 py-1 text-left font-normal text-fg">
                 {nameOf(seat)}
               </th>
               {view.handResults.map((r) => (
-                <td key={r.hand} className="px-2 py-1 text-right text-cream-300">
+                <td key={r.hand} className="px-2 py-1 text-right text-secondary">
                   {r.points[seat] ?? 0}
                 </td>
               ))}
-              <td className="px-2 py-1 text-right font-medium text-cream-50" data-testid="score-total">
+              <td className="px-2 py-1 text-right font-medium text-fg" data-testid="score-total">
                 {view.scores[seat] ?? 0}
               </td>
             </tr>
           ))}
           {view.teamScores ? (
-            <tr className="border-t border-line text-cream-300" data-testid="team-scores">
+            <tr className="border-t border-line text-secondary" data-testid="team-scores">
               <th scope="row" className="px-2 py-1 text-left font-normal">
                 Takımlar
               </th>
@@ -149,7 +149,7 @@ function AuctionBar({
   const amounts = Array.from({ length: Math.max(0, 13 - min + 1) }, (_, i) => min + i);
   return (
     <section aria-label="İhale" data-testid="auction-bar" className="flex flex-col gap-2">
-      <p className="text-sm text-cream-300">
+      <p className="text-sm text-secondary">
         {auction?.highestBid != null && auction.highestSeat !== null
           ? `En yüksek ihale: ${auction.highestBid} (${nameOf(auction.highestSeat)})`
           : "Henüz ihale verilmedi."}
@@ -188,7 +188,7 @@ function AuctionBar({
 function TrumpPicker({ pending, onAction }: { pending: boolean; onAction: BoardProps["onAction"] }) {
   return (
     <section aria-label="Koz seçimi" data-testid="trump-picker" className="flex flex-wrap items-center gap-2">
-      <span className="text-sm text-cream-300">Kozu seçin:</span>
+      <span className="text-sm text-secondary">Kozu seçin:</span>
       {SUITS.map((suit) => (
         <Button
           key={suit}
@@ -221,7 +221,7 @@ function Hand({
   const canPlay = myTurn && view.phase === "playing" && !pending;
   return (
     <section aria-label="Elindeki kartlar" className="flex flex-col gap-2">
-      <h3 className="text-sm text-cream-500">Elindeki kartlar</h3>
+      <h3 className="text-sm text-muted">Elindeki kartlar</h3>
       <ul className="flex min-h-20 flex-wrap gap-2" data-testid="my-hand">
         {view.hand.map((card) => (
           <li key={card}>
@@ -241,7 +241,7 @@ function Hand({
 export default function BatakBoard({ message, nameOf, onAction, pending }: BoardProps) {
   const view = message.view;
   if (!isBatakView(view)) {
-    return <p className="text-cream-300">Masa verisi okunamadı.</p>;
+    return <p className="text-secondary">Masa verisi okunamadı.</p>;
   }
   const mySeat = message.seat;
   const active = message.status === "ACTIVE" && view.phase !== "complete";
@@ -255,7 +255,7 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
 
   return (
     <div className="flex flex-col gap-5" data-testid="batak-table" data-phase={view.phase}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-cream-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
         <span data-testid="batak-status">
           {title} · El {view.handNumber}/{view.hands} · {PHASE_LABEL[view.phase]}
           {view.trump ? ` · Koz: ${suitText(view.trump)}` : ""}
@@ -280,29 +280,29 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
         <section
           aria-label="Ortadaki kartlar"
           data-testid="trick"
-          className="col-start-2 row-start-2 flex min-h-28 flex-wrap items-center justify-center gap-2 rounded-lg border border-line bg-felt-950 p-3"
+          className="col-start-2 row-start-2 flex min-h-28 flex-wrap items-center justify-center gap-2 rounded-lg border border-line bg-canvas p-3"
         >
           {view.trick.length === 0 ? (
             view.lastTrick ? (
               <>
-                <span className="w-full text-center text-xs text-cream-500">
+                <span className="w-full text-center text-xs text-muted">
                   Son el: {nameOf(view.lastTrick.winner)} aldı
                 </span>
                 {view.lastTrick.cards.map((t) => (
                   <figure key={t.seat} className="flex flex-col items-center gap-1 opacity-70" data-seat={t.seat}>
                     <PlayingCard code={t.card} size="sm" testId="last-trick-card" />
-                    <figcaption className="text-xs text-cream-500">{nameOf(t.seat)}</figcaption>
+                    <figcaption className="text-xs text-muted">{nameOf(t.seat)}</figcaption>
                   </figure>
                 ))}
               </>
             ) : (
-              <span className="text-xs text-cream-500">Masa boş</span>
+              <span className="text-xs text-muted">Masa boş</span>
             )
           ) : (
             view.trick.map((t) => (
               <figure key={t.seat} className="flex flex-col items-center gap-1" data-seat={t.seat}>
                 <PlayingCard code={t.card} size="sm" testId="trick-card" />
-                <figcaption className="text-xs text-cream-500">{nameOf(t.seat)}</figcaption>
+                <figcaption className="text-xs text-muted">{nameOf(t.seat)}</figcaption>
               </figure>
             ))
           )}
@@ -316,7 +316,7 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
         myTurn ? (
           <TrumpPicker pending={pending} onAction={onAction} />
         ) : (
-          <p className="text-sm text-cream-300" data-testid="trump-wait">
+          <p className="text-sm text-secondary" data-testid="trump-wait">
             {view.contract ? `${nameOf(view.contract.seat)} kozu seçiyor.` : ""}
           </p>
         )

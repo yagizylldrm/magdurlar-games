@@ -21,15 +21,15 @@ export function ProfilePage() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <h1 className="font-display text-3xl text-cream-50">Profil</h1>
+        <h1 className="font-semibold text-3xl text-fg">Profil</h1>
         <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <div className="flex gap-2">
-            <dt className="text-cream-500">Kullanıcı adı</dt>
-            <dd className="font-medium text-cream-100">@{user.username}</dd>
+            <dt className="text-muted">Kullanıcı adı</dt>
+            <dd className="font-medium text-fg">@{user.username}</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-cream-500">Üyelik</dt>
-            <dd className="text-cream-100">{dateFormat.format(new Date(user.createdAt))}</dd>
+            <dt className="text-muted">Üyelik</dt>
+            <dd className="text-fg">{dateFormat.format(new Date(user.createdAt))}</dd>
           </div>
         </dl>
       </div>
@@ -120,7 +120,7 @@ function PasswordForm() {
   return (
     <Panel aria-labelledby="sifre-baslik">
       <PanelTitle id="sifre-baslik">Şifre değiştir</PanelTitle>
-      <p className="mt-1 text-sm text-cream-500">Şifre değişince diğer cihazlardaki oturumlar kapanır.</p>
+      <p className="mt-1 text-sm text-muted">Şifre değişince diğer cihazlardaki oturumlar kapanır.</p>
       <form onSubmit={submit} className="mt-4 flex flex-col gap-4" noValidate>
         <Field
           label="Mevcut şifre"

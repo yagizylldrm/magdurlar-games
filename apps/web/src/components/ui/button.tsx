@@ -7,10 +7,10 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-brass-400 text-felt-950 hover:bg-brass-300",
-        secondary: "border border-line bg-felt-700 text-cream-50 hover:bg-felt-600",
-        ghost: "text-cream-300 hover:bg-felt-700 hover:text-cream-50",
-        danger: "border border-danger-500/60 text-danger-300 hover:bg-danger-500/15",
+        primary: "bg-accent text-canvas hover:bg-accent-hover",
+        secondary: "border border-edge bg-table text-fg hover:bg-table-hover",
+        ghost: "text-secondary hover:bg-table hover:text-fg",
+        danger: "border border-danger/60 text-danger hover:bg-danger/15",
       },
       size: {
         sm: "h-8 px-3 text-sm",

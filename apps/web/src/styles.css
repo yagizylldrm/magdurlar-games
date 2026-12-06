@@ -1,53 +1,110 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource/fraunces/600.css";
 
 /*
- * Dark-first tabletop palette: felt greens for surfaces, warm cream for text,
- * a single brass accent. Contrast pairs used for text meet WCAG AA on felt-900/800.
+ * Typography: Roboto Slab Variable (Apache-2.0, @fontsource-variable/roboto-slab) for everything.
+ * Only the Latin and Latin Extended subsets are shipped; together they cover Turkish
+ * (ç ö ü in Latin; ğ Ğ ş Ş İ in Latin Extended; ı in Latin). The package's own wght.css would
+ * emit seven subsets, so the two faces are declared here with the package's unicode ranges.
+ */
+@font-face {
+  font-family: "Roboto Slab Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/roboto-slab/files/roboto-slab-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Roboto Slab Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/roboto-slab/files/roboto-slab-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Midnight palette. Semantic names only; components never reference a raw hex.
+ * The six approved colours come first. Everything below them is derived and exists because the
+ * approved six leave a gap (hover, hairline, control edge, dim accent), or because a role must
+ * stay distinct from the accent (success, warning, danger) or must not change with the theme
+ * (paper and ink for cards, tiles and pieces). Contrast is enforced by apps/web/test/contrast.test.ts.
  */
 @theme {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Roboto Slab Variable", ui-serif, Georgia, serif;
 
-  --color-felt-950: #0d1612;
-  --color-felt-900: #14201b;
-  --color-felt-800: #1a2a23;
-  --color-felt-700: #22362d;
-  --color-felt-600: #2c4539;
-  --color-line: #33503f;
+  /* Approved Midnight palette */
+  --color-canvas: #10151e; /* page background, inset wells */
+  --color-surface: #1c2431; /* panels, raised areas */
+  --color-table: #27394d; /* play surfaces, interactive fills */
+  --color-accent: #90b7d7; /* the single accent: actions, focus, active turn */
+  --color-fg: #e8eef5; /* text: primary */
 
-  --color-cream-50: #f7f0e1;
-  --color-cream-100: #efe6d2;
-  --color-cream-300: #d2c5a6;
-  --color-cream-500: #a89c80;
+  /* Text hierarchy: fg (primary) > secondary > muted > subtle. Muted is approved; the other two are derived. */
+  --color-secondary: #c3cedc;
+  --color-muted: #a3b1c4;
+  --color-subtle: #8394aa; /* placeholders and tertiary meta; use on canvas and surface only */
 
-  --color-brass-300: #e6bf72;
-  --color-brass-400: #d8a64e;
-  --color-brass-500: #c28e35;
+  /* Derived neutrals and accent states */
+  --color-line: #35455c; /* hairlines and dividers (decorative, not a control boundary) */
+  --color-edge: #64778f; /* control boundaries: >= 3:1 on canvas and surface */
+  --color-table-hover: #31465e;
+  --color-accent-hover: #a9c8e2;
+  --color-accent-dim: #6e96b9;
 
-  --color-danger-300: #f0a294;
-  --color-danger-500: #c9533f;
-  --color-ok-300: #9fd3a8;
-  --color-ok-500: #4f9a5d;
+  /* Semantic status. Always paired with an icon or text, never colour alone. Info is the accent. */
+  --color-success: #73c69b;
+  --color-warning: #e5bc64;
+  --color-danger: #ed818d;
+
+  /* Game artwork: card faces, tiles, light and dark pieces. Fixed so that contrast never depends on the theme. */
+  --color-paper: #f7f0e1;
+  --color-paper-dim: #d2c5a6;
+  --color-paper-edge: #a89c80;
+  --color-ink: #0d1612;
+  --color-ink-soft: #22362d;
+  --color-tile-wild: #c28e35;
+  --color-check: #c9533f; /* chess check square: independent of the status colours */
+}
+
+@layer base {
+  h1 {
+    font-weight: 700;
+  }
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
 }
 
 :root {
   color-scheme: dark;
-  background: var(--color-felt-900);
-  color: var(--color-cream-100);
+  background: var(--color-canvas);
+  color: var(--color-fg);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
 ::selection {
-  background: var(--color-brass-400);
-  color: var(--color-felt-950);
+  background: var(--color-accent);
+  color: var(--color-canvas);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-brass-300);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 

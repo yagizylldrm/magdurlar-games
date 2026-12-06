@@ -10,8 +10,8 @@ export function GamesPage() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <h1 className="font-display text-3xl text-cream-50">Oyunlar</h1>
-        <p className="max-w-2xl text-cream-300">
+        <h1 className="font-semibold text-3xl text-fg">Oyunlar</h1>
+        <p className="max-w-2xl text-secondary">
           “Yakında” işaretli oyunlar için oda kurup arkadaşlarını toplayabilirsin; kurallar tamamlandığında aynı odadan
           başlatabileceksin.
         </p>
@@ -27,7 +27,7 @@ export function GamesPage() {
                 action={
                   <Link
                     to={`/lobi?oyun=${encodeURIComponent(game.id)}`}
-                    className="inline-flex h-9 items-center justify-center rounded-md border border-line bg-felt-700 px-3 text-sm font-medium text-cream-50 hover:bg-felt-600"
+                    className="inline-flex h-9 items-center justify-center rounded-md border border-line bg-table px-3 text-sm font-medium text-fg hover:bg-table-hover"
                   >
                     {game.name} için oda kur
                   </Link>

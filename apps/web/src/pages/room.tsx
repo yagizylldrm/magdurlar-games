@@ -144,7 +144,7 @@ export function RoomPage() {
     return (
       <div className="flex max-w-lg flex-col gap-4">
         <Notice tone={load.kind === "error" ? "error" : "info"}>{load.message}</Notice>
-        <Link to="/lobi" className="text-brass-300 underline underline-offset-4">
+        <Link to="/lobi" className="text-accent underline underline-offset-4">
           Lobiye dön
         </Link>
       </div>
@@ -158,7 +158,7 @@ export function RoomPage() {
           <Button onClick={rejoin} busy={rejoinBusy} disabled={status !== "connected"}>
             Tekrar otur
           </Button>
-          <Link to="/lobi" className="inline-flex h-10 items-center text-brass-300 underline underline-offset-4">
+          <Link to="/lobi" className="inline-flex h-10 items-center text-accent underline underline-offset-4">
             Lobiye dön
           </Link>
         </div>
@@ -169,10 +169,10 @@ export function RoomPage() {
     return (
       <div className="flex max-w-lg flex-col gap-4">
         <Notice>
-          Zaten <strong className="text-cream-50">{load.room.name}</strong> masasındasın. Bu masaya oturmak için önce
-          oradan ayrılmalısın.
+          Zaten <strong className="text-fg">{load.room.name}</strong> masasındasın. Bu masaya oturmak için önce oradan
+          ayrılmalısın.
         </Notice>
-        <Link to={`/oda/${load.room.code}`} className="text-brass-300 underline underline-offset-4">
+        <Link to={`/oda/${load.room.code}`} className="text-accent underline underline-offset-4">
           Kendi masana dön
         </Link>
       </div>
@@ -251,7 +251,7 @@ function GameBoard(props: BoardProps) {
     );
   }
   if (isFixtureView(props.message.view)) return <FixtureTable {...props} view={props.message.view} />;
-  return <p className="text-cream-300">Bu oyunun masası henüz hazır değil.</p>;
+  return <p className="text-secondary">Bu oyunun masası henüz hazır değil.</p>;
 }
 
 function RoomHeader({ room, game }: { room: RoomSnapshot; game: GameListItem | undefined }) {
@@ -270,15 +270,15 @@ function RoomHeader({ room, game }: { room: RoomSnapshot; game: GameListItem | u
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <p className="text-sm text-cream-500">
+          <p className="text-sm text-muted">
             {game?.name ?? room.gameId} · {room.visibility === "PUBLIC" ? "Herkese açık" : "Özel"}
           </p>
-          <h1 className="font-display text-3xl text-cream-50">{room.name}</h1>
+          <h1 className="font-semibold text-3xl text-fg">{room.name}</h1>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
-            <p className="text-xs text-cream-500">Oda kodu</p>
-            <p className="font-mono text-xl tracking-[0.25em] text-brass-300" data-testid="room-code">
+            <p className="text-xs text-muted">Oda kodu</p>
+            <p className="tabular-nums text-xl tracking-[0.25em] text-accent" data-testid="room-code">
               {room.code}
             </p>
           </div>
@@ -289,14 +289,14 @@ function RoomHeader({ room, game }: { room: RoomSnapshot; game: GameListItem | u
         </div>
       </div>
       {copy === "failed" ? (
-        <div role="alert" className="flex flex-col gap-1.5 text-sm text-cream-300">
+        <div role="alert" className="flex flex-col gap-1.5 text-sm text-secondary">
           <span>Kopyalanamadı. Davet bağlantısını elle kopyalayabilirsin:</span>
           <input
             readOnly
             aria-label="Davet bağlantısı"
             value={inviteUrl}
             onFocus={(e) => e.currentTarget.select()}
-            className={cn(inputClass, "font-mono text-sm")}
+            className={cn(inputClass, "tabular-nums text-sm")}
           />
         </div>
       ) : null}
@@ -310,7 +310,7 @@ function Seats({ room, myId }: { room: RoomSnapshot; myId: string | undefined })
     <Panel aria-labelledby="koltuklar">
       <div className="flex items-baseline justify-between">
         <PanelTitle id="koltuklar">Koltuklar</PanelTitle>
-        <span className="text-sm text-cream-500">
+        <span className="text-sm text-muted">
           {room.members.length}/{room.capacity}
         </span>
       </div>
@@ -323,7 +323,7 @@ function Seats({ room, myId }: { room: RoomSnapshot; myId: string | undefined })
               {member ? (
                 <SeatCard member={member} isOwner={member.userId === room.ownerId} isSelf={member.userId === myId} />
               ) : (
-                <div className="flex h-full min-h-16 items-center rounded-md border border-dashed border-line px-4 text-sm text-cream-500">
+                <div className="flex h-full min-h-16 items-center rounded-md border border-dashed border-line px-4 text-sm text-muted">
                   Boş koltuk
                 </div>
               )}
@@ -340,7 +340,7 @@ function SeatCard({ member, isOwner, isSelf }: { member: RoomMemberView; isOwner
     <div
       className={cn(
         "flex min-h-16 items-center gap-3 rounded-md border px-4 py-3",
-        isSelf ? "border-brass-500/60 bg-felt-700" : "border-line bg-felt-900",
+        isSelf ? "border-accent-dim/60 bg-table" : "border-line bg-canvas",
       )}
       data-testid="seat"
       data-user={member.username}
@@ -348,20 +348,22 @@ function SeatCard({ member, isOwner, isSelf }: { member: RoomMemberView; isOwner
       data-online={member.online}
     >
       <span
-        className={cn("size-2.5 shrink-0 rounded-full", member.online ? "bg-ok-500" : "bg-cream-500/40")}
+        className={cn("size-2.5 shrink-0 rounded-full", member.online ? "bg-success" : "bg-muted/40")}
         aria-hidden="true"
       />
       <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-1.5 truncate font-medium text-cream-50">
+        <p className="flex items-center gap-1.5 truncate font-medium text-fg">
           {member.displayName}
-          {isOwner ? <Crown className="size-3.5 text-brass-300" aria-label="Oda sahibi" /> : null}
-          {isSelf ? <span className="text-xs font-normal text-cream-500">(sen)</span> : null}
+          {isOwner ? <Crown className="size-3.5 text-accent" aria-label="Oda sahibi" /> : null}
+          {isSelf ? <span className="text-xs font-normal text-muted">(sen)</span> : null}
         </p>
-        <p className="text-xs text-cream-500">
-          @{member.username} · {member.online ? "çevrim içi" : "bağlantı koptu"}
+        <p className="flex min-w-0 items-baseline gap-1 text-xs text-muted">
+          <span className="truncate">@{member.username}</span>
+          <span aria-hidden="true">·</span>
+          <span className="shrink-0 whitespace-nowrap">{member.online ? "çevrim içi" : "bağlantı koptu"}</span>
         </p>
       </div>
-      {member.ready ? <Badge tone="ok">Hazır</Badge> : <Badge>Bekliyor</Badge>}
+      <span className="shrink-0">{member.ready ? <Badge tone="ok">Hazır</Badge> : <Badge>Bekliyor</Badge>}</span>
     </div>
   );
 }
@@ -434,13 +436,13 @@ function Controls({
             >
               Oyunu başlat
             </Button>
-            {startBlocker ? <p className="text-sm text-cream-500">{startBlocker}</p> : null}
+            {startBlocker ? <p className="text-sm text-muted">{startBlocker}</p> : null}
           </>
         ) : null}
-        {waiting && !isOwner ? <p className="text-sm text-cream-500">Oyunu oda sahibi başlatır.</p> : null}
+        {waiting && !isOwner ? <p className="text-sm text-muted">Oyunu oda sahibi başlatır.</p> : null}
         {confirmLeave ? (
-          <div className="flex flex-col gap-2 rounded-md border border-danger-500/50 p-3">
-            <p className="text-sm text-danger-300">
+          <div className="flex flex-col gap-2 rounded-md border border-danger/50 p-3">
+            <p className="text-sm text-danger">
               {waiting
                 ? "Masadan ayrılmak istediğine emin misin?"
                 : "Ayrılırsan oyun herkes için sona erer. Emin misin?"}
@@ -545,7 +547,7 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
             type="checkbox"
             checked={visibility === "PUBLIC"}
             onChange={(e) => edit("visibility", e.target.checked ? "PUBLIC" : "PRIVATE")}
-            className="accent-brass-400"
+            className="accent-accent"
           />
           Lobide herkese açık listele
         </label>
@@ -573,7 +575,7 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
             </select>
           </div>
         ) : game ? (
-          <p className="text-sm text-cream-500">{playerRange(game.minPlayers, game.maxPlayers)}</p>
+          <p className="text-sm text-muted">{playerRange(game.minPlayers, game.maxPlayers)}</p>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         {saved ? <Notice tone="success">Ayarlar kaydedildi.</Notice> : null}
@@ -593,13 +595,13 @@ function GameResult({ message, nameOf }: { message: GameStateMessage; nameOf: (s
     <Panel aria-labelledby="oyun-sonucu" data-testid="game-result">
       <PanelTitle id="oyun-sonucu">{aborted ? "Oyun yarıda kaldı" : "Oyun bitti"}</PanelTitle>
       {aborted ? (
-        <p className="mt-2 text-cream-300">Bir oyuncu ayrıldığı için oyun sona erdi.</p>
+        <p className="mt-2 text-secondary">Bir oyuncu ayrıldığı için oyun sona erdi.</p>
       ) : (
         <>
-          <p className="mt-2 text-cream-300">
-            Kazanan: <strong className="text-brass-300">{winners.map(nameOf).join(", ") || "berabere"}</strong>
+          <p className="mt-2 text-secondary">
+            Kazanan: <strong className="text-accent">{winners.map(nameOf).join(", ") || "berabere"}</strong>
           </p>
-          <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-cream-300">
+          <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-secondary">
             {Object.entries(scores).map(([seat, score]) => (
               <li key={seat}>
                 {nameOf(Number(seat))}: {score}
@@ -608,7 +610,7 @@ function GameResult({ message, nameOf }: { message: GameStateMessage; nameOf: (s
           </ul>
         </>
       )}
-      <p className="mt-3 text-sm text-cream-500">Yeni bir el için herkes yeniden hazır olmalı.</p>
+      <p className="mt-3 text-sm text-muted">Yeni bir el için herkes yeniden hazır olmalı.</p>
     </Panel>
   );
 }

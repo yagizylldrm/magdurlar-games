@@ -21,9 +21,9 @@ export default function PistiOptions({ capacity, value, onChange, disabled }: Op
 
   return (
     <fieldset className="flex flex-col gap-3" disabled={disabled} data-testid="pisti-options">
-      <legend className="text-sm font-medium text-cream-100">Pişti ayarları</legend>
+      <legend className="text-sm font-medium text-fg">Pişti ayarları</legend>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-target`} className="text-sm text-cream-100">
+        <label htmlFor={`${id}-target`} className="text-sm text-fg">
           Bitiş puanı
         </label>
         <select
@@ -43,17 +43,17 @@ export default function PistiOptions({ capacity, value, onChange, disabled }: Op
         </select>
       </div>
       {capacity === 4 ? (
-        <label className="flex items-center gap-2 text-sm text-cream-100">
+        <label className="flex items-center gap-2 text-sm text-fg">
           <input
             type="checkbox"
-            className="size-4 accent-brass-400"
+            className="size-4 accent-accent"
             checked={partners}
             onChange={(e) => emit({ partners: e.target.checked })}
           />
           Eşli oyna (karşılıklı oturanlar ortak)
         </label>
       ) : (
-        <p className="text-xs text-cream-500">Pişti 2 veya 4 kişiyle oynanır.</p>
+        <p className="text-xs text-muted">Pişti 2 veya 4 kişiyle oynanır.</p>
       )}
     </fieldset>
   );

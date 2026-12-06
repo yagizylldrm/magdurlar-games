@@ -56,15 +56,15 @@ export function LobbyPage() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <h1 className="font-display text-3xl text-cream-50">Lobi</h1>
-        <p className="text-cream-300">Açık masalara katıl, kodla özel bir masaya otur ya da kendi masanı kur.</p>
+        <h1 className="font-semibold text-3xl text-fg">Lobi</h1>
+        <p className="text-secondary">Açık masalara katıl, kodla özel bir masaya otur ya da kendi masanı kur.</p>
       </div>
       {current ? (
         <Notice className="flex flex-wrap items-center justify-between gap-3">
           <span>
-            Şu an <strong className="text-cream-50">{current.name}</strong> masasındasın.
+            Şu an <strong className="text-fg">{current.name}</strong> masasındasın.
           </span>
-          <Link to={`/oda/${current.code}`} className="font-medium text-brass-300 underline underline-offset-4">
+          <Link to={`/oda/${current.code}`} className="font-medium text-accent underline underline-offset-4">
             Masaya dön
           </Link>
         </Notice>
@@ -74,9 +74,9 @@ export function LobbyPage() {
           <PanelTitle id="acik-masalar">Açık masalar</PanelTitle>
           <div className="mt-4">
             {listError ? <Notice tone="error">{listError}</Notice> : null}
-            {rooms === null && !listError ? <p className="text-cream-500">Masalar yükleniyor…</p> : null}
+            {rooms === null && !listError ? <p className="text-muted">Masalar yükleniyor…</p> : null}
             {rooms && rooms.length === 0 ? (
-              <p className="rounded-md border border-dashed border-line px-4 py-8 text-center text-cream-500">
+              <p className="rounded-md border border-dashed border-line px-4 py-8 text-center text-muted">
                 Şu an açık masa yok. İlk masayı sen kur.
               </p>
             ) : null}
@@ -125,12 +125,12 @@ function RoomRow({ room, game, disabled }: { room: RoomListItem; game: GameListI
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3" data-testid="lobby-room">
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-cream-50">{room.name}</p>
-        <p className="text-sm text-cream-500">
+        <p className="truncate font-medium text-fg">{room.name}</p>
+        <p className="text-sm text-muted">
           {game?.name ?? room.gameId} · {room.ownerName}
         </p>
       </div>
-      <span className="flex items-center gap-1.5 text-sm text-cream-300">
+      <span className="flex items-center gap-1.5 text-sm text-secondary">
         <Users className="size-4" aria-hidden="true" />
         <span>
           {room.memberCount}/{room.capacity}
@@ -148,7 +148,7 @@ function RoomRow({ room, game, disabled }: { room: RoomListItem; game: GameListI
         {full ? "Dolu" : "Katıl"}
       </Button>
       {error ? (
-        <p role="alert" className="w-full text-sm text-danger-300">
+        <p role="alert" className="w-full text-sm text-danger">
           {error}
         </p>
       ) : null}
@@ -192,7 +192,7 @@ function JoinByCode({ disabled }: { disabled: boolean }) {
           autoCapitalize="characters"
           spellCheck={false}
           maxLength={ROOM_CODE_LENGTH}
-          className="font-mono tracking-[0.3em] uppercase"
+          className="tabular-nums tracking-[0.3em] uppercase"
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase().replace(/\s+/g, ""))}
           error={error}
@@ -276,7 +276,7 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
             ))}
           </select>
           {game && !game.available ? (
-            <p className="text-xs text-cream-500">Bu oyun henüz başlatılamaz; masayı kurup oyuncu toplayabilirsin.</p>
+            <p className="text-xs text-muted">Bu oyun henüz başlatılamaz; masayı kurup oyuncu toplayabilirsin.</p>
           ) : null}
         </div>
         <Field
@@ -304,11 +304,11 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
                 value={value}
                 checked={visibility === value}
                 onChange={() => setVisibility(value)}
-                className="mt-1 accent-brass-400"
+                className="mt-1 accent-accent"
               />
               <span>
-                <span className="text-cream-50">{label}</span>
-                <span className="block text-xs text-cream-500">{help}</span>
+                <span className="text-fg">{label}</span>
+                <span className="block text-xs text-muted">{help}</span>
               </span>
             </label>
           ))}
@@ -332,7 +332,7 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
             </select>
           </div>
         ) : game ? (
-          <p className="text-sm text-cream-500">{playerRange(game.minPlayers, game.maxPlayers)}</p>
+          <p className="text-sm text-muted">{playerRange(game.minPlayers, game.maxPlayers)}</p>
         ) : null}
         {game && Options ? (
           <BoardBoundary key={game.id}>

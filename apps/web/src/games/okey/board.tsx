@@ -66,7 +66,7 @@ const COLOR_TEXT = ["text-amber-600", "text-sky-700", "text-neutral-900", "text-
 
 function tileTextClass(id: number): string {
   const face = tileFace(id);
-  return face ? COLOR_TEXT[face.color] : "text-felt-700";
+  return face ? COLOR_TEXT[face.color] : "text-ink-soft";
 }
 
 /** Face of a tile drawn in CSS: number in its colour, ★ for the okey, a distinct mark for false jokers. */
@@ -80,14 +80,14 @@ function TileFaceView({ id, okey, small = false }: { id: number; okey: TileFace;
         "relative inline-flex flex-col items-center justify-center rounded-md border font-bold leading-none shadow-sm select-none",
         small ? "h-10 w-7 text-sm" : "h-14 w-10 text-lg",
         falseJoker
-          ? "border-dashed border-felt-600 bg-cream-300"
+          ? "border-dashed border-ink-soft bg-paper-dim"
           : wild
-            ? "border-brass-500 bg-cream-50 ring-2 ring-brass-400"
-            : "border-cream-500 bg-cream-50",
+            ? "border-accent-dim bg-paper ring-2 ring-accent"
+            : "border-paper-edge bg-paper",
       )}
     >
       {falseJoker ? (
-        <span aria-hidden="true" className={cn("text-felt-700", small ? "text-[0.6rem]" : "text-xs")}>
+        <span aria-hidden="true" className={cn("text-ink-soft", small ? "text-[0.6rem]" : "text-xs")}>
           SAHTE
         </span>
       ) : (
@@ -99,7 +99,7 @@ function TileFaceView({ id, okey, small = false }: { id: number; okey: TileFace;
         aria-hidden="true"
         className={cn(
           small ? "text-[0.6rem]" : "text-xs",
-          wild ? "text-brass-500" : falseJoker ? "text-felt-700" : tileTextClass(id),
+          wild ? "text-tile-wild" : falseJoker ? "text-ink-soft" : tileTextClass(id),
         )}
       >
         {wild || falseJoker ? "★" : "●"}
@@ -146,7 +146,7 @@ function signed(n: number): string {
 export default function OkeyBoard(props: BoardProps) {
   const view = props.message.view;
   if (!isOkeyView(view)) {
-    return <p className="text-cream-300">Okey masası yüklenemedi: beklenmeyen oyun durumu.</p>;
+    return <p className="text-secondary">Okey masası yüklenemedi: beklenmeyen oyun durumu.</p>;
   }
   // Local rack order, selection and groups reset per game session and hand (tile ids are reused).
   return <OkeyTable key={`${props.message.gameSessionId}:${view.handNumber}`} {...props} view={view} />;
@@ -230,7 +230,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
 
   return (
     <div className="flex flex-col gap-4" data-testid="okey-board" data-variant={view.variant}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-cream-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
         <span>
           {is101 ? "101 Okey" : "Okey"} · El {view.handNumber}
           {is101 ? `/${(view as Okey101PublicView).hands}` : ""} · Dağıtan: {nameOf(view.dealer)} · Deste:{" "}
@@ -249,16 +249,16 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
               data-seat={seat}
               aria-current={activeSeat === seat ? "true" : undefined}
               className={cn(
-                "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border bg-felt-900 px-3 py-2 text-sm",
-                activeSeat === seat ? "border-brass-400" : "border-line",
+                "flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border bg-canvas px-3 py-2 text-sm",
+                activeSeat === seat ? "border-accent" : "border-line",
               )}
             >
-              <span className={activeSeat === seat ? "font-medium text-brass-300" : "text-cream-100"}>
+              <span className={activeSeat === seat ? "font-medium text-accent" : "text-fg"}>
                 {nameOf(seat)}
                 {seat === extras?.seat ? " (sen)" : ""}
                 {seat === view.dealer ? " · dağıtan" : ""}
               </span>
-              <span className="text-cream-500">
+              <span className="tabular-nums text-muted">
                 {count} taş ·{" "}
                 {view.variant === "okey" ? (
                   <>{view.points[seat] ?? 0} puan</>
@@ -276,16 +276,16 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
           ))}
         </ul>
 
-        <div className="flex items-center gap-3 rounded-md border border-line bg-felt-950 px-3 py-2">
+        <div className="flex items-center gap-3 rounded-md border border-line bg-canvas px-3 py-2">
           <div className="flex flex-col items-center gap-1" data-testid="indicator" data-tile={view.indicator}>
-            <span className="text-xs text-cream-500">Gösterge</span>
+            <span className="text-xs text-muted">Gösterge</span>
             <span role="img" aria-label={`Gösterge: ${tileLabel(view.indicator)}`}>
               <TileFaceView id={view.indicator} okey={okey} small />
             </span>
           </div>
-          <p className="text-sm text-cream-100" data-testid="okey-label">
+          <p className="text-sm text-fg" data-testid="okey-label">
             Okey:{" "}
-            <span className="font-medium text-brass-300">
+            <span className="font-medium text-accent">
               {OKEY_COLOR_LABELS[okey.color]} {okey.n}
             </span>
           </p>
@@ -293,7 +293,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
       </div>
 
       {view.variant === "okey-101" && view.teamScores ? (
-        <p className="text-sm text-cream-300" data-testid="team-scores">
+        <p className="text-sm tabular-nums text-secondary" data-testid="team-scores">
           {Object.entries(view.teamScores)
             .map(([team, score]) => {
               const members = view.teams.flatMap((t, s) => (t === Number(team) ? [nameOf(s)] : []));
@@ -305,7 +305,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
 
       {view.lastHand ? (
         <div
-          className="rounded-md border border-line bg-felt-900 px-3 py-2 text-sm text-cream-300"
+          className="rounded-md border border-line bg-canvas px-3 py-2 text-sm text-secondary"
           data-testid="last-hand"
         >
           <p>
@@ -315,13 +315,13 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
               : "bitirilmeden kapandı"}
             {view.lastHand.okeyDiscard ? " (okey atarak)" : ""}
           </p>
-          <p className="text-cream-500">
+          <p className="text-muted">
             {view.lastHand.deltas.map((d, seat) => `${nameOf(seat)}: ${signed(d)}`).join(" · ")}
           </p>
         </div>
       ) : null}
       {view.variant === "okey-101" && view.lastPenalty ? (
-        <p className="text-sm text-danger-300" data-testid="last-penalty">
+        <p className="text-sm text-danger" data-testid="last-penalty">
           Ceza: {nameOf(view.lastPenalty.seat)} +101 (
           {view.lastPenalty.reason === "islek" ? "işlek taş attı" : "okey attı"}, {view.lastPenalty.hand}. el)
         </p>
@@ -337,8 +337,8 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
               data-testid="discard-pile"
               data-seat={seat}
               className={cn(
-                "flex items-center gap-2 rounded-md border bg-felt-950 px-2 py-2",
-                seat === prevSeat ? "border-brass-400" : "border-line",
+                "flex items-center gap-2 rounded-md border bg-canvas px-2 py-2",
+                seat === prevSeat ? "border-accent" : "border-line",
               )}
             >
               {top !== undefined ? (
@@ -346,12 +346,12 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                   <TileFaceView id={top} okey={okey} small />
                 </span>
               ) : (
-                <span className="flex h-10 w-7 items-center justify-center rounded-md border border-dashed border-line text-xs text-cream-500">
+                <span className="flex h-10 w-7 items-center justify-center rounded-md border border-dashed border-line text-xs text-muted">
                   –
                 </span>
               )}
-              <span className="min-w-0 text-xs text-cream-500">
-                <span className="block truncate text-cream-300">{nameOf(seat)}</span>
+              <span className="min-w-0 text-xs text-muted">
+                <span className="block truncate text-secondary">{nameOf(seat)}</span>
                 {pile.length} taş
               </span>
             </div>
@@ -360,18 +360,18 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
       </section>
 
       {view.variant === "okey-101" ? (
-        <section className="rounded-lg border border-line bg-felt-950 p-3" aria-label="Masadaki perler">
-          <h3 className="text-sm text-cream-500">Masadaki perler</h3>
-          {view.table.length === 0 ? <p className="mt-1 text-xs text-cream-500">Henüz per yok.</p> : null}
+        <section className="rounded-lg border border-line bg-canvas p-3" aria-label="Masadaki perler">
+          <h3 className="text-sm text-muted">Masadaki perler</h3>
+          {view.table.length === 0 ? <p className="mt-1 text-xs text-muted">Henüz per yok.</p> : null}
           <ul className="mt-2 flex flex-col gap-2">
             {view.table.map((meld, index) => (
               <li
                 key={meld.id}
                 data-testid="table-meld"
                 data-meld-id={meld.id}
-                className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-felt-900 px-2 py-1.5"
+                className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-canvas px-2 py-1.5"
               >
-                <span className="text-xs text-cream-300">
+                <span className="text-xs text-secondary">
                   {index + 1}. {nameOf(meld.owner)} · {MELD_LABEL[meld.kind]}
                 </span>
                 <span className="flex flex-wrap gap-1">
@@ -421,7 +421,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
       {extras ? (
         <section className="flex flex-col gap-3" aria-label="Istakan">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="mr-auto text-sm text-cream-500">Istakan ({rack.length} taş)</h3>
+            <h3 className="mr-auto text-sm text-muted">Istakan ({rack.length} taş)</h3>
             <Button size="sm" variant="ghost" data-testid="sort-series" onClick={() => sortBy(seriesKey)}>
               Seri diz
             </Button>
@@ -450,7 +450,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
 
           <div
             data-testid="rack"
-            className="flex flex-col gap-2 rounded-lg border-b-4 border-brass-500 bg-felt-700 p-2 shadow-inner"
+            className="flex flex-col gap-2 rounded-lg border-b-4 border-accent-dim bg-table p-2 shadow-inner"
           >
             {rows.map((row, r) => (
               <div
@@ -471,7 +471,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                       onClick={() => toggle(id)}
                       className={cn(
                         "rounded-md motion-safe:transition-transform",
-                        isSelected ? "-translate-y-1.5 ring-2 ring-brass-300" : "hover:-translate-y-0.5",
+                        isSelected ? "-translate-y-1.5 ring-2 ring-accent" : "hover:-translate-y-0.5",
                       )}
                     >
                       <TileFaceView id={id} okey={okey} />
@@ -577,12 +577,12 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                 </Button>
               </>
             ) : null}
-            {!myTurn && active ? <span className="text-xs text-cream-500">Sıranı bekle.</span> : null}
+            {!myTurn && active ? <span className="text-xs text-muted">Sıranı bekle.</span> : null}
           </div>
 
-          <section className="flex flex-col gap-2 rounded-lg border border-line bg-felt-900 p-3" aria-label="Gruplar">
+          <section className="flex flex-col gap-2 rounded-lg border border-line bg-canvas p-3" aria-label="Gruplar">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="mr-auto text-sm text-cream-500">Gruplar</h3>
+              <h3 className="mr-auto text-sm text-muted">Gruplar</h3>
               {is101 && discardTakeable ? (
                 <Button
                   size="sm"
@@ -591,7 +591,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                   aria-pressed={includeDiscard}
                   aria-label="Yandaki taşı gruba ekle"
                   disabled={groupsWithDiscard}
-                  className={includeDiscard ? "bg-felt-700 text-brass-300" : undefined}
+                  className={includeDiscard ? "bg-table text-accent" : undefined}
                   onClick={() => setIncludedTile(includeDiscard ? null : (prevTop ?? null))}
                 >
                   Yandaki taşı gruba ekle
@@ -619,7 +619,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
               </Button>
             </div>
             {groups.length === 0 ? (
-              <p className="text-xs text-cream-500">Taşları seçip “Grup yap” ile per veya çift oluştur.</p>
+              <p className="text-xs text-muted">Taşları seçip “Grup yap” ile per veya çift oluştur.</p>
             ) : (
               <ul className="flex flex-wrap gap-2">
                 {groups.map((group, index) => {
@@ -629,8 +629,8 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                       key={group.join("-")}
                       data-testid="pending-group"
                       className={cn(
-                        "flex items-center gap-2 rounded-md border bg-felt-950 px-2 py-1.5",
-                        info.kind ? "border-line" : "border-danger-500",
+                        "flex items-center gap-2 rounded-md border bg-canvas px-2 py-1.5",
+                        info.kind ? "border-line" : "border-danger",
                       )}
                     >
                       <span className="flex gap-1">
@@ -640,7 +640,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                           </span>
                         ))}
                       </span>
-                      <span className="text-xs text-cream-300">
+                      <span className="text-xs text-secondary">
                         {info.kind ? GROUP_LABEL[info.kind] : "Geçersiz"}
                         {info.kind === "run" || info.kind === "set" ? ` · ${info.value}` : ""}
                       </span>
@@ -658,7 +658,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
               </ul>
             )}
             {is101 ? (
-              <p className="text-sm text-cream-300" data-testid="open-total">
+              <p className="text-sm tabular-nums text-secondary" data-testid="open-total">
                 {opened !== null
                   ? "Açtın: yeni per indirebilir veya taş işleyebilirsin."
                   : openTotal !== null
