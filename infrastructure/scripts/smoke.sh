@@ -71,6 +71,17 @@ pass "nginx healthz"
 curl -fsS "$BASE/api/health/ready" | grep -q '"database":true,"redis":true' || fail "api readiness through nginx"
 pass "api ready through nginx (database + redis)"
 
+# Production configuration: exactly the eight real games, all available, no fixture.
+GAMES_JSON=$(curl -fsS "$BASE/api/games") || fail "GET /api/games"
+GAMES_JSON="$GAMES_JSON" bun -e '
+  const games = JSON.parse(process.env.GAMES_JSON ?? "{}").games ?? [];
+  const ids = games.map((g) => g.id).sort().join(",");
+  const want = "dama,esli-batak,ihaleli-batak,okey,okey-101,pisti,satranc,tavla";
+  const ok = ids === want && games.every((g) => g.available === true && !g.testOnly);
+  if (!ok) { console.error("games: " + JSON.stringify(games.map((g) => [g.id, g.available, g.testOnly]))); process.exit(1); }
+' || fail "/api/games must list exactly the eight available production games and no fixture"
+pass "/api/games lists exactly eight available games, no fixture"
+
 curl -fsSI "$BASE/" | grep -qi "content-security-policy" || fail "security headers on SPA"
 curl -fsS "$BASE/lobi" | grep -q '<div id="root">' || fail "SPA fallback"
 pass "SPA served with security headers and history fallback"

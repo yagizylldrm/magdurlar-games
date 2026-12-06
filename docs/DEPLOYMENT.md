@@ -23,8 +23,8 @@
 
 ## After deploying
 
-- [ ] `GET /healthz` and `/api/ready` return OK through the tunnel.
-- [ ] `GET /api/games` lists exactly eight available games and no `fixture`.
+- [ ] `GET /healthz` (nginx, returns `ok`) and `GET /api/health/ready` (API, checks Postgres and Redis) return OK through the tunnel. `/api/health/live` is the liveness probe.
+- [ ] `GET /api/games` lists exactly eight available games and no `fixture` (the smoke test asserts this on the production-configured stack).
 - [ ] Register two accounts, play one hand of one game, check each browser sees only its own cards.
 - [ ] Restart the api container once while a room is open: players keep their seats and the open tab reconnects.
 - [ ] Rollback plan: previous image tag plus the database backup.

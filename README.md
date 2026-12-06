@@ -6,16 +6,16 @@ Open-source, self-hosted multiplayer platform for Turkish tabletop and card game
 
 All eight games are implemented and available (server registry, `GET /api/games`):
 
-| Game          | Players | Notes                                            |
-| ------------- | ------- | ------------------------------------------------ |
-| Pişti         | 2 or 4  | partners optional; target 51/101/151             |
-| Satranç       | 2       | automatic draws, no claims                       |
-| Türk Daması   | 2       | forced maximal capture, flying kings             |
-| Tavla         | 2       | no doubling cube; mars = 2 points                |
-| Okey          | 4       | private racks, indicator tile                    |
-| 101 Okey      | 4       | solo or partners                                 |
-| İhaleli Batak | 4       | auction, trump named by the winner, 4/8/12 hands |
-| Eşli Batak    | 4       | partner pooling, minimum bid 7                   |
+| Game          | Players | Notes                                             |
+| ------------- | ------- | ------------------------------------------------- |
+| Pişti         | 2 or 4  | partners optional; target 51/101/151              |
+| Satranç       | 2       | automatic draws and draw offers                   |
+| Türk Daması   | 2       | forced maximal capture, flying kings; draw offers |
+| Tavla         | 2       | no doubling cube; mars = 2 points                 |
+| Okey          | 4       | private racks, indicator tile                     |
+| 101 Okey      | 4       | solo or partners                                  |
+| İhaleli Batak | 4       | auction, trump named by the winner, 4/8/12 hands  |
+| Eşli Batak    | 4       | partner pooling, minimum bid 7                    |
 
 A `fixture` test game exists only when `ENABLE_TEST_GAMES=true` (refused in production). Rule variants: [docs/DECISIONS.md](docs/DECISIONS.md) D14 and `docs/games/*.md`.
 

@@ -65,7 +65,7 @@ trap cleanup EXIT
   "${COMPOSE[@]}" logs --tail 60 api nginx >&2 || true
   exit 1
 }
-E2E_BASE_URL="http://localhost:${PORT}" bunx playwright test "$@" || {
+E2E_PROJECT="$PROJECT" E2E_BASE_URL="http://localhost:${PORT}" bunx playwright test "$@" || {
   status=$?
   "${COMPOSE[@]}" logs --tail 60 api >&2 || true
   exit $status

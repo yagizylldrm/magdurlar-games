@@ -123,8 +123,8 @@ Eight games ship from six packages, registered in `apps/api/src/games/production
 - Single API instance by design: Socket.IO has no Redis adapter, and game runtimes live in one process. Correctness still holds if a second instance starts (row locks, version checks), but realtime fan-out would be split.
 - A player leaving an `IN_GAME` room aborts the game for everyone (no substitutes or bots yet).
 - All eight games are registered. The test fixture game is available only with `ENABLE_TEST_GAMES` outside production.
-- Not covered by automated tests: an API restart with a tab left open (fixed after the CP3 review, verified by reasoning and the existing reconnect e2e only), and a failed `game:state` delivery beyond three attempts (the player recovers on the next reconnect or `game:sync`).
-- No Satranç draw offers or claims (all draws are automatic); Tavla has no doubling cube; Batak has no redeal for weak hands. See DECISIONS D14.
+- A failed `game:state` delivery beyond three attempts is not covered by an automated test (the player recovers on the next reconnect or `game:sync`).
+- Satranç draws are automatic (threefold repetition, fifty moves, insufficient material) or by agreement via draw offers (`offerDraw`/`respondDraw`); there are no FIDE-style draw claims. Tavla has no doubling cube; Batak has no redeal for weak hands. See DECISIONS D14.
 - Spectators: `projectForSpectator` exists in the engine, but rooms have no spectator seats or UI yet.
 - Accounts are username-only: no email, so no password reset by email. An operator resets passwords directly in the database.
 - The client bundle's entry chunk is about 170 kB gzip (React, router, query, zod). Signed-in pages load lazily.
