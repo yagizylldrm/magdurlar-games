@@ -1,15 +1,15 @@
 # Phase 4 · UI-4 parallel tracks
 
-Status: **prepared, not launched** (UI-4P0; branches start at the UI-4P0 head, see `git log` of each worktree). Read `docs/phase4/PLAN.md` (approved; do not replan), `docs/phase4/AUDIT.md` and this file. Workers never receive conversation history: they get a commit SHA, this file and their own spec below.
+Status: **UI-4 tracks done and integrated** (merges `78f6a67`, `4a10732`, `784285a`; integration work and review in `docs/reviews/ui4int.md`). The text below is the original brief.
 
 ## 1. Worktrees and isolation
 
-| Track | Env key | Compose project | Postgres / Redis / HTTP | e2e / smoke port | Subnets (10.93.0.0/16) |
-| --- | --- | --- | --- | --- | --- |
-| Integration (this checkout, `mg-ui`) | `ui` | `mg-ui` | 55447 / 56387 / 8097 | 18197 / 18297 | 10.93.112.0/24 (dev), 10.93.116.0/24 (e2e) |
-| A · Card | `uicards` | `mg-uicards` | 55448 / 56388 / 8098 | 18198 / 18298 | 10.93.128.0/24 (dev), 10.93.132.0/24 (e2e) |
-| B · Board | `uiboards` | `mg-uiboards` | 55449 / 56389 / 8099 | 18199 / 18299 | 10.93.144.0/24 (dev), 10.93.148.0/24 (e2e) |
-| C · Tile | `uitiles` | `mg-uitiles` | 55450 / 56390 / 8100 | 18200 / 18300 | 10.93.160.0/24 (dev), 10.93.164.0/24 (e2e) |
+| Track                                | Env key    | Compose project | Postgres / Redis / HTTP | e2e / smoke port | Subnets (10.93.0.0/16)                     |
+| ------------------------------------ | ---------- | --------------- | ----------------------- | ---------------- | ------------------------------------------ |
+| Integration (this checkout, `mg-ui`) | `ui`       | `mg-ui`         | 55447 / 56387 / 8097    | 18197 / 18297    | 10.93.112.0/24 (dev), 10.93.116.0/24 (e2e) |
+| A · Card                             | `uicards`  | `mg-uicards`    | 55448 / 56388 / 8098    | 18198 / 18298    | 10.93.128.0/24 (dev), 10.93.132.0/24 (e2e) |
+| B · Board                            | `uiboards` | `mg-uiboards`   | 55449 / 56389 / 8099    | 18199 / 18299    | 10.93.144.0/24 (dev), 10.93.148.0/24 (e2e) |
+| C · Tile                             | `uitiles`  | `mg-uitiles`    | 55450 / 56390 / 8100    | 18200 / 18300    | 10.93.160.0/24 (dev), 10.93.164.0/24 (e2e) |
 
 - Every worktree has its own `.env` and `.env.isolation` from `bun run worktree:env <key>` (fresh random credentials, never copied), its own test database `magdurlar_<key>_test` and compose project. Subnets come from `infrastructure/scripts/lib/subnets.ts` (tracks 7–10), never Docker's default pools.
 - Heavy work (Docker builds, `bun run test:e2e`, `bun run smoke`) takes the shared lock automatically (`heavy_lock_acquire` in `infrastructure/scripts/lib/isolation.sh`, `~/.cache/magdurlar/docker-heavy.lock`). Run them one at a time and never bypass the lock. Never `docker system prune`, never touch another project, production, Nitro, Cloudflare or DNS.
@@ -17,11 +17,11 @@ Status: **prepared, not launched** (UI-4P0; branches start at the UI-4P0 head, s
 
 ## 2. File ownership (no overlap)
 
-| Area | Owner |
-| --- | --- |
-| `apps/web/src/games/{pisti,batak,cards}/**`, `apps/web/test/games/{pisti,batak,cards}/**` (new), `e2e/{pisti,batak}.e2e.ts` | **A · Card** |
-| `apps/web/src/games/{satranc,dama,tavla}/**`, `apps/web/test/games/{satranc,dama,tavla}/**`, `e2e/{satranc,dama,tavla}.e2e.ts` | **B · Board** |
-| `apps/web/src/games/okey/**`, `apps/web/test/games/okey/**`, `e2e/okey.e2e.ts` | **C · Tile** |
+| Area                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Owner           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| `apps/web/src/games/{pisti,batak,cards}/**`, `apps/web/test/games/{pisti,batak,cards}/**` (new), `e2e/{pisti,batak}.e2e.ts`                                                                                                                                                                                                                                                                                                                                              | **A · Card**    |
+| `apps/web/src/games/{satranc,dama,tavla}/**`, `apps/web/test/games/{satranc,dama,tavla}/**`, `e2e/{satranc,dama,tavla}.e2e.ts`                                                                                                                                                                                                                                                                                                                                           | **B · Board**   |
+| `apps/web/src/games/okey/**`, `apps/web/test/games/okey/**`, `e2e/okey.e2e.ts`                                                                                                                                                                                                                                                                                                                                                                                           | **C · Tile**    |
 | Everything else, in particular `apps/web/src/components/**` (incl. `game/*`, `ui/*`, `art/*`, `room/*`), `apps/web/src/games/{common,boards.ts,options.ts}`, `apps/web/src/pages/**`, `apps/web/src/styles.css`, `apps/web/src/lib/**`, `packages/**`, `apps/api/**`, `games/**` (engines), `e2e/helpers.ts`, `e2e/{platform,lobby,restart}.e2e.ts`, `infrastructure/**`, `compose*.yaml`, `package.json`, `bun.lock`, `biome.json`, `docs/**` except the track's report | **Integration** |
 
 Rules for every worker:

@@ -85,3 +85,12 @@
 - [x] Three track worktrees prepared (A cards, B boards, C tiles); specs in `docs/phase4/TRACKS.md`
 - [ ] Launch tracks A, B, C (not started); each: implementation → verification → report
 - [ ] Integration: merge tracks, drop `PlayerStrip` where boards draw their own seats, full suite, Codex review at the milestone, human review
+
+## Phase 4 — UI-4 integration
+
+- [x] Merge tracks A (cards), B (boards), C (tiles) with separate merge commits
+- [x] Seat presence context, drop redundant player strip, unified result/rematch block, one resignation wording
+- [x] Safe-area viewport, scrollable dialogs, mobile Okey/101 and card-table compaction, landscape layout for Tavla/Satranç/Dama
+- [x] Real 101 Okey E2E and phone card-confirm E2E
+- [x] Verification (unit, integration, typecheck, build + leak, e2e 22/22, smoke) and one Codex High review (2 high, fixed)
+- [ ] Approval, then UI-5

@@ -2,10 +2,10 @@
 
 `RoomSnapshot` (`packages/shared/src/room.ts`) gained two fields. They are the only backend change of UI-4P0.
 
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `teams` | `(number \| null)[]` | Public team of each **room seat** (index = seat, length = `capacity`), exactly as the game would assign teams if it started now. `null` = no team (individual game, or seat not part of a team plan). |
-| `turnOrder` | `number[]` | Room seats of the current members, ascending. The game numbers its own seats 0..n-1 in this order, and turns pass in that order. |
+| Field       | Type                 | Meaning                                                                                                                                                                                               |
+| ----------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `teams`     | `(number \| null)[]` | Public team of each **room seat** (index = seat, length = `capacity`), exactly as the game would assign teams if it started now. `null` = no team (individual game, or seat not part of a team plan). |
+| `turnOrder` | `number[]`           | Room seats of the current members, ascending. The game numbers its own seats 0..n-1 in this order, and turns pass in that order.                                                                      |
 
 ## Derivation
 
