@@ -99,6 +99,10 @@ async function perform(player: Player, players: Player[], step: BotStep, seen: S
         // The opening total is shown before the player commits.
         await expect(page.getByTestId("open-total")).toContainText(/Açılış toplamı: \d+ \/ 101|Çift sayısı/);
       }
+      if (step.type === "open" && step.melds.every((m) => m.length > 2)) {
+        // At 101 the total turns into an explicit "you can open" cue before the player commits.
+        await expect(page.getByTestId("open-total")).toHaveAttribute("data-enough", "true");
+      }
       await page.getByTestId(step.type === "open" ? "open" : "lay-new").click();
       await waitForVersionAbove(player, before);
       const laid = step.melds.flat().length;

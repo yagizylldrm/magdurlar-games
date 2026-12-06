@@ -17,14 +17,16 @@ import {
   tileFace,
   tileLabel,
 } from "@magdurlar/shared/games/okey";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { useFx } from "@/components/game/feedback.tsx";
 import { SeatPresence, usePresence } from "@/components/game/presence.tsx";
 import { ProgressMeter, ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Avatar } from "@/components/ui/avatar.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
+import { useFlip } from "@/lib/use-flip.ts";
 import { TurnIndicator } from "../common/turn-indicator.tsx";
 import type { BoardProps } from "../common/types.ts";
 import { TileBack, TileFaceView, TileStack } from "./tile.tsx";
@@ -137,7 +139,25 @@ export default function OkeyBoard(props: BoardProps) {
 
 function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { view: OkeyAnyView }) {
   const online = usePresence();
+  const drawFx = useFx("draw");
+  const discardFx = useFx("discard");
+  const meldFx = useFx("meld");
+  const dealFx = useFx("deal");
+  const rackRef = useRef<HTMLDivElement>(null);
+  // Tiles that appeared in the viewer's rack with this confirmed projection (a draw), found by comparing
+  // the previous and current rack of this seat only; opponents' tiles are never involved.
+  const rackHistory = useRef<{ version: number; before: number[]; after: number[] }>({
+    version: -1,
+    before: [],
+    after: [],
+  });
   const extras = message.seat === null ? null : playerExtras(view);
+  if (rackHistory.current.version !== message.version) {
+    rackHistory.current = { version: message.version, before: rackHistory.current.after, after: extras?.rack ?? [] };
+  }
+  const freshTiles = new Set(
+    drawFx ? rackHistory.current.after.filter((t) => !rackHistory.current.before.includes(t)) : [],
+  );
   const okey = view.okey;
   const seatCount = view.rackCounts.length;
   const is101 = view.variant === "okey-101";
@@ -151,6 +171,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
   const prevTop = prevSeat !== null ? view.discards[prevSeat]?.at(-1) : undefined;
   const discardTakeable = extras?.canTakeDiscard && view.phase === "draw" && prevTop !== undefined;
 
+  const [meldOpen, setMeldOpen] = useState(false);
   const [order, setOrder] = useState<number[]>([]);
   const [selectedRaw, setSelected] = useState<number[]>([]);
   const [groupsRaw, setGroups] = useState<number[][]>([]);
@@ -321,6 +342,8 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
     const topTile =
       top !== undefined ? (
         <span
+          key={discardFx?.event.seat === seat ? discardFx.token : 0}
+          className={discardFx?.event.seat === seat ? "fx-pop" : undefined}
           id={`discard-top-${seat}`}
           data-tile={top}
           role="img"
@@ -388,6 +411,8 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
     return seat === undefined ? <div /> : renderPile(seat);
   };
 
+  useFlip(rackRef, rows.flat().join());
+
   const hint =
     !active || extras === null
       ? null
@@ -400,6 +425,13 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
           : "Bir taş seç ve at. Elin hazırsa taşı seçip Bitir.";
 
   const meldPlayers = is101 ? (view as Okey101PublicView) : null;
+  // Melds are needed on screen while this player can lay a tile onto one; otherwise they can be folded away on phones.
+  const meldsRequired =
+    meldPlayers !== null &&
+    canAct &&
+    meldPlayers.table.some((m) => m.kind !== "pairs") &&
+    ((opened !== null && view.phase === "discard") || (view.phase === "draw" && Boolean(discardTakeable)));
+  const showMelds = meldsRequired || meldOpen;
 
   return (
     <div className="flex flex-col gap-3" data-testid="okey-board" data-variant={view.variant}>
@@ -443,7 +475,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                   data-legal={canAct && view.phase === "draw" ? "true" : undefined}
                   disabled={!canAct || view.phase !== "draw"}
                   onClick={() => send(is101 ? { type: "draw" } : { type: "draw", from: "stock" })}
-                  className="play-target -m-1 rounded-lg p-2"
+                  className={cn("play-target -m-1 rounded-lg p-2", drawFx && "fx-bump")}
                 >
                   <TileStack count={view.stockCount} className="w-[var(--play-tile-w)]" />
                 </button>
@@ -504,69 +536,91 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
           className="rounded-2xl border border-line bg-table/50 p-3 max-sm:order-2"
           aria-label="Masadaki perler"
           data-testid="meld-area"
+          data-expanded={showMelds}
         >
-          <h3 className="text-sm text-secondary">Masadaki perler</h3>
-          {meldPlayers.table.length === 0 ? (
-            <p className="mt-2 flex min-h-16 items-center justify-center rounded-lg border border-dashed border-edge px-3 text-center text-xs text-muted">
-              Henüz per indirilmedi. Açan oyuncunun perleri burada görünür.
-            </p>
-          ) : (
-            <ul className="mt-2 flex flex-col gap-2">
-              {meldPlayers.table.map((meld: Okey101TableMeld, index) => (
-                <li
-                  key={meld.id}
-                  data-testid="table-meld"
-                  data-meld-id={meld.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface/80 px-2 py-2"
-                >
-                  <span className="flex min-w-24 flex-col text-xs text-secondary">
-                    <span className="truncate font-medium" title={nameOf(meld.owner)}>
-                      {index + 1}. {nameOf(meld.owner)}
-                    </span>
-                    <span className="text-muted">{MELD_LABEL[meld.kind]}</span>
-                  </span>
-                  <span className="flex flex-wrap gap-1">
-                    {meld.tiles.map((id) => (
-                      <span key={id} data-tile={id} role="img" aria-label={tileLabel(id, okey)}>
-                        <TileFaceView id={id} okey={okey} className={MELD_TILE} />
+          {/* Phones: a disclosure. It is forced open while a meld is needed for the current action (lay-off). */}
+          <h3 className="text-sm text-secondary">
+            <button
+              type="button"
+              data-testid="meld-toggle"
+              aria-expanded={showMelds}
+              aria-controls="meld-list"
+              disabled={meldsRequired}
+              onClick={() => setMeldOpen(!meldOpen)}
+              className="flex min-h-11 w-full items-center justify-between gap-2 text-left max-sm:cursor-pointer sm:pointer-events-none sm:min-h-0"
+            >
+              <span>
+                Masadaki perler <span className="tabular-nums text-muted">({meldPlayers.table.length})</span>
+              </span>
+              <ChevronDown aria-hidden="true" className={cn("size-4 sm:hidden", showMelds && "rotate-180")} />
+            </button>
+          </h3>
+          <div id="meld-list" className={cn(!showMelds && "max-sm:hidden")}>
+            {meldPlayers.table.length === 0 ? (
+              <p className="mt-2 flex min-h-16 items-center justify-center rounded-lg border border-dashed border-edge px-3 text-center text-xs text-muted">
+                Henüz per indirilmedi. Açan oyuncunun perleri burada görünür.
+              </p>
+            ) : (
+              <ul className="mt-2 flex flex-col gap-2">
+                {meldPlayers.table.map((meld: Okey101TableMeld, index) => (
+                  <li
+                    key={meld.id}
+                    data-testid="table-meld"
+                    data-meld-id={meld.id}
+                    className={cn(
+                      "flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-surface/80 px-2 py-2",
+                      meldFx && index === meldPlayers.table.length - 1 && "fx-pop",
+                    )}
+                  >
+                    <span className="flex min-w-24 flex-col text-xs text-secondary">
+                      <span className="truncate font-medium" title={nameOf(meld.owner)}>
+                        {index + 1}. {nameOf(meld.owner)}
                       </span>
-                    ))}
-                  </span>
-                  {extras ? (
-                    <span className="ml-auto flex gap-1">
-                      {view.phase === "discard" ? (
-                        <Button
-                          size="md"
-                          variant="secondary"
-                          data-testid="layoff"
-                          aria-label={`Seçili taşı ${index + 1}. pere işle`}
-                          disabled={!canAct || singleSelected === undefined || meld.kind === "pairs"}
-                          onClick={() =>
-                            singleSelected !== undefined &&
-                            send({ type: "layoff", tile: singleSelected, meldId: meld.id })
-                          }
-                        >
-                          İşle
-                        </Button>
-                      ) : null}
-                      {view.phase === "draw" ? (
-                        <Button
-                          size="md"
-                          variant="secondary"
-                          data-testid="take-layoff"
-                          aria-label={`Yandaki taşı ${index + 1}. pere işle`}
-                          disabled={!canAct || !discardTakeable || meld.kind === "pairs"}
-                          onClick={() => send({ type: "takeAndLayoff", meldId: meld.id })}
-                        >
-                          Yandaki taşı işle
-                        </Button>
-                      ) : null}
+                      <span className="text-muted">{MELD_LABEL[meld.kind]}</span>
                     </span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          )}
+                    <span className="flex flex-wrap gap-1">
+                      {meld.tiles.map((id) => (
+                        <span key={id} data-tile={id} role="img" aria-label={tileLabel(id, okey)}>
+                          <TileFaceView id={id} okey={okey} className={MELD_TILE} />
+                        </span>
+                      ))}
+                    </span>
+                    {extras ? (
+                      <span className="ml-auto flex gap-1">
+                        {view.phase === "discard" ? (
+                          <Button
+                            size="md"
+                            variant="secondary"
+                            data-testid="layoff"
+                            aria-label={`Seçili taşı ${index + 1}. pere işle`}
+                            disabled={!canAct || singleSelected === undefined || meld.kind === "pairs"}
+                            onClick={() =>
+                              singleSelected !== undefined &&
+                              send({ type: "layoff", tile: singleSelected, meldId: meld.id })
+                            }
+                          >
+                            İşle
+                          </Button>
+                        ) : null}
+                        {view.phase === "draw" ? (
+                          <Button
+                            size="md"
+                            variant="secondary"
+                            data-testid="take-layoff"
+                            aria-label={`Yandaki taşı ${index + 1}. pere işle`}
+                            disabled={!canAct || !discardTakeable || meld.kind === "pairs"}
+                            onClick={() => send({ type: "takeAndLayoff", meldId: meld.id })}
+                          >
+                            Yandaki taşı işle
+                          </Button>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
       ) : null}
 
@@ -614,6 +668,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
 
           {/* Two-row rack: eight slots per row, so a 14/15-tile hand fits a 360 px phone without scrolling. */}
           <div
+            ref={rackRef}
             data-testid="rack"
             data-cols={rackCols}
             className={cn(
@@ -636,7 +691,9 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                       key={id}
                       type="button"
                       data-testid="rack-tile"
+                      data-flip={id}
                       data-tile={id}
+                      style={dealFx ? ({ "--i": rows.flat().indexOf(id) } as CSSProperties) : undefined}
                       data-selected={isSelected ? "true" : undefined}
                       aria-pressed={isSelected}
                       aria-label={`${tileLabel(id, okey)} taşı`}
@@ -644,6 +701,8 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                       className={cn(
                         "play-target rounded-[14%] p-0.5 motion-safe:transition-transform sm:p-0",
                         isSelected ? "-translate-y-2" : "hover:-translate-y-0.5",
+                        dealFx && "fx-deal",
+                        freshTiles.has(id) && "fx-pop",
                       )}
                     >
                       <TileFaceView id={id} okey={okey} labelled className="w-full" />
@@ -783,7 +842,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                         key={group.join("-")}
                         data-testid="pending-group"
                         className={cn(
-                          "flex flex-wrap items-center gap-2 rounded-lg border bg-table/60 px-2 py-1.5",
+                          "fx-pop flex flex-wrap items-center gap-2 rounded-lg border bg-table/60 px-2 py-1.5",
                           info.kind ? "border-line" : "border-danger",
                         )}
                       >
@@ -814,11 +873,23 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
               )}
               {is101 ? (
                 <div className="flex flex-col gap-1.5">
-                  <p className="text-sm tabular-nums text-secondary" data-testid="open-total">
+                  <p
+                    key={opened === null && openTotal !== null && openTotal >= OPEN_THRESHOLD ? "ok" : "no"}
+                    className={cn(
+                      "text-sm tabular-nums",
+                      opened === null && openTotal !== null && openTotal >= OPEN_THRESHOLD
+                        ? "fx-bump font-medium text-success"
+                        : "text-secondary",
+                    )}
+                    data-testid="open-total"
+                    data-enough={
+                      opened === null && openTotal !== null && openTotal >= OPEN_THRESHOLD ? "true" : undefined
+                    }
+                  >
                     {opened !== null
                       ? "Açtın: yeni per indirebilir veya taş işleyebilirsin."
                       : openTotal !== null
-                        ? `Açılış toplamı: ${openTotal} / ${OPEN_THRESHOLD}`
+                        ? `Açılış toplamı: ${openTotal} / ${OPEN_THRESHOLD}${openTotal >= OPEN_THRESHOLD ? " ✓ Açabilirsin" : ""}`
                         : allPairs
                           ? `Çift sayısı: ${groups.length} / ${OPEN_MIN_PAIRS}`
                           : groups.length === 0
