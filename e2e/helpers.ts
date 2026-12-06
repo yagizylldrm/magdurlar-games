@@ -63,13 +63,27 @@ export async function register(browser: Browser, base: string, displayName: stri
   const page = await context.newPage();
   const capture = captureRealtime(page);
   const username = `${base}_${suffix}`;
-  await page.goto("/kayit");
-  await page.getByLabel("Kullanıcı adı").fill(username);
-  await page.getByLabel("Görünen ad").fill(displayName);
-  await page.getByLabel("Şifre").fill(PASSWORD);
-  await page.getByRole("button", { name: "Hesap oluştur" }).click();
-  await expect(page).toHaveURL(/\/lobi$/);
-  const me = await page.request.get("/api/me");
+  // The API enforces a per-IP request budget (300/min); a long suite from one machine can brush against it, so
+  // a refused sign-up or session lookup is retried after the window has moved on instead of failing the test.
+  for (let attempt = 0; ; attempt++) {
+    await page.goto("/kayit");
+    await page.getByLabel("Kullanıcı adı").fill(username);
+    await page.getByLabel("Görünen ad").fill(displayName);
+    await page.getByLabel("Şifre").fill(PASSWORD);
+    await page.getByRole("button", { name: "Hesap oluştur" }).click();
+    try {
+      await expect(page).toHaveURL(/\/lobi$/, { timeout: attempt < 3 ? 10_000 : 30_000 });
+      break;
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await page.waitForTimeout(15_000);
+    }
+  }
+  let me = await page.request.get("/api/me");
+  for (let attempt = 0; me.status() === 429 && attempt < 4; attempt++) {
+    await page.waitForTimeout(10_000);
+    me = await page.request.get("/api/me");
+  }
   expect(me.ok()).toBe(true);
   const userId = ((await me.json()) as { user: { id: string } }).user.id;
   return { context, page, username, displayName, userId, capture };
