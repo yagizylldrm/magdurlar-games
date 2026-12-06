@@ -315,7 +315,12 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
     const isSide = seat === prevSeat && view.phase === "draw" && extras !== null;
     const topTile =
       top !== undefined ? (
-        <span data-tile={top} role="img" aria-label={`${nameOf(seat)} son attığı: ${tileLabel(top, okey)}`}>
+        <span
+          id={`discard-top-${seat}`}
+          data-tile={top}
+          role="img"
+          aria-label={`${nameOf(seat)} son attığı: ${tileLabel(top, okey)}`}
+        >
           <TileFaceView id={top} okey={okey} className={PILE_TILE} />
         </span>
       ) : (
@@ -342,6 +347,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
             type="button"
             data-testid="draw-discard"
             aria-label="Yandaki taşı al"
+            aria-describedby={`discard-top-${seat}`}
             data-legal={canAct && discardTakeable ? "true" : undefined}
             disabled={!canAct || !discardTakeable}
             onClick={() => send({ type: "draw", from: "discard" })}
@@ -351,8 +357,11 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
           </button>
         ) : (
           <span
-            data-legal={isSide && discardTakeable ? "true" : undefined}
-            className={cn("rounded-md", isSide && discardTakeable && "play-target")}
+            className={cn(
+              "rounded-md",
+              // Not a control in 101 Okey (the tile is taken through the group builder); outline only.
+              isSide && discardTakeable && "outline-2 outline-accent outline-offset-2 outline-dashed",
+            )}
           >
             {topTile}
           </span>
@@ -613,7 +622,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                 // biome-ignore lint/suspicious/noArrayIndexKey: the two rack rows are positional
                 key={r}
                 style={{ gridTemplateColumns: `repeat(${rackCols}, minmax(0, 1fr))` }}
-                className="grid content-start gap-1 rounded-md border-b-[6px] border-accent-dim/60 bg-table/60 px-1 pt-2 pb-1 sm:gap-1.5"
+                className="grid content-start gap-0 rounded-md border-b-[6px] border-accent-dim/60 bg-table/60 px-1 pt-2 pb-1 sm:gap-1.5"
               >
                 {row.map((id) => {
                   const isSelected = selected.includes(id);
@@ -628,7 +637,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                       aria-label={`${tileLabel(id, okey)} taşı`}
                       onClick={() => toggle(id)}
                       className={cn(
-                        "play-target rounded-[14%] motion-safe:transition-transform",
+                        "play-target rounded-[14%] p-0.5 motion-safe:transition-transform sm:p-0",
                         isSelected ? "-translate-y-2" : "hover:-translate-y-0.5",
                       )}
                     >
@@ -773,7 +782,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                           info.kind ? "border-line" : "border-danger",
                         )}
                       >
-                        <span className="flex gap-1">
+                        <span className="flex flex-wrap gap-1">
                           {group.map((id) => (
                             <span key={id} data-tile={id} role="img" aria-label={tileLabel(id, okey)}>
                               <TileFaceView id={id} okey={okey} className={MELD_TILE} />

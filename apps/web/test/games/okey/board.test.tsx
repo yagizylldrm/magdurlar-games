@@ -11,7 +11,7 @@ const base = {
   indicator: 5,
   okey: { color: 0, n: 7 },
   stockCount: 40,
-  discards: [[], [22], [], []],
+  discards: [[], [], [], [22]],
   rackCounts: [15, 14, 14, 14],
   lastHand: null,
   handNumber: 1,
@@ -44,7 +44,8 @@ describe("Okey board", () => {
 
   test("the previous seat's pile, on the viewer's right, is the side-draw target", () => {
     const html = render({ ...base, canTakeDiscard: true });
-    expect(html).toContain('data-testid="draw-discard"');
+    expect(html).toMatch(/<button[^>]*data-testid="draw-discard"[^>]*data-legal="true"/);
+    expect(html).not.toMatch(/<button[^>]*data-testid="draw-discard"[^>]*disabled/);
     expect(html).toContain("Sahte okey");
     expect(html).not.toContain(">SAHTE<span");
   });
