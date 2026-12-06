@@ -94,7 +94,7 @@ Turkish draughts rules differ between sources. Each decision below has a dedicat
    move", but sideways man moves can repeat forever, which would break the guaranteed termination the
    specification also requires. Counting only forward man moves is the simplest rule-conforming reading
    that keeps termination guaranteed. _Test:_ "progress resets the quiet counter only for captures and
-   forward man moves". **Flagged for the integration agent.**
+   forward man moves". **Approved by the integration agent as a platform variant (D14).**
 9. **No pieces or no legal move means a loss**, checked for the opponent after every move, before the
    automatic draws. _Test:_ "a side with no pieces loses", "a side with no legal move loses".
 10. **Random colours, White first.** The injected `rng` picks White's seat at setup. _Test:_ "colours are

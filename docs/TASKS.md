@@ -59,17 +59,18 @@
 
 ## Tracks (each: implementation → verification → one Codex review → report)
 
-- [ ] A Pişti (A1 card foundation first → CP1)
-- [ ] B Satranç
-- [ ] C Tavla
-- [ ] D Türk Daması
-- [ ] E Okey + 101 Okey
+- [x] A Pişti (merged at CP2)
+- [x] B Satranç (merged at CP2)
+- [x] C Tavla (merged at CP2)
+- [x] D Türk Daması (merged at CP2)
+- [x] E Okey + 101 Okey (merged at CP2)
 - [ ] F İhaleli + Eşli Batak (after CP1)
 
 ## Integration
 
 - [x] CP1 merge A1 (e303d38); create `feat/game-batak` worktree
 - [x] CP1 shared fixes: registry-derived availability test, read-only finished board, fixed 10.93/16 subnets with route checks, disk preflight, heavy-run lock, `--rmi local`, e2e registration limit
-- [ ] Each track merges `feat/phase2-integration` and re-runs its verification (Dama: first e2e run)
-- [ ] CP2 merge each track (A → B → D → C → F → E by readiness)
+- [x] Tracks verified through trial merges on the CP1 head (including Dama e2e)
+- [x] CP2 merge A → B → D → C → E; full suite, e2e 11/11, smoke green; CP1 Codex review fixed (c6afe5f)
+- [ ] F merge (Batak, pending)
 - [ ] CP3 full suite, PLAN §8 checklist, D14 variant record, final Codex review, PR to main (not merged)

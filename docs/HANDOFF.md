@@ -1,5 +1,17 @@
 # Handoff
 
+**Status (2026-12-06): CP2 integration done: tracks A–E merged on `feat/phase2-integration`; pre-Batak checkpoint.** Playable games: Pişti, Satranç, Türk Daması, Tavla, Okey, 101 Okey. Batak (İhaleli, Eşli) is not implemented; track F (`mg-batak`, `feat/game-batak`) is developed independently and is not merged. Nothing is merged into `main`, pushed or deployed.
+
+**CP1 review (Codex High, targeted):** 4 high findings, all verified and fixed in c6afe5f: (1) stale-lock takeover race in the heavy-run lock, now serialized by a guard directory with a re-check; (2) the 20 GiB disk preflight would fail on CI runners, so `ci.yml` sets 8 GiB for the compose job; (3) Linux route parsing misread netstat, so Linux now uses `ip -4 route`; (4) `worktree-env.sh` create path omitted the internal-subnet keys and now calls `write_isolation`. No critical findings; cleanup, the production register limit and completed-game handling had none.
+
+**CP2 verification on the merged tree:** lint, typecheck, build plus leak check (23 files), `bun test` 418/0, integration 99/0, e2e 11/11 (dama, okey, pisti, platform ×5, satranc, tavla ×2), smoke passed, and the e2e and smoke containers and images were cleaned up. Merge order A → B → D → C → E, all without conflicts; no track touched a shared file outside its ownership.
+
+**Remaining before the final CP3:** implement track F (Batak) and merge it; run the PLAN §8 checklist; the final Codex review; PR to `main` (not merged). Open item: the §8 catalog check expects 8 games available, and Batak is still missing.
+
+---
+
+Earlier status (CP1):
+
 **Status (2026-12-06): CP1 reached on `feat/phase2-integration`** (worktree `~/Coding_Stuff/mg-integration`). Phase 1 is on `main` (4fb77de); P0 seams are done; the reviewed A1 card foundation (51df4eb) is merged (e303d38); shared fixes for Docker recovery, networks, the finished-game board and e2e registration landed after it. `feat/game-batak` / `~/Coding_Stuff/mg-batak` is created from the CP1 head. **No game track is merged and none is marked complete.**
 
 **Resume:** read `docs/phase2/PLAN.md` (§7 "Networks" and "Disk and heavy runs" are new), `docs/phase2/INTEGRATION.md`, `docs/TASKS.md` and this file. Each worker follows only `docs/phase2/tracks/<X>-<pkg>.md`.
