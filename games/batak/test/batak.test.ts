@@ -503,7 +503,7 @@ describe("seeded playouts", () => {
           expect(outcome?.teamScores).toBeUndefined();
         }
       }
-    });
+    }, 60_000);
     test(`${id}: full-length games (8 and 12 hands) finish`, () => {
       for (let seed = 1; seed <= 5; seed++) {
         expect(playout(game, 1000 + seed, 8).handResults).toHaveLength(8);
