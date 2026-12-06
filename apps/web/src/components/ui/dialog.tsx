@@ -26,7 +26,11 @@ export function Dialog({ open, onClose, title, description, children, variant = 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      el.showModal();
+      // Move focus to the first control of the form (not the close button) so typing can start at once.
+      el.querySelector<HTMLElement>("[data-autofocus], input:not([type=hidden]), select, textarea")?.focus();
+    }
     if (!open && el.open) el.close();
   }, [open]);
 
@@ -68,7 +72,7 @@ export function Dialog({ open, onClose, title, description, children, variant = 
           <CloseIcon />
         </Button>
       </div>
-      <div className="px-5 pt-2 pb-5">{children}</div>
+      <div className="px-5 pt-2 pb-5">{open ? children : null}</div>
     </dialog>
   );
 }

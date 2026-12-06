@@ -93,12 +93,18 @@ export function Checkbox({ label, help, className, ...props }: ChoiceProps) {
         className,
       )}
     >
-      <input type="checkbox" className="peer sr-only" {...props} />
-      <span
-        aria-hidden="true"
-        className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-[4px] border border-edge bg-canvas text-canvas peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"
-      >
-        <CheckIcon className="size-3.5" strokeWidth={3.2} />
+      <span className="relative mt-0.5 size-5 shrink-0">
+        <input
+          type="checkbox"
+          className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0"
+          {...props}
+        />
+        <span
+          aria-hidden="true"
+          className="grid size-5 place-items-center rounded-[4px] border border-edge bg-canvas text-canvas peer-checked:border-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent [&>svg]:opacity-0 peer-checked:[&>svg]:opacity-100"
+        >
+          <CheckIcon className="size-3.5" strokeWidth={3.2} />
+        </span>
       </span>
       <span className="flex flex-col">
         <span className="text-sm text-fg">{label}</span>
@@ -117,12 +123,14 @@ export function Radio({ label, help, className, ...props }: ChoiceProps) {
         className,
       )}
     >
-      <input type="radio" className="peer sr-only" {...props} />
-      <span
-        aria-hidden="true"
-        className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-edge bg-canvas peer-checked:border-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent [&>span]:scale-0 peer-checked:[&>span]:scale-100"
-      >
-        <span className="size-2.5 rounded-full bg-accent transition-transform duration-100" />
+      <span className="relative mt-0.5 size-5 shrink-0">
+        <input type="radio" className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0" {...props} />
+        <span
+          aria-hidden="true"
+          className="grid size-5 place-items-center rounded-full border border-edge bg-canvas peer-checked:border-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent [&>span]:scale-0 peer-checked:[&>span]:scale-100"
+        >
+          <span className="size-2.5 rounded-full bg-accent transition-transform duration-100" />
+        </span>
       </span>
       <span className="flex flex-col">
         <span className="text-sm text-fg">{label}</span>

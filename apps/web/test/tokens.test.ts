@@ -12,7 +12,7 @@ const css = readFileSync(join(WEB, "src/styles.css"), "utf8");
 const theme = css.slice(css.indexOf("@theme"));
 
 const tokens = new Map<string, string>();
-for (const m of theme.matchAll(/--color-([a-z-]+):\s*(#[0-9a-fA-F]{6})/g))
+for (const m of theme.matchAll(/--color-([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g))
   tokens.set(m[1] ?? "", (m[2] ?? "").toLowerCase());
 const t = (name: string): string => {
   const v = tokens.get(name);
@@ -177,5 +177,17 @@ describe("legacy tokens and fonts are gone", () => {
   test("only the Latin and Latin Extended subsets are declared", () => {
     const faces = [...css.matchAll(/files\/roboto-slab-([a-z-]+)-wght-normal\.woff2/g)].map((m) => m[1]);
     expect(faces.sort()).toEqual(["latin", "latin-ext"]);
+  });
+});
+
+describe("Avatar fills", () => {
+  test("six decorative fills each carry fg initials at AAA contrast and stay visible on table", () => {
+    const fills = [1, 2, 3, 4, 5, 6].map((n) => c(`avatar-${n}`));
+    for (const fill of fills) {
+      expect(ratio(c("fg"), fill)).toBeGreaterThanOrEqual(7);
+      // On the waiting-room table the avatar is told apart by shape and ring, not only by fill.
+      expect(ratio(fill, c("canvas"))).toBeGreaterThanOrEqual(1.2);
+    }
+    expect(new Set(fills.map((f) => f.join())).size).toBe(6);
   });
 });

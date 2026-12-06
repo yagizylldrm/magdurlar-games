@@ -1,6 +1,6 @@
 import { PISTI_TARGET_SCORES, type PistiConfigInput, type PistiTargetScore } from "@magdurlar/shared/games/pisti";
 import { useId } from "react";
-import { inputClass } from "@/components/ui/field.tsx";
+import { Checkbox, selectClass } from "@/components/ui/field.tsx";
 import type { OptionsProps } from "../common/types.ts";
 
 function isTarget(value: unknown): value is PistiTargetScore {
@@ -28,7 +28,7 @@ export default function PistiOptions({ capacity, value, onChange, disabled }: Op
         </label>
         <select
           id={`${id}-target`}
-          className={inputClass}
+          className={selectClass}
           value={targetScore}
           onChange={(e) => {
             const n = Number(e.target.value);
@@ -43,15 +43,11 @@ export default function PistiOptions({ capacity, value, onChange, disabled }: Op
         </select>
       </div>
       {capacity === 4 ? (
-        <label className="flex items-center gap-2 text-sm text-fg">
-          <input
-            type="checkbox"
-            className="size-4 accent-accent"
-            checked={partners}
-            onChange={(e) => emit({ partners: e.target.checked })}
-          />
-          Eşli oyna (karşılıklı oturanlar ortak)
-        </label>
+        <Checkbox
+          checked={partners}
+          onChange={(e) => emit({ partners: e.target.checked })}
+          label="Eşli oyna (karşılıklı oturanlar ortak)"
+        />
       ) : (
         <p className="text-xs text-muted">Pişti 2 veya 4 kişiyle oynanır.</p>
       )}

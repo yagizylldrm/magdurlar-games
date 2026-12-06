@@ -1,6 +1,6 @@
 # Phase 4 · UI Overhaul Plan
 
-Status (2026-12-06): **UI-1a approved and committed; UI-1b (brand and design system) in progress, stopping at its visual checkpoint. Nothing merged to `main`, nothing deployed.** Input: `docs/phase4/AUDIT.md` (baseline of 87114e6).
+Status (2026-12-06): **UI-1a, UI-1b committed; UI-2 and UI-3 implemented, stopping at the UI-3 visual checkpoint. Nothing merged to `main`, nothing deployed.** Input: `docs/phase4/AUDIT.md` (baseline of 87114e6).
 
 ## 0. Approved decisions
 
@@ -74,9 +74,9 @@ Each is a feature branch off `feat/phase4-ui`, small Conventional Commits, no fo
 | #     | Milestone                                                                                                                                                                                                                                              | Status                        |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
 | UI-1a | Typography and semantic colour tokens, text hierarchy, status colours, mobile seat metadata                                                                                                                                                            | **done, approved, committed** |
-| UI-1b | **Brand and design system:** SVG mark, wordmark, favicon; eight game illustrations; redesigned primitives (button, input, select, checkbox/radio, dialog, bottom sheet, nav, avatar, status, tooltip, empty/loading/error, toast); local-only showcase | in progress                   |
-| UI-2  | Landing (editorial, artwork-led; headline "Masaya otur, el dağıtılsın."), compact varied game catalog, sign-in/registration (autocomplete, validation, invite code kept), 404, discreet footer with GitHub link                                        | after UI-1b approval          |
-| UI-3  | Navigation (compact desktop bar; mobile bottom nav Lobi/Oyunlar/Profil with safe-area, hidden in play), room-first lobby (create and join in dialog/bottom sheet, category filters, room rows), virtual-table waiting room                             | after UI-2 approval           |
+| UI-1b | **Brand and design system:** SVG mark, wordmark, favicon; eight game illustrations; redesigned primitives (button, input, select, checkbox/radio, dialog, bottom sheet, nav, avatar, status, tooltip, empty/loading/error, toast); local-only showcase | **done, approved** (diamond-pip refinement committed) |
+| UI-2  | Landing (editorial, artwork-led; headline "Masaya otur, el dağıtılsın."), compact varied game catalog, sign-in/registration (autocomplete, validation, invite code kept), 404, discreet footer with GitHub link                                        | **done** (`a839736`), approved with UI-3 pending |
+| UI-3  | Navigation (compact desktop bar; mobile bottom nav Lobi/Oyunlar/Profil with safe-area, hidden in play), room-first lobby (create and join in dialog/bottom sheet, category filters, room rows), virtual-table waiting room                             | **done, awaiting visual approval** |
 | UI-4  | **Game tables** (highest priority): shared gameplay shell, then three parallel families: Pişti+Batak, Satranç+Dama+Tavla, Okey+101                                                                                                                     | after UI-3 approval           |
 | UI-5  | Animation (confirmed state only, reduced-motion aware) and optional sound (mute persisted, no autoplay, licences documented)                                                                                                                           | after UI-4 approval           |
 | UI-6  | Mobile/a11y/performance sweep at 320/390/430/768/1280/1440 incl. landscape; axe; bundle before/after; final full verification (unit, integration, E2E, smoke, eight games, no fixture)                                                                 | last                          |
@@ -169,6 +169,10 @@ New, informational first:
 None blocking UI-1b. Settled: typography, palette, hierarchy tokens, parallel worktrees for the UI-4 families (§2), `@axe-core/playwright` allowed as a dev dependency (UI-6), bottom navigation on mobile (UI-3).
 
 E2E selector change log (behavioural assertion preserved):
+- `e2e/helpers.ts`, `e2e/platform.e2e.ts`: room creation and join-by-code moved into dialogs (UI-3), so the tests first click `Masa kur` / `Kodla katıl`. Labels, buttons and assertions inside the dialogs are unchanged.
+- New `e2e/lobby.e2e.ts` (5 tests): dialog focus and Escape, category filter with long names and the return-to-room link, mobile bottom navigation hidden during play, two- and four-player team waiting tables, invite-mode registration.
+
+Known limitations (UI-3): the room snapshot does not carry game options, so partner pairing is shown only for Eşli Batak (always played in teams); Pişti-with-partners and 101 Okey pairs need `gameConfig` in `RoomSnapshot` (backend change, not made). Seat order is drawn clockwise from the viewer; the engine turn direction is not exposed. The GitHub footer link points at the repository's `origin` URL.
 
 - `e2e/dama.e2e.ts`: `toHaveClass(/bg-danger-500\/20/)` → `toHaveClass(/bg-danger\/20/)`. The asserted behaviour (captured squares carry the capture highlight, alongside `data-captured="true"`) is unchanged; only the Tailwind token name changed with the colour tokens.
 

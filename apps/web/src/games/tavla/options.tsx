@@ -1,6 +1,6 @@
 import { TAVLA_DEFAULT_MATCH_POINTS, TAVLA_MATCH_POINTS, type TavlaMatchPoints } from "@magdurlar/shared/games/tavla";
 import { useId } from "react";
-import { inputClass } from "@/components/ui/field.tsx";
+import { selectClass } from "@/components/ui/field.tsx";
 import type { OptionsProps } from "../common/types.ts";
 
 function current(value: Record<string, unknown>): TavlaMatchPoints {
@@ -18,7 +18,7 @@ export default function TavlaOptions({ value, onChange, disabled }: OptionsProps
       </label>
       <select
         id={id}
-        className={inputClass}
+        className={selectClass}
         value={current(value)}
         disabled={disabled}
         onChange={(e) => {

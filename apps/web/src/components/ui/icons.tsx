@@ -74,6 +74,11 @@ export const CrownIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M4 20h16" />
   </Icon>
 );
+export const ChevronIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
 export const CheckIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <path d="m5 12.500 4.500 4.500L19 7.500" />

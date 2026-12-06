@@ -1,15 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { useState } from "react";
+import { Link, Outlet, useNavigate } from "react-router";
 import { api } from "@/lib/api.ts";
 import { ME_KEY, useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { AppError, describeError } from "@/lib/errors.ts";
 import { type ConnectionStatus, useSocket } from "@/lib/socket.tsx";
 import { Brand } from "./brand.tsx";
+import { ShellProvider, useImmersiveState } from "./shell-context.tsx";
+import { Avatar } from "./ui/avatar.tsx";
 import { Button, buttonVariants } from "./ui/button.tsx";
 import { Notice } from "./ui/notice.tsx";
+import { BottomNav, TopNav } from "./ui/tabs-nav.tsx";
 
 function SkipLink() {
   return (
@@ -19,21 +22,6 @@ function SkipLink() {
     >
       İçeriğe atla
     </a>
-  );
-}
-
-function Frame({ header, children }: { header: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex min-h-dvh flex-col">
-      <SkipLink />
-      <header className="border-b border-line bg-canvas">{header}</header>
-      <main id="ana-icerik" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
-        {children}
-      </main>
-      <footer className="border-t border-line px-4 py-6 text-center text-xs text-muted">
-        Mağdurlar Oyun · açık kaynak, kendi sunucumuzda
-      </footer>
-    </div>
   );
 }
 
@@ -104,18 +92,21 @@ function ConnectionDot() {
   );
 }
 
-const NAV = [
-  { to: "/lobi", label: "Lobi" },
-  { to: "/oyunlar", label: "Oyunlar" },
-  { to: "/profil", label: "Profil" },
-];
-
 /** Shell for signed-in pages. Rendered inside RequireAuth + SocketProvider. */
 export function AppLayout() {
+  return (
+    <ShellProvider>
+      <AppShell />
+    </ShellProvider>
+  );
+}
+
+function AppShell() {
   const me = useMe();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { status, reconnect } = useSocket();
+  const immersive = useImmersiveState();
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const signedOut = () => {
     queryClient.clear();
@@ -132,65 +123,58 @@ export function AppLayout() {
       else setLogoutError(`Çıkış yapılamadı: ${describeError(error)}`);
     },
   });
+  const name = me.data?.displayName ?? "";
 
   return (
-    <Frame
-      header={
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+    <div className="flex min-h-dvh flex-col">
+      <SkipLink />
+      <header className="sticky top-0 z-20 border-b border-line bg-canvas/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
           <Brand />
-          <nav
-            aria-label="Ana menü"
-            className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto"
-          >
-            {NAV.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  cn(
-                    "rounded-md px-3 py-2 text-sm font-medium",
-                    isActive ? "bg-table text-fg" : "text-secondary hover:text-fg",
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3">
+          <TopNav className="hidden sm:flex" />
+          <div className="ml-auto flex items-center gap-2 sm:gap-3">
             <ConnectionDot />
-            <span className="hidden max-w-40 truncate text-sm text-secondary sm:inline">{me.data?.displayName}</span>
+            <Avatar name={name || "?"} size="sm" />
+            <span className="hidden max-w-40 truncate text-sm text-secondary md:inline">{name}</span>
             <Button variant="ghost" size="sm" onClick={() => logout.mutate()} busy={logout.isPending}>
               <LogOut aria-hidden="true" />
-              Çıkış
+              <span className="max-sm:sr-only">Çıkış</span>
             </Button>
           </div>
         </div>
-      }
-    >
-      {status === "reconnecting" || status === "offline" ? (
-        <div
-          role="status"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/50 bg-warning/10 px-4 py-3 text-sm text-warning"
-        >
-          <span>
-            {status === "reconnecting"
-              ? "Sunucuyla bağlantı koptu. Yeniden bağlanılıyor; koltuğunuz korunuyor."
-              : "Sunucu bağlantısı kapalı."}
-          </span>
-          {status === "offline" ? (
-            <Button size="sm" variant="secondary" onClick={reconnect}>
-              Yeniden bağlan
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {logoutError ? (
-        <Notice tone="error" className="mb-6">
-          {logoutError}
-        </Notice>
-      ) : null}
-      <Outlet />
-    </Frame>
+      </header>
+      <main
+        id="ana-icerik"
+        tabIndex={-1}
+        className={cn(
+          "mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8",
+          !immersive && "pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-8",
+        )}
+      >
+        {status === "reconnecting" || status === "offline" ? (
+          <Notice tone="warning" className="mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>
+                {status === "reconnecting"
+                  ? "Sunucuyla bağlantı koptu. Yeniden bağlanılıyor; koltuğunuz korunuyor."
+                  : "Sunucu bağlantısı kapalı."}
+              </span>
+              {status === "offline" ? (
+                <Button size="sm" variant="secondary" onClick={reconnect}>
+                  Yeniden bağlan
+                </Button>
+              ) : null}
+            </div>
+          </Notice>
+        ) : null}
+        {logoutError ? (
+          <Notice tone="error" className="mb-6">
+            {logoutError}
+          </Notice>
+        ) : null}
+        <Outlet />
+      </main>
+      {immersive ? null : <BottomNav className="fixed inset-x-0 bottom-0 z-20 sm:hidden" />}
+    </div>
   );
 }

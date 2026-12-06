@@ -92,6 +92,7 @@ export async function createRoomAndStart(
   const [owner, ...guests] = players;
   if (!owner) throw new Error("no players");
   await owner.page.goto("/lobi");
+  await owner.page.getByRole("button", { name: "Masa kur", exact: true }).click();
   await owner.page.getByLabel("Oyun").selectOption(gameId);
   await owner.page.getByLabel("Masa adı").fill(options.roomName ?? `${gameId} masası`);
   await owner.page.getByLabel("Özel").check();
@@ -103,6 +104,7 @@ export async function createRoomAndStart(
   const code = (await owner.page.getByTestId("room-code").textContent())?.trim() ?? "";
   for (const guest of guests) {
     await guest.page.goto("/lobi");
+    await guest.page.getByRole("button", { name: "Kodla katıl" }).click();
     await guest.page.getByLabel("Oda kodu").fill(code);
     await guest.page.getByRole("button", { name: "Masaya otur" }).click();
     await expect(guest.page).toHaveURL(new RegExp(`/oda/${code}$`));

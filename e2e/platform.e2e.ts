@@ -60,6 +60,7 @@ test("two players meet in a private room", async ({ browser }) => {
   guest = await register(browser, "cagri", "Çağrı");
 
   // Owner creates a private room for the test game.
+  await owner.page.getByRole("button", { name: "Masa kur", exact: true }).click();
   await owner.page.getByLabel("Oyun").selectOption("fixture");
   await owner.page.getByLabel("Masa adı").fill("Cuma akşamı");
   await owner.page.getByLabel("Özel").check();
@@ -70,6 +71,7 @@ test("two players meet in a private room", async ({ browser }) => {
 
   // Private rooms are not listed; an invalid code is rejected with a message.
   await expect(guest.page.getByText("Cuma akşamı")).toHaveCount(0);
+  await guest.page.getByRole("button", { name: "Kodla katıl" }).click();
   await guest.page.getByLabel("Oda kodu").fill("ABC");
   await guest.page.getByRole("button", { name: "Masaya otur" }).click();
   await expect(guest.page.getByRole("alert")).toContainText("6 karakter");
