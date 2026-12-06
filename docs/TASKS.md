@@ -42,3 +42,36 @@
 - [x] Full suite, builds, compose smoke, Playwright two-browser flows (CI runs e2e after smoke)
 - [x] Codex review #4 (+2 follow-up rounds, all findings fixed); final report
 - [x] Release gate: targeted Codex review of the unreviewed checkpoint 3/4 fixes (3 high + 1 docs finding, all fixed); PR to `main`
+
+# Phase 2 tasks (plan: `docs/phase2/PLAN.md`)
+
+## P0 — Integration seams (`feat/phase2-integration`)
+
+- [x] Game package scaffolds, registry seam, catalog parity test
+- [x] `@magdurlar/shared/games/*` export; Biome restrictions for web and shared; marker regex and manifest leak check
+- [x] Vite server-only guard with positive and negative tests
+- [x] Docker/compose wiring for the game packages; `bun.lock`
+- [x] Web board and options registries, room and lobby integration, `TurnIndicator`
+- [x] API `game-flow` helpers and e2e helpers (identity- and version-aware projection checks)
+- [x] Isolation tooling (`worktree:env`, compose wrapper, smoke/e2e preflight)
+- [x] Plan, six track specs and the integration guide in `docs/phase2/`
+- [x] Full regression suite (unit, integration, build and leak check, e2e, smoke)
+
+## Tracks (each: implementation → verification → one Codex review → report)
+
+- [x] A Pişti (merged at CP2)
+- [x] B Satranç (merged at CP2)
+- [x] C Tavla (merged at CP2)
+- [x] D Türk Daması (merged at CP2)
+- [x] E Okey + 101 Okey (merged at CP2)
+- [x] F İhaleli + Eşli Batak (merged at CP3, 6e57a70)
+
+## Integration
+
+- [x] CP1 merge A1 (e303d38); create `feat/game-batak` worktree
+- [x] CP1 shared fixes: registry-derived availability test, read-only finished board, fixed 10.93/16 subnets with route checks, disk preflight, heavy-run lock, `--rmi local`, e2e registration limit
+- [x] Tracks verified through trial merges on the CP1 head (including Dama e2e)
+- [x] CP2 merge A → B → D → C → E; full suite, e2e 11/11, smoke green; CP1 Codex review fixed (c6afe5f)
+- [x] F merge (6e57a70); all eight games available
+- [x] CP3 full suite, final Codex review (6 findings fixed in 106a400, `docs/reviews/cp3.md`), D14 record, README/ARCHITECTURE/SECURITY/DEPLOYMENT docs
+- [ ] PR to `main` open; human review and merge; deployment (see `docs/DEPLOYMENT.md`)

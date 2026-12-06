@@ -192,7 +192,8 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
     },
     async close() {
       clearInterval(interval);
-      io.disconnectSockets(true);
+      // No explicit disconnectSockets(): it sends a server-initiated disconnect, which the browser treats as final
+      // (no retry). io.close() drops the transport instead, so open tabs reconnect to the restarted API.
       // io.close() also closes the shared HTTP server; Fastify closes it afterwards and tolerates that.
       await new Promise<void>((resolve) => {
         io.close(() => resolve());

@@ -1,0 +1,6 @@
+# Fixed subnet for the development-only hostdev network of a worktree stack (see compose.isolated.yaml).
+networks:
+  hostdev:
+    ipam:
+      config:
+        - subnet: ${HOSTDEV_SUBNET:?set HOSTDEV_SUBNET (bun run worktree:env)}

@@ -1,4 +1,5 @@
 import {
+  allowedCapacities,
   type GameListItem,
   ROOM_CODE_LENGTH,
   RoomCodeSchema,
@@ -7,13 +8,15 @@ import {
   type RoomVisibility,
 } from "@magdurlar/shared";
 import { Users } from "lucide-react";
-import { type FormEvent, useEffect, useId, useState } from "react";
+import { type FormEvent, Suspense, useEffect, useId, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Field, inputClass } from "@/components/ui/field.tsx";
 import { Notice } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
+import { BoardBoundary } from "@/games/common/board-boundary.tsx";
+import { optionsFor } from "@/games/options.ts";
 import { useMe } from "@/lib/auth.ts";
 import { describeError } from "@/lib/errors.ts";
 import { findGame, playerRange, useGames } from "@/lib/games.ts";
@@ -213,13 +216,23 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
   const [name, setName] = useState("");
   const [visibility, setVisibility] = useState<RoomVisibility>("PUBLIC");
   const [capacity, setCapacity] = useState(4);
+  const [gameConfig, setGameConfig] = useState<Record<string, unknown>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const game = findGame(games, gameId) ?? games?.[0];
   useEffect(() => {
-    if (game) setCapacity((c) => Math.min(Math.max(c, game.minPlayers), game.maxPlayers));
+    if (game) {
+      const allowed = allowedCapacities(game);
+      setCapacity((c) => (allowed.includes(c) ? c : (allowed[allowed.length - 1] ?? game.maxPlayers)));
+    }
   }, [game]);
+  // Options belong to one game: start from the server defaults whenever the game changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the selected game id changes
+  useEffect(() => {
+    setGameConfig({});
+  }, [game?.id]);
+  const Options = game ? optionsFor(game.id) : null;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -232,6 +245,7 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
         gameId: game.id,
         visibility,
         capacity,
+        gameConfig,
       });
       void navigate(`/oda/${room.code}`);
     } catch (e) {
@@ -310,7 +324,7 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
               value={capacity}
               onChange={(e) => setCapacity(Number(e.target.value))}
             >
-              {Array.from({ length: game.maxPlayers - game.minPlayers + 1 }, (_, i) => game.minPlayers + i).map((n) => (
+              {allowedCapacities(game).map((n) => (
                 <option key={n} value={n}>
                   {n} oyuncu
                 </option>
@@ -319,6 +333,19 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
           </div>
         ) : game ? (
           <p className="text-sm text-cream-500">{playerRange(game.minPlayers, game.maxPlayers)}</p>
+        ) : null}
+        {game && Options ? (
+          <BoardBoundary key={game.id}>
+            <Suspense fallback={null}>
+              <Options
+                gameId={game.id}
+                capacity={capacity}
+                value={gameConfig}
+                onChange={setGameConfig}
+                disabled={disabled || busy}
+              />
+            </Suspense>
+          </BoardBoundary>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
         <Button type="submit" busy={busy} disabled={disabled || !game}>

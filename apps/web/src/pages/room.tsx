@@ -1,4 +1,5 @@
 import {
+  allowedCapacities,
   type GameListItem,
   type GameStateMessage,
   RoomCodeSchema,
@@ -8,7 +9,7 @@ import {
   type UpdateRoomSettingsInput,
 } from "@magdurlar/shared";
 import { Check, Copy, Crown, LogOut } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { FixtureTable, isFixtureView } from "@/components/fixture-table.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -16,9 +17,13 @@ import { Button } from "@/components/ui/button.tsx";
 import { Field, inputClass } from "@/components/ui/field.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
+import { boardFor } from "@/games/boards.ts";
+import { BoardBoundary } from "@/games/common/board-boundary.tsx";
+import type { BoardProps } from "@/games/common/types.ts";
 import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
+import { canAct, newerGame, tableMode } from "@/lib/game-session.ts";
 import { findGame, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { emitAck, useSocket, useSocketEvent } from "@/lib/socket.tsx";
@@ -186,7 +191,8 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
   const announcement = useAnnouncements(room, myId);
   const { message, act, pending, actionError } = useGame(room, live);
 
-  const showTable = message && (room.status === "IN_GAME" || message.status === "ACTIVE");
+  // A finished game stays on the table (read-only) until a rematch starts or the player leaves.
+  const mode = tableMode(room, message);
   const nameOf = (seat: number) => {
     const userId = message?.players.find((p) => p.seat === seat)?.userId;
     return room.members.find((m) => m.userId === userId)?.displayName ?? "Ayrılan oyuncu";
@@ -203,21 +209,16 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
       ) : null}
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="flex flex-col gap-6">
-          {showTable && message ? (
-            <Panel aria-labelledby="oyun-masasi">
+          {mode !== "hidden" && message ? (
+            <Panel aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
               <PanelTitle id="oyun-masasi">{game?.name ?? "Oyun"}</PanelTitle>
               <div className="mt-4">
-                {isFixtureView(message.view) ? (
-                  <FixtureTable
-                    message={message}
-                    view={message.view}
-                    nameOf={nameOf}
-                    onAction={act}
-                    pending={pending || !live}
-                  />
-                ) : (
-                  <p className="text-cream-300">Bu oyunun masası henüz hazır değil.</p>
-                )}
+                <GameBoard
+                  message={message}
+                  nameOf={nameOf}
+                  onAction={act}
+                  pending={pending || !live || mode !== "live"}
+                />
                 {actionError ? (
                   <Notice tone="error" className="mt-4">
                     {actionError}
@@ -235,6 +236,22 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
       </div>
     </div>
   );
+}
+
+/** The board for the session's game (lazy chunk), or the test-only fixture table. */
+function GameBoard(props: BoardProps) {
+  const Board = boardFor(props.message.gameId);
+  if (Board) {
+    return (
+      <BoardBoundary key={props.message.gameId}>
+        <Suspense fallback={<Spinner label="Masa hazırlanıyor" />}>
+          <Board {...props} />
+        </Suspense>
+      </BoardBoundary>
+    );
+  }
+  if (isFixtureView(props.message.view)) return <FixtureTable {...props} view={props.message.view} />;
+  return <p className="text-cream-300">Bu oyunun masası henüz hazır değil.</p>;
 }
 
 function RoomHeader({ room, game }: { room: RoomSnapshot; game: GameListItem | undefined }) {
@@ -543,11 +560,16 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
               value={capacity}
               onChange={(e) => edit("capacity", Number(e.target.value))}
             >
-              {Array.from({ length: maxCapacity - minCapacity + 1 }, (_, i) => minCapacity + i).map((n) => (
-                <option key={n} value={n}>
-                  {n} oyuncu
-                </option>
-              ))}
+              {(game
+                ? allowedCapacities(game)
+                : Array.from({ length: maxCapacity - minCapacity + 1 }, (_, i) => minCapacity + i)
+              )
+                .filter((n) => n >= minCapacity)
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n} oyuncu
+                  </option>
+                ))}
             </select>
           </div>
         ) : game ? (
@@ -622,22 +644,6 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
 }
 
 /**
- * Which of two projections is current. Within a session, the higher version. Across sessions, the
- * room snapshot's active session is authoritative; otherwise the later-started session wins.
- */
-function newerGame(
-  prev: GameStateMessage | null,
-  next: GameStateMessage,
-  activeSessionId: string | null,
-): GameStateMessage {
-  if (!prev) return next;
-  if (prev.gameSessionId === next.gameSessionId) return next.version >= prev.version ? next : prev;
-  if (activeSessionId === next.gameSessionId) return next;
-  if (activeSessionId === prev.gameSessionId) return prev;
-  return next.startedAt > prev.startedAt ? next : prev;
-}
-
-/**
  * Latest game projection for this room, kept in sync across reconnects. Pushes and sync replies go
  * through the same ordering rule, so a delayed message from an earlier game never replaces a rematch.
  */
@@ -671,7 +677,7 @@ function useGame(room: RoomSnapshot, live: boolean) {
 
   const act = useCallback(
     async (action: Record<string, unknown>) => {
-      if (!message || pending) return;
+      if (!canAct(message) || pending) return;
       setPending(true);
       setActionError(null);
       try {

@@ -36,6 +36,12 @@ services:
       - ./packages/shared/src:/app/packages/shared/src
       - ./packages/game-engine/src:/app/packages/game-engine/src
       - ./games/fixture/src:/app/games/fixture/src
+      - ./games/pisti/src:/app/games/pisti/src
+      - ./games/satranc/src:/app/games/satranc/src
+      - ./games/tavla/src:/app/games/tavla/src
+      - ./games/dama/src:/app/games/dama/src
+      - ./games/okey/src:/app/games/okey/src
+      - ./games/batak/src:/app/games/batak/src
 
   migrate:
     build:

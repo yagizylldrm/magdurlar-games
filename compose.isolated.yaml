@@ -1,0 +1,9 @@
+# Fixed subnets for isolated (worktree, e2e, smoke) stacks. Used together with compose.yaml by
+# infrastructure/scripts/{e2e,smoke,compose-dev}.sh; never by the main checkout or production.
+# Without it the internal network takes a subnet from Docker's default pools, which other projects share
+# (one e2e run once took all of 172.31.0.0/16). Values come from infrastructure/scripts/lib/subnets.ts.
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: ${INTERNAL_SUBNET:?set INTERNAL_SUBNET (bun run worktree:env)}

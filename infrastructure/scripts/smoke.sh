@@ -5,23 +5,29 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-# A fresh project name per run. An explicit name must not match any existing project or
-# project-labelled volume, because cleanup runs `down -v` on it. Abort if Docker can't be queried.
-PROJECT=${SMOKE_PROJECT:-magdurlar-smoke-$(openssl rand -hex 4)}
-existing_projects=$(docker compose ls -a -q) || { echo "cannot list compose projects" >&2; exit 1; }
-# Labelled volumes, plus unlabelled ones Compose would adopt by name (<project>_<volume>).
-existing_volumes=$(
-  docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" &&
-    docker volume ls -q --filter "name=^${PROJECT}_"
-) || {
-  echo "cannot list docker volumes" >&2
-  exit 1
-}
-if grep -qx -- "$PROJECT" <<<"$existing_projects" || [[ -n "$existing_volumes" ]]; then
-  echo "refusing to use existing compose project '$PROJECT' (cleanup would delete its volumes)" >&2
-  exit 1
-fi
+# shellcheck source=lib/isolation.sh
+source infrastructure/scripts/lib/isolation.sh
+# Per-worktree settings (written by worktree-env.sh); explicit environment variables win.
+load_isolation_file .env.isolation
+
+# Heavy Docker work is serialized across worktrees, and needs disk headroom (docs/phase2/PLAN.md §7).
+trap heavy_lock_release EXIT
+heavy_lock_acquire "smoke"
+assert_disk_space
+
+# A fresh project name per run. It must not match any existing project, volume, network or container,
+# because cleanup runs `down -v` on it; the host port and every subnet must be free. Abort otherwise.
+PROJECT=${SMOKE_PROJECT:-${SMOKE_PROJECT_PREFIX:-magdurlar-smoke}-$(openssl rand -hex 4)}
+assert_fresh_project "$PROJECT"
+DEFAULTS=$(default_subnets smoke)
+EDGE=${SMOKE_EDGE_SUBNET:-$(sed -n 's/^EDGE_SUBNET=//p' <<<"$DEFAULTS")}
+INTERNAL=${SMOKE_INTERNAL_SUBNET:-$(sed -n 's/^INTERNAL_SUBNET=//p' <<<"$DEFAULTS")}
+[[ "$EDGE" != "$INTERNAL" ]] || isolation_fail "edge and internal subnets must differ"
+assert_subnet_free "$EDGE"
+assert_subnet_free "$INTERNAL"
+EDGE_GW="${EDGE%.0/24}.1"
 PORT=${SMOKE_HTTP_PORT:-18080}
+assert_port_free "$PORT"
 ORIGIN="http://localhost:${PORT}"
 ENV_FILE=$(mktemp)
 KEEP=${SMOKE_KEEP:-0}
@@ -37,13 +43,18 @@ REDIS_PASSWORD=$(openssl rand -hex 16)
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 REGISTRATION_MODE=open
 ENABLE_TEST_GAMES=${SMOKE_ENABLE_TEST_GAMES:-false}
+EDGE_SUBNET=${EDGE}
+EDGE_GATEWAY=${EDGE_GW}
+NGINX_REAL_IP_FROM=${EDGE_GW}/32
+INTERNAL_SUBNET=${INTERNAL}
 EOF
 
 # No free-form compose arguments: they could override the project name checked above.
-COMPOSE=(docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml)
+COMPOSE=(env "${COMPOSE_ISOLATION_UNSET[@]}" docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml -f compose.isolated.yaml)
 cleanup() {
-  if [[ "$KEEP" != "1" ]]; then "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true; fi
+  if [[ "$KEEP" != "1" ]]; then "${COMPOSE[@]}" down -v --rmi local --remove-orphans >/dev/null 2>&1 || true; fi
   rm -f "$ENV_FILE"
+  heavy_lock_release
 }
 trap cleanup EXIT
 
@@ -59,6 +70,17 @@ pass "nginx healthz"
 
 curl -fsS "$BASE/api/health/ready" | grep -q '"database":true,"redis":true' || fail "api readiness through nginx"
 pass "api ready through nginx (database + redis)"
+
+# Production configuration: exactly the eight real games, all available, no fixture.
+GAMES_JSON=$(curl -fsS "$BASE/api/games") || fail "GET /api/games"
+GAMES_JSON="$GAMES_JSON" bun -e '
+  const games = JSON.parse(process.env.GAMES_JSON ?? "{}").games ?? [];
+  const ids = games.map((g) => g.id).sort().join(",");
+  const want = "dama,esli-batak,ihaleli-batak,okey,okey-101,pisti,satranc,tavla";
+  const ok = ids === want && games.every((g) => g.available === true && !g.testOnly);
+  if (!ok) { console.error("games: " + JSON.stringify(games.map((g) => [g.id, g.available, g.testOnly]))); process.exit(1); }
+' || fail "/api/games must list exactly the eight available production games and no fixture"
+pass "/api/games lists exactly eight available games, no fixture"
 
 curl -fsSI "$BASE/" | grep -qi "content-security-policy" || fail "security headers on SPA"
 curl -fsS "$BASE/lobi" | grep -q '<div id="root">' || fail "SPA fallback"

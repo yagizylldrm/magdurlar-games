@@ -1,0 +1,21 @@
+{
+  "name": "@magdurlar/game-okey",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@magdurlar/game-engine": "workspace:*",
+    "@magdurlar/shared": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@magdurlar/config": "workspace:*",
+    "@types/bun": "1.4.5"
+  }
+}

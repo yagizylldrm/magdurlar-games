@@ -5,6 +5,7 @@ Every change must keep these true. Tests named in parentheses enforce them.
 ## Edge and infrastructure
 
 - Only nginx is published, bound to `127.0.0.1`. Postgres and Redis sit on an `internal: true` network the edge network cannot reach (smoke).
+- Test and development stacks never share resources with the main stack. A linked worktree must have its own `COMPOSE_PROJECT_NAME` (`compose-dev.sh`). e2e and smoke use fresh random projects and refuse existing projects, volumes, networks, containers, busy ports and overlapping subnets before creating anything (`lib/isolation.sh`). Worktree credentials are generated, never copied (`worktree-env.sh`).
 - Containers run as non-root. nginx and api have read-only root filesystems with `tmpfs` scratch space (smoke).
 - Secrets come only from environment variables. `.env` is gitignored, and `.env.example` holds placeholders. In production, the API refuses to start with a placeholder or short (<32 chars) `BETTER_AUTH_SECRET` (env tests).
 - Test-only games cannot be enabled when `NODE_ENV=production` (env tests).
@@ -32,10 +33,18 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - The server is authoritative. Raw game state never leaves the API; clients get only `projectForPlayer(seat)` or `projectForSpectator()`.
 - Transitions are serialized per game and persisted atomically (state + event) with a version check before broadcast. Duplicate `actionId`s and stale versions are rejected.
 - Production randomness is `crypto.getRandomValues` with rejection sampling (unbiased). Seeded RNG exists for tests only, and the registry refuses it in production.
-- `apps/web` cannot import the game engine, games or database (Biome rule plus a bundle marker scan in `bun run build`).
+- `apps/web` and `packages/shared` cannot import the game engine, any game package or the database (Biome `noRestrictedImports`, checked against `games/*` by `production-games.test.ts`). The Vite `magdurlar:server-only-guard` plugin fails the build when any module resolves into `games/`, `packages/game-engine/` or `packages/database/` (guard tests). `bun run build` also scans the bundle for any `__MAGDURLAR_GAME_*__` marker and rejects server-only workspace dependencies in the web and shared manifests.
 - Seats come only from `game_session.players` for the authenticated user. Actions must name the current `gameSessionId`, so a delayed action cannot land in a rematch. Duplicate ids are scoped per seat (memory and DB constraint).
 - The actor's auth session is checked when the action enters the runtime queue, and again inside the commit transaction after the room lock (`FOR SHARE` on the session row orders the commit against sign-out).
 - Private projections go only to the owner's `user:<id>` sockets, after a Postgres check of each socket's session held under `FOR SHARE` while emitting. Revoked or expired sockets are disconnected instead. `game:sync` requires current membership in the same query, and its reply is sent under the same `FOR SHARE` session check (a session revoked while the reply is built gets UNAUTHENTICATED and is disconnected).
+
+## CP3 additions (Phase 2 final review)
+
+- Hidden information per game: Pişti hands and stock; Okey/101 racks, stock and the indicator draw pool; Batak hands and the not-yet-named trump. Tavla, Dama and Satranç have no hidden state. Non-interference tests and frame-level e2e assertions cover Pişti, Okey, 101 and both Batak variants.
+- The production registry contains no fixture game; `ENABLE_TEST_GAMES` with `NODE_ENV=production` is refused at startup. Smoke and e2e unset every shell variable that the generated env file controls, so an exported `NODE_ENV` or `ENABLE_TEST_GAMES` cannot change the stack under test.
+- Worktree dev stacks always pass the validated project name to Compose with `-p`; the heavy-run lock reaps an unstamped lock only when the lock directory itself is at least 5 s old.
+- Room capacity is validated against the game's allowed seat counts on create and update.
+- Review records: `docs/reviews/cp3.md` (this review), `docs/reviews/*.md` (tracks), CP1 fixes in c6afe5f.
 
 ## Web client
 

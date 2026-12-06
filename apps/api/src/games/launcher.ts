@@ -19,6 +19,8 @@ export interface GameLimits {
 export interface GameLauncher {
   /** Player limits for any known game (catalog or registered test game); null if unknown. */
   limits(gameId: string): GameLimits | null;
+  /** Whether a room of this capacity can be played with the game. */
+  capacityAllowed(gameId: string, capacity: number): boolean;
   /** True when a server implementation is registered and the game can be started. */
   isAvailable(gameId: string): boolean;
   listGames(): GameListItem[];

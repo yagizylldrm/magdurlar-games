@@ -10,6 +10,7 @@ import { SessionResolver } from "./auth/session.ts";
 import type { Env } from "./env.ts";
 import { GameService } from "./games/game-service.ts";
 import { attachGameHandlers } from "./games/gateway.ts";
+import { productionGames } from "./games/production-games.ts";
 import { registerErrorHandling } from "./http/errors.ts";
 import { registerHealthRoutes } from "./http/health.ts";
 import { KeyedQueue } from "./infra/keyed-queue.ts";
@@ -34,6 +35,11 @@ export interface AppDeps {
   lobbySweepMs?: number;
   /** Randomness for games. Defaults to CryptoRng; a seeded RNG is refused in production. */
   rng?: Rng;
+  /**
+   * Production game definitions to register. Defaults to every package in production-games.ts; tests
+   * override it to exercise catalog games that are not (yet) available. main.ts never sets it.
+   */
+  games?: readonly AnyGameDefinition[];
   /** Socket event rate limit: burst capacity and refill per second. */
   socketRateLimit?: { capacity: number; refillPerSecond: number };
 }
@@ -96,11 +102,9 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   });
 
   const production = env.NODE_ENV === "production";
-  // Production games are registered here as they are implemented (Phase 2+).
-  const productionGames: AnyGameDefinition[] = [];
   const registry = createRegistry({
     production,
-    games: productionGames,
+    games: [...(deps.games ?? productionGames)],
     testGames: [fixtureGame as unknown as AnyGameDefinition],
     includeTestGames: env.ENABLE_TEST_GAMES,
   });

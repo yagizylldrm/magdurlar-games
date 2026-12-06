@@ -1,0 +1,4 @@
+{
+  "extends": "@magdurlar/config/tsconfig.node.json",
+  "include": ["./*.ts"]
+}

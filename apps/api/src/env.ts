@@ -36,6 +36,11 @@ export const EnvSchema = z
     ROOM_RECONNECT_GRACE_SEC: z.coerce.number().int().min(1).max(3600).default(60),
     ROOM_IDLE_TIMEOUT_MIN: z.coerce.number().int().min(1).max(1440).default(30),
     ENABLE_TEST_GAMES: booleanString,
+    /**
+     * Registrations per client IP per 10 minutes. Only the throwaway e2e stack raises it: every browser
+     * there reaches the API from the same nginx gateway address. Production may only lower it.
+     */
+    REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(5),
     /** Trust X-Forwarded-For / X-Real-IP set by nginx. Only enable when the API is reachable solely via nginx. */
     TRUST_PROXY: booleanString,
   })
@@ -53,6 +58,13 @@ export const EnvSchema = z
           code: "custom",
           path: ["ENABLE_TEST_GAMES"],
           message: "test games must not be enabled in production",
+        });
+      }
+      if (env.REGISTER_RATE_LIMIT_MAX > 5) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["REGISTER_RATE_LIMIT_MAX"],
+          message: "the registration rate limit cannot be raised in production",
         });
       }
       if (/change-me/i.test(env.BETTER_AUTH_SECRET)) {
