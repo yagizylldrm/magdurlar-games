@@ -1,0 +1,65 @@
+import type { ReactNode } from "react";
+import { Avatar } from "@/components/ui/avatar.tsx";
+import { cn } from "@/lib/cn.ts";
+
+/**
+ * One player drawn on the board table: avatar, name (truncated, full name in the tooltip), colour swatch and
+ * a short detail line. Used by the board games, which know seats and names but not presence or teams.
+ */
+export function PlayerPlate({
+  name,
+  isSelf,
+  isTurn,
+  swatch,
+  detail,
+  trailing,
+  testId,
+  className,
+}: {
+  name: string;
+  isSelf: boolean;
+  isTurn: boolean;
+  swatch?: ReactNode;
+  detail?: ReactNode;
+  trailing?: ReactNode;
+  testId?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      data-turn={isTurn}
+      className={cn(
+        "flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5",
+        isTurn ? "bg-table ring-2 ring-accent" : "bg-surface",
+        className,
+      )}
+    >
+      <Avatar name={name} size="sm" />
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+          <span className="truncate" title={name}>
+            {name}
+            {isSelf ? <span className="font-normal text-muted"> (sen)</span> : null}
+          </span>
+          {isTurn ? (
+            <span
+              aria-hidden="true"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent"
+            >
+              <svg viewBox="0 0 10 10" className="size-2.5" aria-hidden="true">
+                <path d="M2 1 9 5 2 9Z" className="fill-accent" />
+              </svg>
+              Sırada
+            </span>
+          ) : null}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted">
+          {swatch}
+          {detail}
+        </span>
+      </span>
+      {trailing}
+    </div>
+  );
+}
