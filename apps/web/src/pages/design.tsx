@@ -1,6 +1,12 @@
+import type { GameStateMessage } from "@magdurlar/shared";
 import { useState } from "react";
 import { GameArt } from "@/components/art/game-art.tsx";
 import { BrandMark, Wordmark } from "@/components/brand.tsx";
+import { GameHeader } from "@/components/game/game-header.tsx";
+import { GameResult } from "@/components/game/game-result.tsx";
+import { GameStage } from "@/components/game/game-stage.tsx";
+import { PlayerStrip } from "@/components/game/player-seat.tsx";
+import { ProgressMeter, ScorePanel } from "@/components/game/score-panel.tsx";
 import { Avatar } from "@/components/ui/avatar.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
@@ -176,6 +182,7 @@ function Demo() {
         </div>
       </Section>
 
+      <GameShellDemo />
       <Section id="kabuk" title="Gezinme">
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-between rounded-lg bg-surface px-4 py-2">
@@ -250,6 +257,74 @@ function Demo() {
         </Dialog>
       </Section>
     </div>
+  );
+}
+
+const DEMO_MEMBERS = [
+  ["u1", "ayse", "Ayşe Yılmaz", 0, true],
+  ["u2", "burak", "Burak Kaya", 1, true],
+  ["u3", "cem", "Cem Demir", 2, true],
+  ["u4", "deniz", "Uzun İsimli Oyuncu Çağlayan", 3, false],
+] as const;
+const DEMO_ROOM = {
+  name: "Cuma akşamı masası",
+  code: "K7M2QX",
+  teams: [0, 1, 0, 1],
+  members: DEMO_MEMBERS.map(([userId, username, displayName, seat, online]) => ({
+    userId,
+    username,
+    displayName,
+    seat,
+    ready: true,
+    online,
+  })),
+};
+
+function GameShellDemo() {
+  const message: GameStateMessage = {
+    gameSessionId: "s",
+    gameId: "esli-batak",
+    startedAt: "",
+    version: 1,
+    status: "COMPLETED",
+    seat: 0,
+    players: [],
+    view: null,
+    outcome: { winnerSeats: [0, 2], scores: { 0: 412, 1: 305, 2: 412, 3: 305 } },
+  };
+  const names = (seat: number) => DEMO_MEMBERS[seat]?.[2] ?? "?";
+  return (
+    <Section id="oyun-iskeleti" title="Oyun iskeleti">
+      <div className="flex flex-col gap-4" data-testid="shell-demo">
+        <GameHeader room={DEMO_ROOM} game={undefined} />
+        <GameStage
+          board={
+            <div className="grid aspect-4/3 place-items-center rounded-lg bg-table text-secondary">Oyun tahtası</div>
+          }
+          aside={
+            <>
+              <PlayerStrip room={DEMO_ROOM} myId="u1" turnUserId="u2" scores={{ 0: 412, 1: 305, 2: 412, 3: 305 }} />
+              <ProgressMeter label="Hedef puan" value={412} max={500} />
+              <ScorePanel title="Puan tablosu" summary="Takım 1: 412 · Takım 2: 305" defaultOpen>
+                <p className="text-sm text-secondary">El dökümü burada açılır.</p>
+              </ScorePanel>
+            </>
+          }
+        />
+        <GameResult message={message} nameOf={names} room={DEMO_ROOM} />
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="play-target size-16 rounded-lg bg-table" data-legal="true">
+            Yasal
+          </button>
+          <button type="button" className="play-target size-16 rounded-lg bg-table" data-selected="true">
+            Seçili
+          </button>
+          <button type="button" className="play-target size-16 rounded-lg bg-table" disabled>
+            Kapalı
+          </button>
+        </div>
+      </div>
+    </Section>
   );
 }
 

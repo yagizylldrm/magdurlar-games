@@ -8,16 +8,19 @@ import {
   type RoomVisibility,
   type UpdateRoomSettingsInput,
 } from "@magdurlar/shared";
-import { Check, Copy, LogOut } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { type FormEvent, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { FixtureTable, isFixtureView } from "@/components/fixture-table.tsx";
+import { GameHeader, InviteCode } from "@/components/game/game-header.tsx";
+import { GameResult } from "@/components/game/game-result.tsx";
+import { GameStage } from "@/components/game/game-stage.tsx";
 import { PlayerStrip } from "@/components/game/player-seat.tsx";
 import { WaitingTable } from "@/components/room/waiting-table.tsx";
 import { useImmersive } from "@/components/shell-context.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
-import { Checkbox, Field, inputClass, selectClass } from "@/components/ui/field.tsx";
+import { Checkbox, Field, selectClass } from "@/components/ui/field.tsx";
 import { ChevronIcon } from "@/components/ui/icons.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
 import { boardFor } from "@/games/boards.ts";
@@ -208,25 +211,32 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
-      <RoomHeader room={room} game={game} compact={playing} />
+      {playing ? <GameHeader room={room} game={game} /> : <RoomHeader room={room} game={game} />}
       {message && message.status !== "ACTIVE" && room.status === "WAITING" ? (
-        <GameResult message={message} nameOf={nameOf} />
+        <GameResult message={message} nameOf={nameOf} room={room} />
       ) : null}
       {playing && message ? (
-        <>
-          <section aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
-            <h2 id="oyun-masasi" className="sr-only">
-              {game?.name ?? "Oyun"}
-            </h2>
-            <GameBoard message={message} nameOf={nameOf} onAction={act} pending={pending || !live || mode !== "live"} />
-            {actionError ? (
-              <Notice tone="error" className="mt-4">
-                {actionError}
-              </Notice>
-            ) : null}
-          </section>
-          <PlayerStrip room={room} myId={myId} />
-        </>
+        <GameStage
+          board={
+            <section aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
+              <h2 id="oyun-masasi" className="sr-only">
+                {game?.name ?? "Oyun"}
+              </h2>
+              <GameBoard
+                message={message}
+                nameOf={nameOf}
+                onAction={act}
+                pending={pending || !live || mode !== "live"}
+              />
+              {actionError ? (
+                <Notice tone="error" className="mt-4">
+                  {actionError}
+                </Notice>
+              ) : null}
+            </section>
+          }
+          aside={<PlayerStrip room={room} myId={myId} />}
+        />
       ) : (
         <WaitingTable room={room} game={game} myId={myId} heading="Masa" />
       )}
@@ -254,52 +264,18 @@ function GameBoard(props: BoardProps) {
   return <p className="text-secondary">Bu oyunun masası henüz hazır değil.</p>;
 }
 
-function RoomHeader({ room, game, compact }: { room: RoomSnapshot; game: GameListItem | undefined; compact: boolean }) {
-  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
-  const inviteUrl = `${window.location.origin}/oda/${room.code}`;
-  const onCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopy("copied");
-      window.setTimeout(() => setCopy("idle"), 2_000);
-    } catch {
-      setCopy("failed");
-    }
-  };
+function RoomHeader({ room, game }: { room: RoomSnapshot; game: GameListItem | undefined }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-end justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="truncate text-sm text-muted">
-            {game?.name ?? room.gameId} · {room.visibility === "PUBLIC" ? "Herkese açık" : "Özel"}
-          </p>
-          <h1 className={cn("truncate", compact ? "text-xl" : "text-2xl sm:text-3xl")}>{room.name}</h1>
-        </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <div className="text-right">
-            <p className="text-xs text-muted">Oda kodu</p>
-            <p className="tabular-nums text-lg tracking-[0.2em] text-accent sm:text-xl" data-testid="room-code">
-              {room.code}
-            </p>
-          </div>
-          <Button variant="secondary" size="sm" onClick={onCopy} aria-label="Bağlantıyı kopyala">
-            {copy === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            <span className="max-sm:sr-only">{copy === "copied" ? "Kopyalandı" : "Bağlantıyı kopyala"}</span>
-          </Button>
-        </div>
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="truncate text-sm text-muted">
+          {game?.name ?? room.gameId} · {room.visibility === "PUBLIC" ? "Herkese açık" : "Özel"}
+        </p>
+        <h1 className="truncate text-2xl sm:text-3xl" title={room.name}>
+          {room.name}
+        </h1>
       </div>
-      {copy === "failed" ? (
-        <div role="alert" className="flex flex-col gap-1.5 text-sm text-secondary">
-          <span>Kopyalanamadı. Davet bağlantısını elle kopyalayabilirsin:</span>
-          <input
-            readOnly
-            aria-label="Davet bağlantısı"
-            value={inviteUrl}
-            onFocus={(e) => e.currentTarget.select()}
-            className={cn(inputClass, "tabular-nums text-sm")}
-          />
-        </div>
-      ) : null}
+      <InviteCode code={room.code} />
     </div>
   );
 }
@@ -534,36 +510,6 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
           </Button>
         </form>
       ) : null}
-    </section>
-  );
-}
-
-function GameResult({ message, nameOf }: { message: GameStateMessage; nameOf: (seat: number) => string }) {
-  const aborted = message.status === "ABORTED";
-  const winners = message.outcome?.winnerSeats ?? [];
-  const scores = message.outcome?.scores ?? {};
-  return (
-    <section aria-labelledby="oyun-sonucu" data-testid="game-result" className="rounded-lg bg-surface p-5">
-      <h2 id="oyun-sonucu" className="text-lg">
-        {aborted ? "Oyun yarıda kaldı" : "Oyun bitti"}
-      </h2>
-      {aborted ? (
-        <p className="mt-2 text-secondary">Bir oyuncu ayrıldığı için oyun sona erdi.</p>
-      ) : (
-        <>
-          <p className="mt-2 text-secondary">
-            Kazanan: <strong className="text-accent">{winners.map(nameOf).join(", ") || "berabere"}</strong>
-          </p>
-          <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm text-secondary">
-            {Object.entries(scores).map(([seat, score]) => (
-              <li key={seat}>
-                {nameOf(Number(seat))}: {score}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <p className="mt-3 text-sm text-muted">Yeni bir el için herkes yeniden hazır olmalı.</p>
     </section>
   );
 }

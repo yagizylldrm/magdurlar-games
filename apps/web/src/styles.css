@@ -131,3 +131,37 @@
 @utility select-chevron {
   background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='%23a3b1c4'%20stroke-width='1.8'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m3.5%206%204.5%204.5L12.5%206'/%3E%3C/svg%3E");
 }
+
+/*
+ * Gameplay foundations. Boards mark their interactive things with data attributes; the look is shared:
+ *   data-legal="true"     a move or card the rules allow right now (dashed outline, so it is not colour alone)
+ *   data-selected="true"  the thing the player picked (solid, thicker outline)
+ *   aria-disabled / disabled   greyed and not clickable
+ * Focus always wins visually, in every state.
+ */
+@utility play-target {
+  cursor: pointer;
+  outline: 0 solid transparent;
+  outline-offset: 2px;
+  &[data-legal="true"] {
+    outline: 2px dashed var(--color-accent);
+  }
+  &[data-selected="true"] {
+    outline: 3px solid var(--color-accent);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--color-fg);
+  }
+  &:disabled,
+  &[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+}
+
+/* Responsive gameplay sizing: one card/tile/square size that every board can derive from. */
+:root {
+  --play-card-w: clamp(2.75rem, 11vw, 4.75rem);
+  --play-tile-w: clamp(1.75rem, 6.5vw, 2.75rem);
+  --play-square: clamp(2.5rem, 10.5vw, 4.5rem);
+}
