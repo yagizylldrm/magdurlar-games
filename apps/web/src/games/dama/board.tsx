@@ -11,6 +11,7 @@ import {
   damaSquareName,
 } from "@magdurlar/shared/games/dama";
 import { useMemo, useState } from "react";
+import { PieceEffects } from "@/components/game/feedback.tsx";
 import { ProgressMeter, ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
@@ -179,6 +180,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
             className="grid aspect-square w-full grid-cols-8 overflow-hidden rounded-md bg-(--dama-board)"
             data-testid="dama-grid"
           >
+            <PieceEffects square={(s) => damaSquareName(Number(s))} />
             {order.map((square) => {
               const piece = view.board[square] ?? null;
               const name = damaSquareName(square);

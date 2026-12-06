@@ -9,6 +9,7 @@ import {
   tavlaPlaceLabel,
 } from "@magdurlar/shared/games/tavla";
 import { useEffect, useRef, useState } from "react";
+import { useFx, useFxToken } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
@@ -159,6 +160,8 @@ const PIPS: Record<number, [number, number][]> = {
 };
 
 function Die({ value, used = false, className }: { value: number; used?: boolean; className?: string }) {
+  // The faces always come from the server projection; the roll only plays while the real values settle.
+  const rolling = useFx("dice");
   return (
     <svg
       viewBox="0 0 48 48"
@@ -167,6 +170,7 @@ function Die({ value, used = false, className }: { value: number; used?: boolean
       className={cn(
         "size-12 shrink-0 drop-shadow-[0_3px_3px_rgba(0,0,0,0.5)] sm:size-14",
         used && "opacity-45",
+        !used && rolling && "fx-roll",
         className,
       )}
       data-testid="tavla-die"
@@ -219,6 +223,28 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
     setConfirmResign(false);
   }, [message.version, message.gameSessionId]);
 
+  // Effects follow confirmed transitions only: points whose count or owner changed between the previous
+  // and the current projection pulse once; hits and bear-offs flash the bar and the tray.
+  const fxToken = useFxToken();
+  const hitFx = useFx("hit");
+  const offFx = useFx("bearoff");
+  const pointsNow = isTavlaView(message.view) ? message.view.points : null;
+  const history = useRef<{ version: number; before: typeof pointsNow; after: typeof pointsNow }>({
+    version: -1,
+    before: null,
+    after: null,
+  });
+  if (history.current.version !== message.version) {
+    history.current = { version: message.version, before: history.current.after, after: pointsNow };
+  }
+  const changed = new Set<number>();
+  if (fxToken !== null && history.current.before && history.current.after) {
+    history.current.after.forEach((p, i) => {
+      const was = history.current.before?.[i];
+      if (!was || was.count !== p.count || was.owner !== p.owner) changed.add(i + 1);
+    });
+  }
+
   const view = message.view;
   if (!isTavlaView(view)) return <p className="text-secondary">Tavla masası yüklenemedi.</p>;
 
@@ -266,6 +292,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
         style={{ gridColumn, gridRow: far ? 2 : 3 }}
         className={cn(
           "play-target relative flex h-[40cqw] min-w-0 items-center rounded-sm py-0.5 disabled:cursor-default disabled:opacity-100",
+          changed.has(point) && "fx-ring",
           far ? "flex-col justify-start" : "flex-col-reverse justify-start",
         )}
         disabled={!(isSource || isTarget)}
@@ -393,7 +420,10 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
               <button
                 type="button"
                 style={{ gridColumn: 7, gridRow: "2 / 4" }}
-                className="play-target mx-px flex min-w-0 flex-col items-center justify-between rounded-sm bg-(--tv-bar) py-1 disabled:cursor-default disabled:opacity-100"
+                className={cn(
+                  "play-target mx-px flex min-w-0 flex-col items-center justify-between rounded-sm bg-(--tv-bar) py-1 disabled:cursor-default disabled:opacity-100",
+                  hitFx && "fx-ring",
+                )}
                 disabled={!barSource}
                 onClick={() => clickPlace("bar")}
                 aria-label={`Kırık pullar: ${colorName(0)} ${view.bar[0]}, ${colorName(1)} ${view.bar[1]}${barSource ? (selected === "bar" ? ", seçili" : ", seçilebilir") : ""}`}
@@ -425,6 +455,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
                 className={cn(
                   "play-target ml-0.5 flex min-w-0 flex-col items-center justify-between rounded-sm py-1 disabled:cursor-default disabled:opacity-100",
                   offTarget ? "bg-success/35" : "bg-(--tv-bar)",
+                  offFx && "fx-ring",
                 )}
                 disabled={!offTarget}
                 onClick={() => clickPlace("off")}

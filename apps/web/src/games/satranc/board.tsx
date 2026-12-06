@@ -14,6 +14,7 @@ import {
   squareName,
 } from "@magdurlar/shared/games/satranc";
 import { type JSX, useEffect, useId, useRef, useState } from "react";
+import { PieceEffects } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
@@ -211,6 +212,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
             data-orientation={flipped ? "black" : "white"}
             aria-label="Satranç tahtası"
           >
+            <PieceEffects />
             {order.map((index) => {
               const piece = view.board[index] ?? null;
               const name = squareName(index);
@@ -235,6 +237,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
                   data-legal={isTarget ? "true" : undefined}
                   data-selected={selected === index ? "true" : undefined}
                   data-last={isLast ? "true" : undefined}
+                  data-check={index === checkedKing ? "true" : undefined}
                   aria-label={label}
                   aria-pressed={selected === index}
                   disabled={!myTurn || pending || (!movable.has(index) && !isTarget)}
