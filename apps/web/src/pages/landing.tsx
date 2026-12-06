@@ -1,15 +1,10 @@
-import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
+import { HeroArt } from "@/components/art/hero-art.tsx";
 import { GameCard } from "@/components/game-card.tsx";
+import { buttonVariants } from "@/components/ui/button.tsx";
 import { useMe } from "@/lib/auth.ts";
 import { useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
-
-const STEPS = [
-  { title: "Hesabını aç", text: "Bir kullanıcı adı ve şifre yeterli. E-posta istemiyoruz." },
-  { title: "Masanı kur", text: "Oyunu seç, odayı herkese açık ya da yalnızca kodla katılınabilir yap." },
-  { title: "Kodu paylaş", text: "Arkadaşların altı haneli kodla oturur; herkes hazır olunca el dağıtılır." },
-];
 
 export function LandingPage() {
   usePageTitle("Arkadaşlarla masa oyunları");
@@ -18,69 +13,45 @@ export function LandingPage() {
   const signedIn = Boolean(me.data);
 
   return (
-    <div className="flex flex-col gap-16 sm:gap-20">
-      <section className="grid gap-10 pt-4 lg:grid-cols-[1.2fr_1fr] lg:items-end">
+    <div className="flex flex-col gap-14 sm:gap-20">
+      <section className="grid items-center gap-8 lg:grid-cols-[1fr_1.05fr] lg:gap-12">
         <div className="flex flex-col gap-6">
           <p className="text-sm font-medium tracking-wide text-accent uppercase">Okey · Tavla · Batak · Pişti</p>
-          <h1 className="font-semibold text-4xl leading-tight text-fg sm:text-6xl">
+          <h1 className="text-5xl leading-[1.05] font-black tracking-tight text-fg sm:text-7xl">
             Masaya otur,
             <br />
             el dağıtılsın.
           </h1>
-          <p className="max-w-xl text-lg text-secondary">
-            Mağdurlar; okey, tavla, batak ve pişti gibi sevdiğimiz oyunları arkadaşlarla çevrim içi oynamak için
-            kurduğumuz açık kaynak bir masa. Reklam yok, takip yok, kendi sunucumuzda.
+          <p className="max-w-lg text-lg text-secondary">
+            Sekiz klasik masa oyunu, arkadaşlarınla aynı odada. Hesap aç, masa kur, altı haneli kodu paylaş; herkes
+            hazır olunca oyun başlar.
           </p>
           <div className="flex flex-wrap gap-3">
             {signedIn ? (
-              <Link
-                to="/lobi"
-                className="inline-flex h-12 items-center gap-2 rounded-md bg-accent px-6 font-medium text-canvas hover:bg-accent-hover"
-              >
-                Lobiye git <ArrowRight className="size-4" aria-hidden="true" />
+              <Link to="/lobi" className={buttonVariants({ size: "lg" })}>
+                Lobiye git
               </Link>
             ) : (
               <>
-                <Link
-                  to="/kayit"
-                  className="inline-flex h-12 items-center rounded-md bg-accent px-6 font-medium text-canvas hover:bg-accent-hover"
-                >
+                <Link to="/kayit" className={buttonVariants({ size: "lg" })}>
                   Hesap oluştur
                 </Link>
-                <Link
-                  to="/giris"
-                  className="inline-flex h-12 items-center rounded-md border border-line bg-surface px-6 font-medium text-fg hover:bg-table"
-                >
+                <Link to="/giris" className={buttonVariants({ size: "lg", variant: "secondary" })}>
                   Giriş yap
                 </Link>
               </>
             )}
           </div>
         </div>
-        <ol className="grid gap-px overflow-hidden rounded-lg border border-line bg-line">
-          {STEPS.map((step, index) => (
-            <li key={step.title} className="flex gap-4 bg-surface p-5">
-              <span className="font-semibold text-2xl text-accent" aria-hidden="true">
-                {index + 1}
-              </span>
-              <div>
-                <h2 className="font-medium text-fg">{step.title}</h2>
-                <p className="mt-1 text-sm text-secondary">{step.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <HeroArt className="mx-auto w-full max-w-xl" />
       </section>
 
       <section aria-labelledby="oyunlar-baslik" className="flex flex-col gap-6">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 id="oyunlar-baslik" className="font-semibold text-2xl text-fg sm:text-3xl">
-            Masadaki oyunlar
-          </h2>
-          <p className="text-sm text-muted">Oyunlar hazır oldukça açılıyor. Altyapı ve lobi şimdiden çalışıyor.</p>
-        </div>
+        <h2 id="oyunlar-baslik" className="text-2xl sm:text-3xl">
+          Masadaki oyunlar
+        </h2>
         {games.data ? (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4">
             {games.data
               .filter((g) => !g.testOnly)
               .map((game) => (

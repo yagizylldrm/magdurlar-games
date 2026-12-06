@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn.ts";
 import { AppError, describeError } from "@/lib/errors.ts";
 import { type ConnectionStatus, useSocket } from "@/lib/socket.tsx";
 import { Brand } from "./brand.tsx";
-import { Button } from "./ui/button.tsx";
+import { Button, buttonVariants } from "./ui/button.tsx";
 import { Notice } from "./ui/notice.tsx";
 
 function SkipLink() {
@@ -41,34 +41,41 @@ function Frame({ header, children }: { header: ReactNode; children: ReactNode })
 export function PublicLayout() {
   const me = useMe();
   return (
-    <Frame
-      header={
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Brand />
-          <nav aria-label="Hesap" className="flex items-center gap-2">
-            {me.data ? (
-              <Link to="/lobi" className="text-sm font-medium text-accent hover:text-accent/80">
-                Lobiye git
+    <div className="flex min-h-dvh flex-col">
+      <SkipLink />
+      <header className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-4 sm:px-6">
+        <Brand />
+        <nav aria-label="Hesap" className="flex items-center gap-1">
+          {me.data ? (
+            <Link to="/lobi" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              Lobiye git
+            </Link>
+          ) : (
+            <>
+              <Link to="/giris" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                Giriş yap
               </Link>
-            ) : (
-              <>
-                <Link to="/giris" className="rounded-md px-3 py-2 text-sm text-secondary hover:text-fg">
-                  Giriş yap
-                </Link>
-                <Link
-                  to="/kayit"
-                  className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-canvas hover:bg-accent-hover"
-                >
-                  Kayıt ol
-                </Link>
-              </>
-            )}
-          </nav>
-        </div>
-      }
-    >
-      <Outlet />
-    </Frame>
+              <Link to="/kayit" className={buttonVariants({ size: "sm" })}>
+                Kayıt ol
+              </Link>
+            </>
+          )}
+        </nav>
+      </header>
+      <main id="ana-icerik" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+        <Outlet />
+      </main>
+      <footer className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-6 text-xs text-muted sm:px-6">
+        <span>Mağdurlar Games</span>
+        <a
+          href="https://github.com/yagizylldrm/magdurlar-games"
+          rel="noreferrer noopener"
+          className="rounded-sm underline underline-offset-4 hover:text-fg"
+        >
+          GitHub
+        </a>
+      </footer>
+    </div>
   );
 }
 

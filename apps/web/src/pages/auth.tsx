@@ -2,6 +2,7 @@ import { LoginSchema, PASSWORD_MIN, RegisterSchema, USERNAME_MAX, USERNAME_MIN }
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { HeroArt } from "@/components/art/hero-art.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Field } from "@/components/ui/field.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
@@ -14,16 +15,18 @@ const USERNAME_HINT = `${USERNAME_MIN}–${USERNAME_MAX} karakter: küçük harf
 
 function AuthCard({ title, intro, children }: { title: string; intro: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="font-semibold text-3xl text-fg">{title}</h1>
-        <p className="text-secondary">{intro}</p>
+    <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-3xl sm:text-4xl">{title}</h1>
+          <p className="text-secondary">{intro}</p>
+        </div>
+        <div>{children}</div>
       </div>
-      <div className="rounded-lg border border-line bg-surface p-6">{children}</div>
+      <HeroArt className="mx-auto hidden w-full max-w-lg lg:block" />
     </div>
   );
 }
-
 const REASON_TEXT: Record<string, string> = {
   sure: "Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.",
   cikis: "Oturumunuz kapatıldı. Lütfen yeniden giriş yapın.",
