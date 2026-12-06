@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SeatPresence, useSeatOnline } from "@/components/game/presence.tsx";
 import { Avatar } from "@/components/ui/avatar.tsx";
 import { cn } from "@/lib/cn.ts";
 
@@ -8,6 +9,7 @@ import { cn } from "@/lib/cn.ts";
  */
 export function PlayerPlate({
   name,
+  seat,
   isSelf,
   isTurn,
   swatch,
@@ -17,6 +19,7 @@ export function PlayerPlate({
   className,
 }: {
   name: string;
+  seat: number;
   isSelf: boolean;
   isTurn: boolean;
   swatch?: ReactNode;
@@ -25,10 +28,12 @@ export function PlayerPlate({
   testId?: string;
   className?: string;
 }) {
+  const online = useSeatOnline(seat);
   return (
     <div
       data-testid={testId}
       data-turn={isTurn}
+      data-online={online}
       className={cn(
         "flex min-w-0 items-center gap-2.5 rounded-lg px-2.5 py-1.5",
         isTurn ? "bg-table ring-2 ring-accent" : "bg-surface",
@@ -55,6 +60,7 @@ export function PlayerPlate({
           ) : null}
         </span>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted">
+          <SeatPresence seat={seat} />
           {swatch}
           {detail}
         </span>

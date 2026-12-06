@@ -144,6 +144,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
     return (
       <PlayerPlate
         name={nameOf(seat)}
+        seat={seat}
         isSelf={seat === mySeat}
         isTurn={live && view.turn === seat}
         swatch={

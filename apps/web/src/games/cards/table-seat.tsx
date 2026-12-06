@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { SeatPresence, useSeatOnline } from "@/components/game/presence.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Avatar } from "@/components/ui/avatar.tsx";
 import { cn } from "@/lib/cn.ts";
@@ -79,11 +80,13 @@ export function TableSeat({
   seat,
   className,
 }: TableSeatProps) {
+  const online = useSeatOnline(seat);
   return (
     <li
       data-testid={testId}
       data-seat={seat}
       data-turn={isTurn}
+      data-online={online}
       aria-current={isTurn ? "true" : undefined}
       className={cn("flex min-w-0 flex-col items-center gap-1.5", className)}
     >
@@ -93,7 +96,7 @@ export function TableSeat({
           isTurn ? "border-accent ring-2 ring-accent" : "border-line",
         )}
       >
-        <Avatar name={name} size="sm" className="shrink-0" />
+        <Avatar name={name} size="sm" className={cn("shrink-0", !wide && "max-sm:hidden")} />
         <span className="flex min-w-0 flex-col text-left leading-tight">
           <span
             className={cn(
@@ -105,6 +108,7 @@ export function TableSeat({
             {name}
             {isSelf ? <span className="font-normal text-muted"> (sen)</span> : null}
           </span>
+          <SeatPresence seat={seat} />
           {isTurn ? (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
               <svg viewBox="0 0 10 10" className="size-2.5" aria-hidden="true">

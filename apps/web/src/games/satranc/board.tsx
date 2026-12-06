@@ -173,6 +173,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
       <PlayerPlate
         testId={testId}
         name={nameOf(seat)}
+        seat={seat}
         isSelf={seat === mySeat}
         isTurn={activeSeat === seat}
         swatch={

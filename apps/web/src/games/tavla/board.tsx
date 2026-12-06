@@ -334,6 +334,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
   const plate = (seat: number) => (
     <PlayerPlate
       name={nameOf(seat)}
+      seat={seat}
       isSelf={seat === me}
       isTurn={turnSeat === seat}
       swatch={
@@ -498,7 +499,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
           {view.phase === "matchOver" ? (
             <p className="text-sm font-medium text-accent" data-testid="tavla-match-over">
               {view.resignedBy !== null
-                ? `${nameOf(view.resignedBy)} maçı bıraktı.`
+                ? `${nameOf(view.resignedBy)} maçı bıraktı; maçı ${nameOf(1 - view.resignedBy)} kazandı.`
                 : `Maçı ${nameOf(view.score[0] >= view.matchPoints ? 0 : 1)} kazandı.`}
             </p>
           ) : null}
