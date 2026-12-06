@@ -79,6 +79,10 @@ test("lobby (empty and populated), dialogs, profile", async ({ browser }) => {
   await a.page.goto("/profil");
   await a.page.getByTestId("gameplay-prefs").waitFor();
   await scan(a.page, "profile and preferences");
+  // Leave the public table so the lobby specs that run after this one still see an empty board-game category.
+  await b.page.getByRole("button", { name: "Masadan ayrıl" }).click();
+  await b.page.getByRole("button", { name: "Evet, ayrıl" }).click();
+  await expect(b.page).toHaveURL(/\/lobi$/);
 });
 
 test("two-player waiting room", async ({ browser }) => {
@@ -86,6 +90,7 @@ test("two-player waiting room", async ({ browser }) => {
   await a.page.goto("/lobi");
   await a.page.getByRole("button", { name: "Masa kur", exact: true }).click();
   await a.page.getByLabel("Oyun").selectOption("satranc");
+  await a.page.getByLabel("Özel").check();
   await a.page.getByRole("button", { name: "Masayı kur" }).click();
   await expect(a.page).toHaveURL(/\/oda\//);
   await scan(a.page, "waiting room two-player");
