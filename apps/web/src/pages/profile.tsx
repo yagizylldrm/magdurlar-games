@@ -2,13 +2,15 @@ import { ChangePasswordSchema, type MeResponse, PASSWORD_MIN, UpdateProfileSchem
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
-import { Field } from "@/components/ui/field.tsx";
+import { Checkbox, Field, SelectField } from "@/components/ui/field.tsx";
 import { Notice } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
 import { api } from "@/lib/api.ts";
+import { audio } from "@/lib/audio.ts";
 import { ME_KEY, useMe } from "@/lib/auth.ts";
 import { describeError } from "@/lib/errors.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
+import { type Prefs, prefsStore, usePrefs } from "@/lib/prefs.ts";
 
 const dateFormat = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long" });
 
@@ -36,6 +38,7 @@ export function ProfilePage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <DisplayNameForm current={user.displayName} />
         <PasswordForm />
+        <GameplayPrefs />
       </div>
     </div>
   );
@@ -145,6 +148,76 @@ function PasswordForm() {
           Şifreyi değiştir
         </Button>
       </form>
+    </Panel>
+  );
+}
+
+/** Device-local gameplay preferences (sound, motion, vibration). Nothing here is sent to the server. */
+function GameplayPrefs() {
+  const prefs = usePrefs();
+  const set = (patch: Partial<Prefs>) => prefsStore.set(patch);
+  return (
+    <Panel aria-labelledby="oyun-tercihleri-baslik" data-testid="gameplay-prefs">
+      <PanelTitle id="oyun-tercihleri-baslik">Oyun tercihleri</PanelTitle>
+      <p className="mt-1 text-sm text-muted">
+        Bu cihazda saklanır. Oyun ses, hareket ve titreşim olmadan da tam oynanır.
+      </p>
+      <div className="mt-4 flex flex-col gap-4">
+        <Checkbox
+          label="Ses efektleri"
+          help="Kart, taş, zar ve sıra sesleri. Müzik yoktur."
+          checked={prefs.soundEnabled}
+          onChange={(e) => {
+            audio.unlock();
+            set({ soundEnabled: e.target.checked });
+          }}
+        />
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="ses-seviyesi" className="text-sm font-medium text-fg">
+            Ses düzeyi: <span className="tabular-nums">{Math.round(prefs.volume * 100)}%</span>
+          </label>
+          <input
+            id="ses-seviyesi"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={Math.round(prefs.volume * 100)}
+            disabled={!prefs.soundEnabled}
+            onChange={(e) => set({ volume: Number(e.target.value) / 100 })}
+            onPointerUp={() => {
+              audio.unlock();
+              audio.play("play");
+            }}
+            className="w-full accent-[var(--color-accent)]"
+          />
+        </div>
+        <Checkbox
+          label="Sıra bildirimi sesi"
+          help="Sıra sana geçince kısa bir uyarı çalar."
+          checked={prefs.turnSound}
+          disabled={!prefs.soundEnabled}
+          onChange={(e) => set({ turnSound: e.target.checked })}
+        />
+        <SelectField
+          label="Hareket"
+          hint={'Sistem ayarı "hareketi azalt" ise sistem seçeneği animasyonları kapatır.'}
+          value={prefs.motion}
+          onChange={(e) => set({ motion: e.target.value as Prefs["motion"] })}
+        >
+          <option value="system">Sistem ayarını izle</option>
+          <option value="on">Animasyonlar açık</option>
+          <option value="off">Animasyonlar kapalı</option>
+        </SelectField>
+        {typeof navigator !== "undefined" && "vibrate" in navigator ? (
+          <Checkbox
+            label="Titreşim"
+            help="Sıran geldiğinde ve oyun bitince kısa titreşim (destekleyen cihazlarda)."
+            checked={prefs.vibration}
+            onChange={(e) => set({ vibration: e.target.checked })}
+          />
+        ) : null}
+      </div>
     </Panel>
   );
 }

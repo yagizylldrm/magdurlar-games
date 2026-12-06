@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { inputClass } from "@/components/ui/field.tsx";
 import { cn } from "@/lib/cn.ts";
+import { SoundToggle } from "./feedback.tsx";
 
 /** Room code with a copy-invite button; falls back to a selectable field when the clipboard is blocked. */
 export function InviteCode({ code, compact = false }: { code: string; compact?: boolean }) {
@@ -74,7 +75,10 @@ export function GameHeader({
         <p className="truncate text-xs text-muted">{game?.name ?? "Oyun"}</p>
       </div>
       {status ? <div className="text-sm text-secondary">{status}</div> : null}
-      <InviteCode code={room.code} compact />
+      <div className="flex items-center gap-1">
+        <SoundToggle />
+        <InviteCode code={room.code} compact />
+      </div>
     </header>
   );
 }

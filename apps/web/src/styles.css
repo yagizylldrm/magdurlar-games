@@ -118,11 +118,22 @@
   outline-offset: 2px;
 }
 
-/* Unlayered, so it wins over Tailwind's layered utilities without. */
+/*
+ * Unlayered, so it wins over Tailwind's layered utilities. Motion is off for the system setting
+ * (unless the player chose "always animate") and for the in-app "off" preference (data-motion="off").
+ */
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :root:not([data-motion="on"]) *,
+  :root:not([data-motion="on"]) *::before,
+  :root:not([data-motion="on"]) *::after {
     animation-duration: 0.01ms;
     animation-iteration-count: 1;
     transition-duration: 0.01ms;
@@ -167,4 +178,132 @@
   --play-card-w: clamp(2.75rem, 11vw, 4.75rem);
   --play-tile-w: clamp(1.75rem, 6.5vw, 2.75rem);
   --play-square: clamp(2.5rem, 10.5vw, 4.5rem);
+}
+
+/*
+ * Motion system. Durations and easing are tokens; effects are short CSS keyframes applied for one batch of
+ * confirmed events (see components/game/feedback.tsx). They never gate input and never carry state.
+ *   instant 100 ms feedback · select 150 ms state changes · move 200 ms cards/pieces · round 320 ms · celebrate 700 ms
+ */
+:root {
+  --dur-instant: 100ms;
+  --dur-select: 150ms;
+  --dur-move: 200ms;
+  --dur-round: 320ms;
+  --dur-celebrate: 700ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+@keyframes fx-pop {
+  from {
+    opacity: 0;
+    transform: translateY(var(--fx-y, -18px)) scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fx-deal {
+  from {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fx-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 70%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 12px transparent;
+  }
+}
+@keyframes fx-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes fx-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+@keyframes fx-roll {
+  0% {
+    transform: rotate(-200deg) scale(0.6);
+    opacity: 0.2;
+  }
+  60% {
+    transform: rotate(14deg) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes fx-celebrate {
+  0% {
+    transform: scale(0.9);
+    filter: brightness(1);
+  }
+  35% {
+    transform: scale(1.12);
+    filter: brightness(1.25);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+@keyframes fx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@utility fx-pop {
+  animation: fx-pop var(--dur-move) var(--ease-pop) both;
+}
+@utility fx-deal {
+  animation: fx-deal var(--dur-round) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+@utility fx-ring {
+  animation: fx-ring var(--dur-round) var(--ease-out) 1;
+}
+@utility fx-bump {
+  animation: fx-bump var(--dur-move) var(--ease-pop) 1;
+}
+@utility fx-shake {
+  animation: fx-shake var(--dur-round) linear 1;
+}
+@utility fx-roll {
+  animation: fx-roll 450ms var(--ease-out) both;
+}
+@utility fx-celebrate {
+  animation: fx-celebrate var(--dur-celebrate) var(--ease-out) 1;
+}
+@utility fx-rise {
+  animation: fx-rise var(--dur-round) var(--ease-out) both;
 }

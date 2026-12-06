@@ -12,6 +12,7 @@ import { LogOut } from "lucide-react";
 import { type FormEvent, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { FixtureTable, isFixtureView } from "@/components/fixture-table.tsx";
+import { FeedbackProvider } from "@/components/game/feedback.tsx";
 import { GameHeader, InviteCode } from "@/components/game/game-header.tsx";
 import { GameResult } from "@/components/game/game-result.tsx";
 import { GameStage } from "@/components/game/game-stage.tsx";
@@ -226,24 +227,26 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
       {playing && message ? (
         <GameStage
           board={
-            <PresenceProvider online={onlineOf}>
-              <section aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
-                <h2 id="oyun-masasi" className="sr-only">
-                  {game?.name ?? "Oyun"}
-                </h2>
-                <GameBoard
-                  message={message}
-                  nameOf={nameOf}
-                  onAction={act}
-                  pending={pending || !live || mode !== "live"}
-                />
-                {actionError ? (
-                  <Notice tone="error" className="mt-4">
-                    {actionError}
-                  </Notice>
-                ) : null}
-              </section>
-            </PresenceProvider>
+            <FeedbackProvider message={message} mySeat={message.seat} actionError={actionError}>
+              <PresenceProvider online={onlineOf}>
+                <section aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
+                  <h2 id="oyun-masasi" className="sr-only">
+                    {game?.name ?? "Oyun"}
+                  </h2>
+                  <GameBoard
+                    message={message}
+                    nameOf={nameOf}
+                    onAction={act}
+                    pending={pending || !live || mode !== "live"}
+                  />
+                  {actionError ? (
+                    <Notice tone="error" className="mt-4">
+                      {actionError}
+                    </Notice>
+                  ) : null}
+                </section>
+              </PresenceProvider>
+            </FeedbackProvider>
           }
           aside={boardFor(message.gameId) ? undefined : <PlayerStrip room={room} myId={myId} />}
         />
