@@ -72,10 +72,15 @@ export async function register(browser: Browser, base: string, displayName: stri
     await page.getByLabel("Şifre").fill(PASSWORD);
     await page.getByRole("button", { name: "Hesap oluştur" }).click();
     try {
-      await expect(page).toHaveURL(/\/lobi$/, { timeout: attempt < 3 ? 10_000 : 30_000 });
+      await expect(page).toHaveURL(/\/lobi$/, { timeout: 20_000 });
       break;
     } catch (error) {
       if (attempt >= 3) throw error;
+      // A slow browser may have signed up already: only retry the sign-up when there is no session yet.
+      if ((await page.request.get("/api/me")).ok()) {
+        await page.goto("/lobi");
+        break;
+      }
       await page.waitForTimeout(15_000);
     }
   }

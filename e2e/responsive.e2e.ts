@@ -26,7 +26,7 @@ const GAMES: [string, number, string][] = [
 ];
 
 const open: Player[] = [];
-test.afterAll(async () => {
+test.afterEach(async () => {
   for (const p of open.splice(0)) await p.context.close();
 });
 

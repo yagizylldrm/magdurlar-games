@@ -28,9 +28,11 @@ const sounds = (page: Page) => page.evaluate(() => (window as unknown as { __sou
 const fxCount = (page: Page) => page.locator('[class*="fx-"]').count();
 
 const players: Player[] = [];
-test.afterAll(async () => {
-  for (const p of players) await p.context.close();
-});
+async function closeAll(): Promise<void> {
+  // Finished tests must not leave browsers (and their sockets) running behind the next one.
+  for (const p of players.splice(0)) await p.context.close();
+}
+test.afterAll(closeAll);
 
 async function actor(): Promise<{ me: Player; other: Player }> {
   for (const p of players) {
@@ -60,7 +62,7 @@ test("preferences persist, and the motion preference disables effects", async ({
 });
 
 test("no effects or sounds for the first snapshot or a reload; a real move plays both", async ({ browser }) => {
-  players.length = 0;
+  await closeAll();
   for (const [base, name] of [
     ["fx_a", "Ayşe"],
     ["fx_b", "Burak"],
@@ -122,7 +124,7 @@ test("mute control silences the next move; motion off removes the effect class",
 });
 
 test("prefers-reduced-motion removes effects but sounds and state still work", async ({ browser }) => {
-  players.length = 0;
+  await closeAll();
   for (const [base, name] of [
     ["fx_rm_a", "Ayşe"],
     ["fx_rm_b", "Burak"],
@@ -145,7 +147,7 @@ test("prefers-reduced-motion removes effects but sounds and state still work", a
 test("returning to a table after missing a move: state converges, nothing replays, live play resumes with effects", async ({
   browser,
 }) => {
-  players.length = 0;
+  await closeAll();
   for (const [base, name] of [
     ["fx_rc_a", "Ayşe"],
     ["fx_rc_b", "Burak"],
@@ -173,12 +175,12 @@ test("returning to a table after missing a move: state converges, nothing replay
   // Live play resumes: the next move is a clean +1 and is heard by the browser that stayed.
   const before = await sounds(me.page);
   const piece = other.page.locator("[data-testid=square]:not([data-piece=''], [disabled])").first();
-  // A late projection legitimately clears a half-made selection (stale-selection guard), so select until it holds.
+  // A late projection legitimately clears a half-made selection (stale-selection guard), so select-and-move retries as a unit.
   await expect(async () => {
-    if ((await piece.getAttribute("aria-pressed")) !== "true") await piece.click();
+    if ((await piece.getAttribute("aria-pressed")) !== "true") await piece.click({ timeout: 3000 });
     await expect(piece).toHaveAttribute("aria-pressed", "true", { timeout: 1500 });
-  }).toPass({ timeout: 20_000 });
-  await other.page.locator("[data-testid=square][data-legal=true]").first().click();
+    await other.page.locator("[data-testid=square][data-legal=true]").first().click({ timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
   await expect(me.page.getByTestId("turn-indicator")).toContainText("Sıra sende");
   await expect.poll(() => sounds(me.page)).toBeGreaterThan(before);
 });

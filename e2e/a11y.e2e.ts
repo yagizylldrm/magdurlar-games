@@ -11,7 +11,7 @@ import { createRoomAndStart, type Player, register } from "./helpers.ts";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const open: Player[] = [];
-test.afterAll(async () => {
+test.afterEach(async () => {
   for (const p of open.splice(0)) await p.context.close();
 });
 
