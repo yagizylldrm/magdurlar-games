@@ -152,15 +152,7 @@ if grep -qiE '^[A-Z_]+=.*change-me' .env; then
   echo "generated .env still contains a placeholder; .env.example has a key this script does not set" >&2
   exit 1
 fi
-cat >.env.isolation <<EOF
-# Test isolation for track '$track' (read by infrastructure/scripts/e2e.sh and smoke.sh).
-E2E_PROJECT_PREFIX=$project-e2e
-E2E_HTTP_PORT=$e2e_port
-E2E_EDGE_SUBNET=$e2e_subnet
-SMOKE_PROJECT_PREFIX=$project-smoke
-SMOKE_HTTP_PORT=$smoke_port
-SMOKE_EDGE_SUBNET=$smoke_subnet
-EOF
+write_isolation
 
 # shellcheck source=lib/isolation.sh
 source infrastructure/scripts/lib/isolation.sh

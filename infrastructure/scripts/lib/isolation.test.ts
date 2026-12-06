@@ -58,6 +58,16 @@ describe("heavy Docker lock", () => {
     expect(existsSync(join(root, "docker-heavy.lock"))).toBe(false);
   });
 
+  test("a stale reap re-checks under the guard and spares a lock that was just retaken", () => {
+    const root = lockRoot();
+    mkdirSync(join(root, "docker-heavy.lock"));
+    writeFileSync(join(root, "docker-heavy.lock", "owner"), `${process.pid} smoke /live now\n`);
+    const r = bash("heavy_lock_reap 1", { MAGDURLAR_LOCK_DIR: root });
+    expect(r.code).toBe(0);
+    expect(existsSync(join(root, "docker-heavy.lock", "owner"))).toBe(true);
+    expect(existsSync(join(root, "docker-heavy.lock.reap"))).toBe(false);
+  });
+
   test("release never removes a lock owned by another process", () => {
     const root = lockRoot();
     mkdirSync(join(root, "docker-heavy.lock"));

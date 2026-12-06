@@ -56,9 +56,18 @@ assert_subnet_free() {
   [[ "$subnet" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.0/24$ ]] || isolation_fail "subnet must be an x.y.z.0/24 CIDR, got '$subnet'"
   existing=$(docker_network_subnets "$exclude_project")
   bun "$ISOLATION_LIB_DIR/subnet-overlap.ts" "$subnet" <<<"$existing" || isolation_fail "subnet $subnet is used by a Docker network"
-  routes=$(netstat -rn -f inet 2>/dev/null | bun -e 'import { routeCidrs } from "'"$ISOLATION_LIB_DIR"'/subnets.ts"; console.log(routeCidrs(await Bun.stdin.text()).join("\n"))') ||
+  routes=$(host_routes | bun -e 'import { routeCidrs } from "'"$ISOLATION_LIB_DIR"'/subnets.ts"; console.log(routeCidrs(await Bun.stdin.text()).join("\n"))') ||
     isolation_fail "cannot read host routes"
   bun "$ISOLATION_LIB_DIR/subnet-overlap.ts" "$subnet" <<<"$routes" || isolation_fail "subnet $subnet overlaps a host route"
+}
+
+# IPv4 routes: `ip route` on Linux (netstat there prints destination and mask in separate columns).
+host_routes() {
+  if [[ "$(uname -s)" == Linux ]] && command -v ip >/dev/null 2>&1; then
+    ip -4 route show
+  else
+    netstat -rn -f inet 2>/dev/null
+  fi
 }
 
 # Free space on the host filesystem holding Docker Desktop's disk image and on the Docker VM itself.
@@ -79,6 +88,26 @@ assert_disk_space() {
 # One heavy Docker job (image build, e2e, smoke) at a time across all worktrees of this user.
 # mkdir is atomic; the owner file records pid and purpose. A lock whose pid is gone is stale and taken over.
 HEAVY_LOCK_DIR=${MAGDURLAR_LOCK_DIR:-$HOME/.cache/magdurlar}/docker-heavy.lock
+# Removes the lock only if it is still stale when re-checked under a guard directory. Without the guard, a slow
+# waiter that read a dead owner earlier could delete the lock another waiter has just taken over.
+heavy_lock_reap() {
+  local allow_unstamped=$1 guard="$HEAVY_LOCK_DIR.reap" owner pid
+  if ! mkdir "$guard" 2>/dev/null; then
+    # A reaper that died mid-reap leaves its guard behind; reaping takes milliseconds, so a minute-old guard is dead.
+    [[ -n "$(find "$guard" -maxdepth 0 -mmin +1 2>/dev/null)" ]] && rmdir "$guard" 2>/dev/null
+    return 0
+  fi
+  owner=$(cat "$HEAVY_LOCK_DIR/owner" 2>/dev/null || true)
+  pid=${owner%% *}
+  if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then
+    echo "removing stale heavy-Docker lock ($owner)" >&2
+    rm -rf "$HEAVY_LOCK_DIR"
+  elif [[ -z "$owner" && "$allow_unstamped" == 1 && -d "$HEAVY_LOCK_DIR" ]]; then
+    echo "removing unstamped heavy-Docker lock" >&2
+    rm -rf "$HEAVY_LOCK_DIR"
+  fi
+  rmdir "$guard" 2>/dev/null || true
+}
 heavy_lock_acquire() {
   local purpose=$1 timeout=${HEAVY_LOCK_TIMEOUT_SEC:-3600} waited=0 owner pid
   mkdir -p "$(dirname "$HEAVY_LOCK_DIR")"
@@ -86,13 +115,12 @@ heavy_lock_acquire() {
     owner=$(cat "$HEAVY_LOCK_DIR/owner" 2>/dev/null || true)
     pid=${owner%% *}
     if [[ "$pid" =~ ^[0-9]+$ ]] && ! kill -0 "$pid" 2>/dev/null; then
-      echo "removing stale heavy-Docker lock ($owner)" >&2
-      rm -rf "$HEAVY_LOCK_DIR"
+      heavy_lock_reap 0
       continue
     fi
     if [[ -z "$owner" ]] && ((waited >= 5)); then
       # Created but never stamped for 5 s: the creator died between mkdir and writing the owner file.
-      rm -rf "$HEAVY_LOCK_DIR"
+      heavy_lock_reap 1
       continue
     fi
     ((waited >= timeout)) && isolation_fail "timed out after ${waited}s waiting for the heavy-Docker lock held by: ${owner:-unknown}"
