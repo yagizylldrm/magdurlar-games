@@ -8,6 +8,7 @@ import {
   type TavlaView,
   tavlaPlaceLabel,
 } from "@magdurlar/shared/games/tavla";
+import { RotateCcw, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFx, useFxToken } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
@@ -16,6 +17,7 @@ import { cn } from "@/lib/cn.ts";
 import { TurnIndicator } from "../common/turn-indicator.tsx";
 import type { BoardProps } from "../common/types.ts";
 import { PlayerPlate } from "../satranc/player-plate.tsx";
+import { diceDisplay, tavlaControls, tavlaStatus } from "./status.ts";
 
 const COLOR_NAME = ["beyaz", "siyah"] as const;
 /** Relative points (from the viewer's bear-off edge) drawn left to right: far row, then near row. */
@@ -166,7 +168,8 @@ function Die({ value, used = false, className }: { value: number; used?: boolean
     <svg
       viewBox="0 0 48 48"
       role="img"
-      aria-label={`Zar: ${value}`}
+      aria-label={used ? `Zar: ${value}, kullanıldı` : `Zar: ${value}`}
+      data-used={used ? "true" : undefined}
       className={cn(
         "size-12 shrink-0 drop-shadow-[0_3px_3px_rgba(0,0,0,0.5)] sm:size-14",
         used && "opacity-45",
@@ -208,13 +211,18 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
   const [confirmResign, setConfirmResign] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const stepList = useRef<HTMLDivElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const tookBack = useRef(false);
   // After a move from the list, keep keyboard users in the list: focus its first step once the new projection arrives.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run once per projection
   useEffect(() => {
-    const list = stepList.current;
-    if (list && listOpen && (document.activeElement === document.body || !document.activeElement?.isConnected)) {
-      list.querySelector<HTMLElement>('[data-testid="tavla-step"]')?.focus();
-    }
+    const lost = document.activeElement === document.body || !document.activeElement?.isConnected;
+    const wasTakingBack = tookBack.current;
+    tookBack.current = false;
+    if (!lost || !(listOpen || wasTakingBack)) return;
+    // With no step left to list, focus goes to "Geri al", never to the irreversible "Turu bitir".
+    const step = wasTakingBack ? null : stepList.current?.querySelector<HTMLElement>('[data-testid="tavla-step"]');
+    (step ?? undoButton.current)?.focus();
   }, [message.version]);
   // A new projection invalidates any half-made selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the version changes
@@ -354,6 +362,14 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
   const [o0, o1] = view.openingRolls;
   const openingTie = o0 !== null && o0 === o1;
   const turnSeat = live ? activeSeat(view) : null;
+  const controls = tavlaControls(view, me, live, pending);
+  const draftMoves = view.phase === "move" ? (view.draft?.moves ?? []) : [];
+  const needsMe = live && me !== null && (controls.confirm || controls.turn || canRoll(view, me));
+  const takeBack = (type: "undo" | "reset") => {
+    tookBack.current = true;
+    setSelected(null);
+    onAction({ type });
+  };
 
   const rollLabel =
     view.phase === "opening" ? "Başlangıç zarı at" : view.phase === "gameOver" ? "Yeni oyun için zar at" : "Zar at";
@@ -491,19 +507,28 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
 
         <div className="short-land:col-start-2 short-land:row-start-2">{plate(viewerSeat)}</div>
 
-        <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 short-land:col-start-2 short-land:row-start-3"
-          aria-live="polite"
-        >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 short-land:col-start-2 short-land:row-start-3">
+          <p
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-testid="tavla-status"
+            className={cn(
+              "w-full rounded-lg border bg-surface px-3 py-2 text-center text-sm font-semibold sm:text-base short-land:py-1 short-land:text-sm",
+              needsMe ? "border-accent text-fg" : "border-line text-secondary",
+            )}
+          >
+            {tavlaStatus(view, me, live, nameOf)}
+          </p>
           {view.phase === "move" ? (
             <div
-              className="flex min-h-16 items-center gap-2.5 rounded-lg bg-surface px-3 py-2"
+              className="flex min-h-16 flex-wrap items-center gap-2.5 rounded-lg bg-surface px-3 py-2 short-land:min-h-12 short-land:gap-1.5 short-land:py-1"
               data-testid="tavla-dice"
             >
-              <span className="sr-only">Kalan zarlar:</span>
-              {view.dice.map((d, i) => (
+              <span className="sr-only">Bu turun zarları:</span>
+              {diceDisplay(view).map((d, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: dice with equal values are interchangeable
-                <Die key={i} value={d} />
+                <Die key={i} value={d.value} used={d.used} className="short-land:size-9" />
               ))}
             </div>
           ) : null}
@@ -537,7 +562,39 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
                 : `Maçı ${nameOf(view.score[0] >= view.matchPoints ? 0 : 1)} kazandı.`}
             </p>
           ) : null}
-          {me !== null && live ? (
+          {controls.turn ? (
+            <fieldset className="flex w-full min-w-0 flex-wrap items-center gap-2">
+              <legend className="sr-only">Tur kontrolleri</legend>
+              <Button
+                ref={undoButton}
+                variant="secondary"
+                onClick={() => takeBack("undo")}
+                disabled={!controls.undo}
+                data-testid="tavla-undo"
+              >
+                <Undo2 aria-hidden="true" className="size-4" />
+                Geri al
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => takeBack("reset")}
+                disabled={!controls.undo}
+                data-testid="tavla-reset"
+              >
+                <RotateCcw aria-hidden="true" className="size-4" />
+                Baştan al
+              </Button>
+              <Button
+                size="lg"
+                className="ml-auto min-w-32"
+                onClick={() => onAction({ type: "confirm" })}
+                disabled={!controls.confirm}
+                data-testid="tavla-confirm"
+              >
+                Turu bitir
+              </Button>
+            </fieldset>
+          ) : me !== null && live ? (
             <Button
               size="lg"
               className="ml-auto min-w-32"
@@ -557,17 +614,43 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
               me !== null && live && turnSeat === me ? "bg-accent text-canvas" : "bg-surface text-secondary",
             )}
           >
-            <TurnIndicator message={message} activeSeat={turnSeat} nameOf={nameOf} />
+            <TurnIndicator message={message} activeSeat={turnSeat} nameOf={nameOf} announce={false} />
           </span>
           {me !== null && live && selected !== null ? (
             <span>Seçili: {tavlaPlaceLabel(selected)}. Yeşil haneye dokunun.</span>
-          ) : me !== null && live && myMove ? (
+          ) : me !== null && live && myMove && view.legalSteps.length > 0 ? (
             <span>Oynatmak istediğiniz pulu seçin.</span>
           ) : null}
         </div>
       </div>
 
       <div className="flex min-w-0 flex-col gap-3 short-land:col-start-2 short-land:row-start-5">
+        {draftMoves.length > 0 ? (
+          <section className="rounded-lg bg-surface px-3 py-2" data-testid="tavla-turn-moves">
+            <h3 className="text-sm text-secondary">
+              {!live ? "Onaylanmamış hamleler" : view.turn === me ? "Bu turdaki hamleler" : "Onaylanmamış hamleler"}
+            </h3>
+            <ol className="mt-1 flex flex-wrap gap-1.5">
+              {draftMoves.map((s, i) => (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the list only grows or shrinks at its end
+                  key={i}
+                  className="rounded-md border border-edge bg-table px-2 py-1 text-sm tabular-nums"
+                >
+                  <span className="sr-only">
+                    {stepLabel(s)}
+                    {s.hit ? ", pul vurdu" : ""}
+                  </span>
+                  <span aria-hidden="true">
+                    {s.from === "bar" ? "Kırık" : s.from} → {s.to === "off" ? "Çıkış" : s.to}
+                    <span className="ml-1 text-xs text-muted">({s.die})</span>
+                    {s.hit ? <span className="ml-1 text-xs text-warning">vurdu</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
         {myTurnToMove && uniqueSteps.length > 0 ? (
           <details
             className="rounded-lg bg-surface"

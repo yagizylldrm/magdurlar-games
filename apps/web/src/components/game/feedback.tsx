@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { audio } from "@/lib/audio.ts";
-import { deriveGameEvents, type GameEvent, soundFor } from "@/lib/game-events.ts";
+import { deriveGameEvents, type GameEvent, isCleanTransition, soundFor } from "@/lib/game-events.ts";
 import { isSynced } from "@/lib/game-session.ts";
 import { prefsStore, useMotion, usePrefs } from "@/lib/prefs.ts";
 import { useSlide } from "@/lib/use-flip.ts";
@@ -90,7 +90,13 @@ export function FeedbackProvider({
       return;
     }
     const events = deriveGameEvents(before, message, mySeat);
-    if (events.length === 0) return;
+    if (events.length === 0) {
+      // A confirmed but silent transition (a taken-back move) ends the previous effects at once.
+      if (isCleanTransition(before, message)) {
+        setBatch((b) => (b.events.length > 0 ? { token: b.token, events: [] } : b));
+      }
+      return;
+    }
     const token = ++counter.current;
     setBatch({ token, events });
     timers.current.push(
