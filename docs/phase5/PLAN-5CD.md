@@ -5,6 +5,7 @@ Base: 49df2d3 on feat/phase5-gameplay-ux (production d13b1ad). No DB migration i
 ## 1. Findings (current behaviour)
 
 **Registration (5C)**
+
 - `apps/api/src/env.ts:33-34` `REGISTRATION_MODE` = open|invite|closed (default open), plus `REGISTRATION_INVITE_CODE`. `:48-54` stops startup when invite mode has a code shorter than 8 characters.
 - `apps/api/src/auth/routes.ts:64-72`: closed gives 403 REGISTRATION_CLOSED. Invite mode compares `input.inviteCode` in constant time (`:34-38`, the only user of createHash/timingSafeEqual) and fails with INVALID_INVITE. `:55` `GET /api/config` returns `{registrationMode}`. `:61` per-IP register limit (`REGISTER_RATE_LIMIT_MAX`, 5 per 10 min).
 - `packages/shared/src/auth.ts:64` `RegisterSchema.inviteCode` is optional; `:85` `RegistrationMode`. INVALID_INVITE appears in `packages/shared/src/errors.ts:20`, `apps/api/src/errors.ts:10` and `apps/web/src/lib/errors.ts:31`.
@@ -13,6 +14,7 @@ Base: 49df2d3 on feat/phase5-gameplay-ux (production d13b1ad). No DB migration i
 - These are room links, not registration invites, and they stay: `InviteCode`/"Davet bağlantısı" in `components/game/game-header.tsx:9-45` and room codes.
 
 **Presence and cleanup (5D)**
+
 - `room_member.disconnectedAt` (`schema.prisma:130`) is the only presence state. A member is online when it is null (`room-service.ts:94`).
 - `setPresence` (`room-service.ts:282-297`) writes `new Date()` under the room lock and calls touch() (version and lastActivityAt). Socket presence (`lobby/gateway.ts:208-226`) is serialized per user through presenceQueue. Disconnect marks the user offline only when `realtime.isUserOnline` (`realtime/server.ts:149-151`, the user:<id> channel of the local adapter, so all tabs and pages count) is false. Multiple tabs are already handled. This assumes a single API instance, which compose guarantees.
 - Memberships are created only by socket events (`room:create`/`room:join`, gateway.ts:139-159, followed by reconcilePresence). The HTTP lobby routes are read-only (`lobby/routes.ts`). New rows default to `disconnectedAt = null`, so a crash or a failed reconcile can leave an online row with no socket. Today only a restart repairs it.
@@ -26,6 +28,7 @@ Base: 49df2d3 on feat/phase5-gameplay-ux (production d13b1ad). No DB migration i
 ## 2. Decisions
 
 **5C**
+
 - D1. Registration is open by default. `REGISTRATION_MODE` becomes `open | closed`. `closed` is an operator emergency switch, not invite infrastructure, and is kept. The invite field, schema key, error code, constant-time compare and copy are removed. `RegisterSchema` stays strict, so a stale tab that posts `inviteCode` gets 400 VALIDATION_ERROR and a reload fixes it.
 - D2. **Leftover `REGISTRATION_MODE=invite` or `REGISTRATION_INVITE_CODE`:** the API accepts them, treats them as `open`, and logs one `warn` per variable at boot ("REGISTRATION_MODE=invite is no longer supported; registration is open. Set REGISTRATION_MODE=open and delete REGISTRATION_INVITE_CODE."). Why:
   - Failing fast would turn config drift into a production outage, because compose replaces the old container before the new one proves healthy.
@@ -34,6 +37,7 @@ Base: 49df2d3 on feat/phase5-gameplay-ux (production d13b1ad). No DB migration i
 - D3. **Required production env change (document only, do not apply):** `REGISTRATION_MODE=open` and delete `REGISTRATION_INVITE_CODE`. Both the old API (d13b1ad) and the new one start with this, so rollback is safe. Do not leave `invite` without a code: d13b1ad refuses to start in that state (env.ts:48).
 
 **5D**
+
 - D4. **A single authoritative rule:** a member's deadline is `max(disconnectedAt + GRACE, bootedAt + BOOT_WINDOW)`, with GRACE = `ROOM_RECONNECT_GRACE_SEC` (default **300**) and BOOT_WINDOW = min(30 s, GRACE). A member is expired when `now >= deadline`, so it holds at 299 s and is expired at 300 s. All timestamps come from the API clock. That clock is injectable, and disconnectedAt is written with it.
 - D5. **Sweep actions in order** (interval lowered to **5 s**, so expiry lands in [300 s, 305 s + sweep time]):
   - (a) Reconcile stale presence: members with `disconnectedAt = null` whose user has no local socket get disconnectedAt = now. This covers never-connected rows and missed disconnects; the grace starts at detection.
@@ -89,6 +93,7 @@ Base: 49df2d3 on feat/phase5-gameplay-ux (production d13b1ad). No DB migration i
 ## 5. Tests (controlled clock; never wait 5 real minutes)
 
 Integration tests (`bun run test:integration`) use `startTestServer({}, { clock })` with a mutable `let t`, and call `server.lobby.sweep()` directly.
+
 - auth.int:
   - Open registration without a code returns 201.
   - A body with `inviteCode` returns 400.

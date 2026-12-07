@@ -5,7 +5,8 @@ Base: d13b1ad (production). Branch: feat/phase5-gameplay-ux. No DB migration, no
 ## 1. Decision
 
 **Chosen: (a) committed turn start plus a validated draft of provisional moves, with the working position kept in the existing fields.**
-- At each roll the engine stores a draft: the committed position and dice at turn start, plus the list of provisional steps (each with its hit flag). The existing fields (points, bar, off, dice) keep holding the *working* position (start with the draft replayed). Each move, undo, reset and confirm is an ordinary versioned action: persisted atomically, deduplicated by actionId and checked against expectedVersion like every other action today.
+
+- At each roll the engine stores a draft: the committed position and dice at turn start, plus the list of provisional steps (each with its hit flag). The existing fields (points, bar, off, dice) keep holding the _working_ position (start with the draft replayed). Each move, undo, reset and confirm is an ordinary versioned action: persisted atomically, deduplicated by actionId and checked against expectedVersion like every other action today.
 - Undo pops the last step and rebuilds the working position by replaying start + remaining steps. Reset clears the steps and restores start. Neither uses the rng, and both restore positions, hit checkers, bar, borne-off counts and dice exactly.
 - Why the working fields stay materialized: view(), legalSteps() and the web board keep working unchanged, and a partial turn is still a valid state for the previous release (see section 5).
 
@@ -17,6 +18,7 @@ Base: d13b1ad (production). Branch: feat/phase5-gameplay-ux. No DB migration, no
 ## 2. State, action, view and event changes
 
 packages/shared/src/games/tavla.ts:
+
 ```ts
 export type TavlaAction = ... | { type: "undo" } | { type: "reset" } | { type: "confirm" };
 export interface TavlaPlayedStep extends TavlaStep { hit: boolean }
@@ -30,6 +32,7 @@ export interface TavlaDraftView {
 isTavlaView must NOT require draft. dice keeps meaning "remaining dice". The web derives the original dice from lastRoll.dice (doubles expand to 4) and marks the used ones as original minus remaining (a multiset difference), which also works for legacy mid-turn states.
 
 games/tavla/src/index.ts (server-only):
+
 ```ts
 interface TavlaDraft { seat: number; start: Position & { dice: number[] }; moves: TavlaPlayedStep[] }
 interface TavlaState { ...existing; draft?: TavlaDraft | null }   // optional: absent in pre-5A rows
@@ -43,8 +46,9 @@ Engine events (server history only): moved {seat, from, to, die, hit, provisiona
 rules.ts: add replay(start, seat, moves) -> {points, bar, off, dice} (clone start, then for each step applyStep and remove its die), and samePosition(a, b) (compares points, bar, off and dice in order).
 
 index.ts helpers:
-- currentDraft(state): returns null unless phase === "move". Returns state.draft when it is *consistent*: draft.seat === state.turn and samePosition(replay(draft), state). Otherwise it derives {seat: turn, start: snapshot(state), moves: []}. This one check covers legacy rows (no draft key) and drafts left stale by a rollback (section 5).
-- roll: as today; if legal steps exist, set state.draft = {seat, start: snapshot, moves: []}. If there is no legal *initial* step, pass automatically as today (lastRoll.blocked = true, turn_passed, endTurn).
+
+- currentDraft(state): returns null unless phase === "move". Returns state.draft when it is _consistent_: draft.seat === state.turn and samePosition(replay(draft), state). Otherwise it derives {seat: turn, start: snapshot(state), moves: []}. This one check covers legacy rows (no draft key) and drafts left stale by a rollback (section 5).
+- roll: as today; if legal steps exist, set state.draft = {seat, start: snapshot, moves: []}. If there is no legal _initial_ step, pass automatically as today (lastRoll.blocked = true, turn_passed, endTurn).
 - move: validate exactly as today (validateMove against the working position and remaining dice; the max-dice, higher-die, bar-first and bear-off rules all come from legalSteps). apply: d = currentDraft; applyStep; remove the die; push {...step, hit}; state.draft = d. **Do not call continueTurn or finishGame after a move.** Bearing off the 15th checker leaves phase "move" and outcome() null.
 - undo: allowed only in phase "move", for seat === turn (else NOT_YOUR_TURN), with currentDraft.moves non-empty (else ILLEGAL_ACTION "Geri alınacak hamle yok."). apply: pop, then write replay() into the working fields.
 - reset: same checks as undo; apply: moves = [], restore start.
@@ -73,25 +77,26 @@ index.ts helpers:
 
 apps/web/src/games/tavla/status.ts (new, pure): tavlaStatus(view, me, live, nameOf) -> string, tavlaControls(view, me, live, pending) -> {roll, undo, reset, confirm}, and diceDisplay(view) -> {value, used}[].
 
-| # | State (view as seen by me) | Status (tavla-status) | Enabled |
-|---|---|---|---|
-| 1 | opening, my die not rolled or a tie | Başlangıç zarını at | Zar at |
-| 2 | opening, waiting for the opponent | Rakibin başlangıç zarı bekleniyor | none |
-| 3 | roll, turn = me | Sıra sende — Zar at | Zar at |
-| 4 | roll, turn = opponent, lastRoll.seat = me, blocked | Oynanabilir hamle yok — Sıra geçti | none |
-| 5 | roll, turn = opponent, lastRoll.seat = me, not blocked | Tur tamamlandı — Rakibin sırası | none |
-| 6 | roll, turn = opponent, otherwise | Rakibin zar atması bekleniyor | none |
-| 7 | move, turn = me, !canConfirm | Sıra sende — {playable} zar hakkın kaldı | Geri al, Baştan al (if moves > 0) |
-| 8 | move, turn = me, canConfirm | Hamlelerin tamamlandı — Turunu bitir | Turu bitir; Geri al, Baştan al (if moves > 0) |
-| 9 | move, turn = opponent | Rakip oynuyor — hamleler onaylanmadı | none |
-| 10 | gameOver | Oyun bitti — Yeni oyun için zar at | Zar at |
-| 11 | matchOver or status != ACTIVE | Maç bitti / Oyun bitti | none |
-| 12 | spectator (seat null) | Sıra: {name} — zar atacak / oynuyor (onaylanmadı) | none |
-| - | draft missing (old API), move, me | Sıra sende — {dice.length} zar hakkın kaldı | none of the new controls |
+| #   | State (view as seen by me)                             | Status (tavla-status)                             | Enabled                                       |
+| --- | ------------------------------------------------------ | ------------------------------------------------- | --------------------------------------------- |
+| 1   | opening, my die not rolled or a tie                    | Başlangıç zarını at                               | Zar at                                        |
+| 2   | opening, waiting for the opponent                      | Rakibin başlangıç zarı bekleniyor                 | none                                          |
+| 3   | roll, turn = me                                        | Sıra sende — Zar at                               | Zar at                                        |
+| 4   | roll, turn = opponent, lastRoll.seat = me, blocked     | Oynanabilir hamle yok — Sıra geçti                | none                                          |
+| 5   | roll, turn = opponent, lastRoll.seat = me, not blocked | Tur tamamlandı — Rakibin sırası                   | none                                          |
+| 6   | roll, turn = opponent, otherwise                       | Rakibin zar atması bekleniyor                     | none                                          |
+| 7   | move, turn = me, !canConfirm                           | Sıra sende — {playable} zar hakkın kaldı          | Geri al, Baştan al (if moves > 0)             |
+| 8   | move, turn = me, canConfirm                            | Hamlelerin tamamlandı — Turunu bitir              | Turu bitir; Geri al, Baştan al (if moves > 0) |
+| 9   | move, turn = opponent                                  | Rakip oynuyor — hamleler onaylanmadı              | none                                          |
+| 10  | gameOver                                               | Oyun bitti — Yeni oyun için zar at                | Zar at                                        |
+| 11  | matchOver or status != ACTIVE                          | Maç bitti / Oyun bitti                            | none                                          |
+| 12  | spectator (seat null)                                  | Sıra: {name} — zar atacak / oynuyor (onaylanmadı) | none                                          |
+| -   | draft missing (old API), move, me                      | Sıra sende — {dice.length} zar hakkın kaldı       | none of the new controls                      |
 
 While pending is true (an action in flight or the socket not live), every button is disabled and the status text does not change.
 
 board.tsx:
+
 - One status region, always mounted: p role="status" aria-live="polite" aria-atomic="true" data-testid="tavla-status". Remove aria-live from the dice row. Give TurnIndicator an announce?: boolean prop (default true) and pass false, so the "Sıra sende" chip and its testid stay but are not announced twice.
 - Dice row: diceDisplay shows the original dice. Used ones use the existing Die used style plus data-used="true", aria-label "Zar: N, kullanıldı", and sr-only "Kalan zarlar" stays. Show it for both players and spectators during "move".
 - Controls row (same row, primary action on the right): in phase "move", "Turu bitir" (primary, data-testid tavla-confirm) takes the Zar at slot. "Geri al" (ghost, Undo2 icon, tavla-undo) and "Baştan al" (ghost, RotateCcw icon, tavla-reset) are rendered for the mover and disabled per the table. Existing Button primitive with min-h-11 targets. flex-wrap keeps the row inside the viewport at 360px portrait and in the short-land right column (17rem).
@@ -118,6 +123,7 @@ game-events.ts tavla(): first, return no events when p.phase === "move", n.phase
 ## 8. Tests
 
 Engine (bun test, crafted positions plus an rng that throws on undo, reset and confirm):
+
 - A single undo restores points, bar, off and dice. Several undos in a row. Reset. Undo or reset with no moves is rejected.
 - Undo of a hit puts the opponent's blot back on its point. Undo of a bar entry puts the checker back on the bar and forces bar-first again. Undo of a bear-off.
 - Doubles: 4 steps; undo 2 and play a different line.
@@ -130,6 +136,7 @@ Engine (bun test, crafted positions plus an rng that throws on undo, reset and c
 - Strict schema for undo, reset and confirm (extra keys are rejected).
 
 Integration (Postgres and Redis, SeededRng plus crafted states written through ctx.prisma):
+
 - Move, undo and reset over sockets: the version goes up by one each time, both seats get identical public views including the draft, and legalSteps go only to the mover.
 - An opponent's undo or confirm gives NOT_YOUR_TURN. An early confirm gives ILLEGAL_ACTION. A duplicate undo actionId gives DUPLICATE_ACTION. A stale expectedVersion gives STALE_VERSION. Every rejection leaves the version unchanged.
 - Final checker: the session stays ACTIVE and the room stays IN_GAME until confirm; then the session is COMPLETED, outcome reason "match", and the room is finished.
@@ -140,6 +147,7 @@ Integration (Postgres and Redis, SeededRng plus crafted states written through c
 Web unit: every row of the status table, including the legacy no-draft view. game-events: undo and reset give [], undoing a bar entry gives no "hit", and a confirm gives exactly one turn event.
 
 Playwright, two browsers:
+
 - The mover moves; the watcher sees the same rendered points and "Rakip oynuyor — hamleler onaylanmadı".
 - Geri al restores both boards. Two moves then Baştan al restores the start.
 - Turu bitir is disabled until the turn is complete; after it, the mover reads "Tur tamamlandı — Rakibin sırası" and the watcher reads "Sıra sende — Zar at".
