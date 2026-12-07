@@ -17,7 +17,7 @@ import {
   tileFace,
   tileLabel,
 } from "@magdurlar/shared/games/okey";
-import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Undo2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { useFx } from "@/components/game/feedback.tsx";
 import { SeatPresence, usePresence } from "@/components/game/presence.tsx";
@@ -27,8 +27,10 @@ import { Avatar } from "@/components/ui/avatar.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
 import { useFlip } from "@/lib/use-flip.ts";
-import { TurnIndicator } from "../common/turn-indicator.tsx";
+import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import type { BoardProps } from "../common/types.ts";
+import { pushHistory, type RackLayout, undoLayout } from "./layout.ts";
+import { okeyStatus } from "./status.ts";
 import { TileBack, TileFaceView, TileStack } from "./tile.tsx";
 
 // ---------------------------------------------------------------------------
@@ -137,7 +139,8 @@ export default function OkeyBoard(props: BoardProps) {
   return <OkeyTable key={`${props.message.gameSessionId}:${view.handNumber}`} {...props} view={view} />;
 }
 
-function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { view: OkeyAnyView }) {
+function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
+  const { message, view, nameOf, onAction, pending } = props;
   const online = usePresence();
   const drawFx = useFx("draw");
   const discardFx = useFx("discard");
@@ -177,13 +180,15 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
   const [groupsRaw, setGroups] = useState<number[][]>([]);
   // The side discard the player chose to add to the next group; ignored once that tile is no longer takeable.
   const [includedTile, setIncludedTile] = useState<number | null>(null);
+  // Local arrangement history; this component is remounted for every session and hand.
+  const [history, setHistory] = useState<RackLayout[]>([]);
   const includeDiscard = discardTakeable === true && prevTop !== undefined && includedTile === prevTop;
 
   const rack = extras?.rack ?? [];
   const rackSet = new Set(rack);
   // User order for tiles still present, newly received tiles appended.
   const displayOrder = [...order.filter((id) => rackSet.has(id)), ...rack.filter((id) => !order.includes(id))];
-  const usable = (id: number) => rackSet.has(id) || (discardTakeable && id === prevTop);
+  const usable = (id: number) => rackSet.has(id) || (discardTakeable === true && id === prevTop);
   const groups = groupsRaw.filter((g) => g.length > 0 && g.every(usable));
   const grouped = new Set(groups.flat());
   const selected = selectedRaw.filter((id) => rackSet.has(id) && !grouped.has(id));
@@ -208,8 +213,26 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
     setSelected(selected.includes(id) ? selected.filter((t) => t !== id) : [...selected, id]);
   }
 
+  const current: RackLayout = { order: displayOrder, groups };
+  const undo = undoLayout(history, current, rack, usable);
+
+  /** Every local edit goes through here, so it can be undone. Nothing here is sent to the server. */
+  function edit(next: Partial<RackLayout>) {
+    setHistory((stack) => pushHistory(stack, current));
+    setOrder(next.order ?? current.order);
+    setGroups(next.groups ?? current.groups);
+  }
+
+  function applyUndo() {
+    if (!undo) return;
+    setHistory(undo.stack);
+    setOrder(undo.layout.order);
+    setGroups(undo.layout.groups);
+    setSelected([]);
+  }
+
   function sortBy(key: (id: number, okey: TileFace) => number) {
-    setOrder([...displayOrder].sort((a, b) => key(a, okey) - key(b, okey)));
+    edit({ order: [...displayOrder].sort((a, b) => key(a, okey) - key(b, okey)) });
   }
 
   function move(delta: -1 | 1) {
@@ -223,14 +246,14 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
     const to = next.indexOf(neighbour);
     next[from] = neighbour;
     next[to] = singleSelected;
-    setOrder(next);
+    edit({ order: next });
   }
 
   function makeGroup() {
     const tiles = [...selected];
     if (includeDiscard && discardTakeable && prevTop !== undefined && !grouped.has(prevTop)) tiles.push(prevTop);
     if (tiles.length === 0) return;
-    setGroups([...groups, tiles]);
+    edit({ groups: [...groups, tiles] });
     setSelected([]);
     setIncludedTile(null);
   }
@@ -413,16 +436,22 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
 
   useFlip(rackRef, rows.flat().join());
 
-  const hint =
-    !active || extras === null
-      ? null
-      : !myTurn
-        ? "Sıranı bekle."
-        : view.phase === "draw"
-          ? is101
-            ? "Desteden çek ya da yandaki taşla aç/işle."
-            : "Desteden çek ya da yandaki taşı al."
-          : "Bir taş seç ve at. Elin hazırsa taşı seçip Bitir.";
+  const status = useGameStatus(
+    props,
+    okeyStatus({
+      is101,
+      phase: active ? (view.phase === "draw" ? "draw" : "discard") : "complete",
+      mine: myTurn,
+      who: activeSeat === null ? "" : nameOf(activeSeat),
+      canTake: Boolean(discardTakeable),
+      opened: opened !== null,
+      selected: selected.length,
+      openTotal: groups.length === 0 ? 0 : openTotal,
+      pairs: allPairs && openTotal === null ? groups.length : 0,
+    }),
+    activeSeat,
+  );
+  const turn = { message, activeSeat, nameOf };
 
   const meldPlayers = is101 ? (view as Okey101PublicView) : null;
   // Melds are needed on screen while this player can lay a tile onto one; otherwise they can be folded away on phones.
@@ -440,15 +469,8 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
           {is101 ? "101 Okey" : "Okey"} · El {view.handNumber}
           {meldPlayers ? `/${meldPlayers.hands}` : ""}
         </p>
-        <span
-          className={cn(
-            "rounded-full px-3 py-1 text-sm font-medium",
-            myTurn ? "bg-accent text-canvas" : "bg-table text-secondary",
-          )}
-        >
-          <TurnIndicator message={message} activeSeat={activeSeat} nameOf={nameOf} />
-        </span>
       </div>
+      {extras ? null : <GameStatus line={status} turn={turn} />}
 
       {/* The table, seen from above: the viewer at the bottom, play passes to the viewer's left. */}
       <div data-testid="okey-table" className="rounded-2xl border border-line bg-table/70 p-2 shadow-inner sm:p-4">
@@ -625,7 +647,17 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
       ) : null}
 
       {extras ? (
-        <section className="flex flex-col gap-2 max-sm:order-1" aria-label="Istakan">
+        <section
+          className="flex flex-col gap-2 max-sm:order-1"
+          aria-label="Istakan"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setSelected([]);
+            if (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              applyUndo();
+            }
+          }}
+        >
           <div className="flex items-center gap-0.5 sm:gap-2">
             <h3 className="mr-auto min-w-0 truncate text-sm text-secondary">Istakan · {rack.length}</h3>
             <Button
@@ -663,6 +695,16 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
               onClick={() => move(1)}
             >
               <ArrowRight aria-hidden="true" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              data-testid="rack-undo"
+              aria-label="Son düzenlemeyi geri al"
+              disabled={!undo}
+              onClick={applyUndo}
+            >
+              <Undo2 aria-hidden="true" />
             </Button>
           </div>
 
@@ -714,9 +756,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
             ))}
           </div>
 
-          <p className="min-h-5 text-center text-sm text-secondary" data-testid="turn-hint">
-            {hint}
-          </p>
+          <GameStatus line={status} turn={turn} />
 
           <div className="flex flex-wrap items-center justify-center gap-2">
             {myTurn && view.phase === "draw" && is101 ? (
@@ -748,11 +788,11 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                       size="md"
                       variant="secondary"
                       data-testid="open"
-                      aria-label="Aç"
+                      aria-label={openTotal !== null && opened === null ? `Aç · ${openTotal}` : "Aç"}
                       disabled={!canAct || opened !== null || groups.length === 0}
                       onClick={() => send({ type: "open", melds: groups })}
                     >
-                      Aç
+                      {openTotal !== null && opened === null ? `Aç · ${openTotal}` : "Aç"}
                     </Button>
                     <Button
                       size="md"
@@ -820,13 +860,28 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                 >
                   Grup yap
                 </Button>
+                {selected.length > 0 ? (
+                  <Button size="md" variant="ghost" data-testid="clear-selection" onClick={() => setSelected([])}>
+                    Seçimi bırak
+                  </Button>
+                ) : null}
+                <Button
+                  size="md"
+                  variant="ghost"
+                  data-testid="undo-group"
+                  aria-label="Son grubu geri al"
+                  disabled={groups.length === 0}
+                  onClick={() => edit({ groups: groups.slice(0, -1) })}
+                >
+                  Son grubu geri al
+                </Button>
                 <Button
                   size="md"
                   variant="ghost"
                   data-testid="clear-groups"
                   aria-label="Grupları temizle"
                   disabled={groups.length === 0}
-                  onClick={() => setGroups([])}
+                  onClick={() => edit({ groups: [] })}
                 >
                   Grupları temizle
                 </Button>
@@ -862,7 +917,7 @@ function OkeyTable({ message, view, nameOf, onAction, pending }: BoardProps & { 
                           variant="ghost"
                           className="size-9"
                           aria-label={`${index + 1}. grubu kaldır`}
-                          onClick={() => setGroups(groups.filter((_, i) => i !== index))}
+                          onClick={() => edit({ groups: groups.filter((_, i) => i !== index) })}
                         >
                           ✕
                         </Button>
