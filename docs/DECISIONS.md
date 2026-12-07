@@ -32,7 +32,7 @@ Players register with username, display name and password. Better Auth requires 
 
 ## D8 — Registration policy `open` by default (2026-12-05)
 
-`REGISTRATION_MODE=open|invite|closed`. Operator choice for Phase 1. `invite` compares a shared code in constant time.
+`REGISTRATION_MODE=open|invite|closed`. Operator choice for Phase 1. `invite` compares a shared code in constant time. Superseded by D16.
 
 ## D9 — Session storage (2026-12-05)
 
@@ -79,3 +79,7 @@ Six game packages (eight games) are merged on `feat/phase2-integration` (Pişti,
 ## D15 — Tavla turns are drafts until confirmed (2026-12-07)
 
 The stored state keeps the committed turn start plus the list of provisional steps; the board fields hold the replayed result. `undo` and `reset` replay from the start, `confirm` commits. Each is an ordinary versioned action, so persistence, duplicate and stale checks, reconnect and restart need no new mechanism, and no migration. Rejected: a persisted snapshot stack (a second source of truth for at most four steps) and a client-side draft (the web cannot import the rules, and a refresh or second tab would lose it). Provisional moves are visible to the opponent: Tavla has no hidden information, and over the board you watch the checkers move. Rolling back to the previous release needs the confirm script in `docs/DEPLOYMENT.md`.
+
+## D16 — Open registration, no invitation codes (2026-12-07); supersedes D8
+
+`REGISTRATION_MODE=open|closed`, open by default; `closed` stays as an operator switch. Invitation codes are removed from the API, contract and UI. No database change: codes were never stored. A leftover `invite` value is read as `open` and logged at boot, because refusing to start would turn config drift into an outage and reading it as `closed` would silently block sign-ups. Per-IP registration limits, username uniqueness, password rules and sessions are unchanged. Private-room codes are unrelated and stay.

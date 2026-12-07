@@ -20,6 +20,8 @@
 - No database migration. Deploy web and API together, and ask players to reload open tabs: a tab loaded before the release has no "Turu bitir" button.
 - **Rolling back past Phase 5A** (in this order): stop the new API (`docker compose stop api`); confirm completed but unconfirmed Tavla turns with the new image (`docker compose run --rm --no-deps api bun apps/api/src/games/tavla-confirm-pending.ts`); then start the previous API and web together. Without this step such a game can only be resigned under the old rules.
 
+- **Environment change (before deploying Phase 5C):** set `REGISTRATION_MODE=open` and delete `REGISTRATION_INVITE_CODE` in the production `.env`. Both the previous and the new API start with these, so rollback needs no further change. Registration is then public; the per-IP limit stays at 5 per 10 minutes.
+
 ## Cloudflare Tunnel
 
 - [ ] The tunnel ingress points at `http://127.0.0.1:${HTTP_PORT}`; the public hostname matches `PUBLIC_ORIGIN`.

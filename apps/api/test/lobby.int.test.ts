@@ -81,7 +81,15 @@ describe("room creation and listing", () => {
     expect(room.members).toEqual([expect.objectContaining({ userId: a.user.id, seat: 0, ready: false, online: true })]);
 
     const b = await player("priv");
-    await emitOk(b.socket, "room:create", okeyRoom({ visibility: "PRIVATE", name: "Gizli" }));
+    const hidden = await emitOk<RoomSnapshot>(
+      b.socket,
+      "room:create",
+      okeyRoom({ visibility: "PRIVATE", name: "Gizli" }),
+    );
+    // A private room stays reachable by its code, which registration changes do not touch.
+    const guest = await player("code");
+    const joined = await emitOk<RoomSnapshot>(guest.socket, "room:join", { code: hidden.code });
+    expect(joined.id).toBe(hidden.id);
 
     const listed = await http<{ rooms: RoomListItem[] }>(ctx, "GET", "/api/rooms", { cookie: a.user.cookie });
     expect(listed.body.rooms.map((r) => r.id)).toEqual([room.id]);

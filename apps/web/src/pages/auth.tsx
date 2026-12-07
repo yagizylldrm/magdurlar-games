@@ -110,13 +110,12 @@ export function LoginPage() {
   );
 }
 
-type RegisterField = "username" | "displayName" | "password" | "inviteCode";
+type RegisterField = "username" | "displayName" | "password";
 
 const FIELD_ERROR: Record<RegisterField, string> = {
   username: USERNAME_HINT,
   displayName: "Görünen ad 1–32 karakter olmalı; harf, rakam, boşluk ve temel noktalama kullanılabilir.",
   password: `Şifre en az ${PASSWORD_MIN} karakter olmalı.`,
-  inviteCode: "Davet kodunu kontrol edin.",
 };
 
 export function RegisterPage() {
@@ -125,7 +124,7 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const config = useQuery({ queryKey: ["config"], queryFn: api.config, staleTime: 5 * 60_000 });
-  const [values, setValues] = useState({ username: "", displayName: "", password: "", inviteCode: "" });
+  const [values, setValues] = useState({ username: "", displayName: "", password: "" });
   const [errors, setErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -140,7 +139,6 @@ export function RegisterPage() {
     onError: (error) => {
       const code = errorCode(error);
       if (code === "USERNAME_TAKEN") setErrors({ username: describeError(error) });
-      else if (code === "INVALID_INVITE") setErrors({ inviteCode: describeError(error) });
       else setFormError(describeError(error));
     },
   });
@@ -166,18 +164,13 @@ export function RegisterPage() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setFormError(null);
-    const input = {
-      username: values.username,
-      displayName: values.displayName,
-      password: values.password,
-      ...(mode === "invite" ? { inviteCode: values.inviteCode } : {}),
-    };
+    const input = { username: values.username, displayName: values.displayName, password: values.password };
     const parsed = RegisterSchema.safeParse(input);
     if (!parsed.success) {
       const next: Partial<Record<RegisterField, string>> = {};
       for (const issue of parsed.error.issues) {
         const key = issue.path[0];
-        if (key === "username" || key === "displayName" || key === "password" || key === "inviteCode") {
+        if (key === "username" || key === "displayName" || key === "password") {
           next[key] = FIELD_ERROR[key];
         }
       }
@@ -236,17 +229,6 @@ export function RegisterPage() {
           onChange={set("password")}
           required
         />
-        {mode === "invite" ? (
-          <Field
-            label="Davet kodu"
-            name="inviteCode"
-            autoComplete="off"
-            error={errors.inviteCode}
-            value={values.inviteCode}
-            onChange={set("inviteCode")}
-            required
-          />
-        ) : null}
         {formError ? <Notice tone="error">{formError}</Notice> : null}
         <Button type="submit" size="lg" busy={register.isPending}>
           Hesap oluştur

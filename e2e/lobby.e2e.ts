@@ -180,36 +180,11 @@ test("waiting room: two-player table, then a four-player team table with the vie
   await expect(guest.page.getByRole("heading", { name: "Masa ayarları" })).toHaveCount(0);
 });
 
-test("registration: invite mode asks for a code, open mode does not; fields keep autocomplete hints", async ({
-  page,
-}) => {
+test("registration: no invitation code; fields keep autocomplete hints", async ({ page }) => {
   await page.goto("/kayit");
-  await expect(page.getByLabel("Davet kodu")).toHaveCount(0);
   await expect(page.getByLabel("Kullanıcı adı")).toHaveAttribute("autocomplete", "username");
   await expect(page.getByLabel("Şifre")).toHaveAttribute("autocomplete", "new-password");
-
-  await page.route("**/api/config", (route) => route.fulfill({ json: { registrationMode: "invite" } }));
-  await page.goto("/kayit");
-  const invite = page.getByLabel("Davet kodu");
-  await expect(invite).toBeVisible();
-  // The server is open in this stack, so the register call is answered here: the point is what the client sends.
-  let sent: Record<string, unknown> | null = null;
-  await page.route("**/api/register", async (route) => {
-    sent = route.request().postDataJSON() as Record<string, unknown>;
-    await route.fulfill({
-      status: 403,
-      json: { error: { code: "INVALID_INVITE", message: "Davet kodu geçersiz." } },
-    });
-  });
-  await page.getByLabel("Kullanıcı adı").fill("davetli_kisi");
-  await page.getByLabel("Görünen ad").fill("Davetli");
-  await page.getByLabel("Şifre").fill("correct-horse-battery");
-  await invite.fill("YANLIS-KOD");
-  await page.getByRole("button", { name: "Hesap oluştur" }).click();
-  await expect(invite).toHaveAttribute("aria-invalid", "true");
-  await expect(page.getByRole("alert")).toContainText("Davet kodu geçersiz");
-  expect(sent).toMatchObject({ inviteCode: "YANLIS-KOD", username: "davetli_kisi" });
-  await expect(page).toHaveURL(/\/kayit$/);
+  await expect(page.getByLabel("Davet kodu")).toHaveCount(0);
 });
 
 test("select chevron is drawn and public team metadata drives the partner labels", async ({ browser }) => {

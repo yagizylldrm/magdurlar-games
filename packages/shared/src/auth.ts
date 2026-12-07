@@ -61,7 +61,6 @@ export const RegisterSchema = z.strictObject({
   username: UsernameSchema,
   displayName: DisplayNameSchema,
   password: PasswordSchema,
-  inviteCode: z.string().max(128).optional(),
 });
 export type RegisterInput = z.input<typeof RegisterSchema>;
 
@@ -82,7 +81,7 @@ export const ChangePasswordSchema = z.strictObject({
 });
 export type ChangePasswordInput = z.input<typeof ChangePasswordSchema>;
 
-export type RegistrationMode = "open" | "invite" | "closed";
+export type RegistrationMode = "open" | "closed";
 
 export interface MeResponse {
   id: string;

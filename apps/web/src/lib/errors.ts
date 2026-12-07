@@ -28,7 +28,6 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   DUPLICATE_ACTION: "Bu hamle zaten işlendi.",
   NOT_YOUR_TURN: "Sıra sizde değil.",
   REGISTRATION_CLOSED: "Kayıtlar şu anda kapalı.",
-  INVALID_INVITE: "Davet kodu geçersiz.",
   USERNAME_TAKEN: "Bu kullanıcı adı alınmış.",
   INVALID_CREDENTIALS: "Kullanıcı adı veya şifre hatalı.",
   INTERNAL: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
