@@ -97,7 +97,7 @@ export function PlayerStrip({
             member={m}
             isSelf={m.userId === myId}
             isTurn={turnUserId === m.userId}
-            team={room.teams[m.seat] ?? null}
+            team={room.teams?.[m.seat] ?? null}
             score={scores?.[m.seat]}
           />
         ))}

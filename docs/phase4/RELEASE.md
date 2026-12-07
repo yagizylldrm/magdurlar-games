@@ -1,6 +1,6 @@
 # Phase 4 release summary and checklists
 
-Branch `feat/phase4-ui-1b` (UI-1a…UI-6). **Not merged, not pushed, not deployed.** Release candidate code revision: see the final SHA in `docs/HANDOFF.md`. Phase 4 adds **no database migrations and no API or engine changes**; it is web-only plus tests and docs.
+Branch `feat/phase4-ui-1b` (UI-1a…UI-6). **Not merged, not pushed, not deployed.** Release candidate code revision: see the final SHA in `docs/HANDOFF.md`. Phase 4 adds **no database migrations and no engine, scoring or game-rule changes**. It has one small, additive API change: the room snapshot gains `teams` and `turnOrder` (seat numbers only; `apps/api/src/lobby/room-service.ts`, `game-service.ts`, `launcher.ts`, `packages/shared/src/room.ts`). Everything else is web, tests and docs.
 
 ## Summary
 
@@ -67,7 +67,7 @@ Before:
 
 Deploy:
 
-- [ ] `git pull` the release commit; `docker compose up -d --build`; only the web (nginx) image content changes in practice.
+- [ ] `git pull` the release commit; `docker compose up -d --build`; the API image changes too (room snapshot fields), so deploy web and API together; the migrate step applies nothing new.
 - [ ] `docker compose ps`: all healthy, migrate exited 0 and applied nothing new.
 
 Verify (through the tunnel):
@@ -78,6 +78,6 @@ Verify (through the tunnel):
 
 Rollback:
 
-- [ ] Phase 4 changes no data, so rollback is the previous web image: `git checkout <previous release commit>` and `docker compose up -d --build` (or retag the saved image). Sessions and rooms survive because no schema or API contract changed.
+- [ ] Phase 4 changes no data, so rollback is a rebuild of the previous release commit. Roll back **web and API together** (`git checkout <previous release commit>` and `docker compose up -d --build`, or retag both saved images). Open Phase 4 tabs may meet a pre-Phase-4 room snapshot without `teams` on reconnect: the client tolerates that (no team labels) and a reload fetches the old UI. Do not run the Phase 4 web with a rolled-back API for longer than that.
 - [ ] Restore the Postgres backup only if data corruption is suspected (not expected).
 - [ ] After rollback repeat the "Verify" list.

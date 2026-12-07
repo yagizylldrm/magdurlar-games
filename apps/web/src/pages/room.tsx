@@ -344,9 +344,10 @@ function Controls({
       : !allReady
         ? "Herkesin hazır olması bekleniyor."
         : null;
+  // `teams` is optional at runtime: a snapshot from a pre-Phase-4 API (rollback) has none.
   const partner =
-    self && room.teams[self.seat] != null
-      ? room.members.find((m) => m.seat !== self.seat && room.teams[m.seat] === room.teams[self.seat])
+    self && room.teams?.[self.seat] != null
+      ? room.members.find((m) => m.seat !== self.seat && room.teams?.[m.seat] === room.teams?.[self.seat])
       : undefined;
 
   return (

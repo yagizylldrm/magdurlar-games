@@ -257,7 +257,7 @@ export function WaitingTable({
         member={member}
         isOwner={member.userId === room.ownerId}
         isSelf={member.userId === myId}
-        team={room.teams[seat] ?? null}
+        team={room.teams?.[seat] ?? null}
       />
     ) : (
       <EmptySeat />
