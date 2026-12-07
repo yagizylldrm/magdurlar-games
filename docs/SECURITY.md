@@ -46,6 +46,10 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - Room capacity is validated against the game's allowed seat counts on create and update.
 - Review records: `docs/reviews/cp3.md` (this review), `docs/reviews/*.md` (tracks), CP1 fixes in c6afe5f.
 
+## Turn drafts (Phase 5A)
+
+- Tavla `undo`/`reset` restore only the server-held turn start; clients never send board state. Both are versioned actions bound to one game session and are refused once the turn is confirmed.
+
 ## Web client
 
 - Auth state lives only in httpOnly cookies; the client never stores tokens (no localStorage/sessionStorage) and renders user text only through React text nodes (no `dangerouslySetInnerHTML`).
