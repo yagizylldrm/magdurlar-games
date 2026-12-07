@@ -93,3 +93,9 @@ Reviewer: Codex. Read this file, inspect `git diff <base>..<target>` and the sur
 - Priorities: (1) Tavla draft turns: undo, reset, confirm, mandatory legal moves, dice consumption; (2) compatibility of persisted state: a game saved by the base revision (also mid-turn) under HEAD, and a HEAD draft under the base after `apps/api/src/games/tavla-confirm-pending.ts`; (3) reconnect, restart and timeout races; multi-tab presence; room closure and stale memberships; (4) open registration security and rate limits, including an unchanged old `.env`; (5) Okey undo and hidden information; (6) pending-action locking and duplicate submissions; (7) the fixes listed in `docs/reviews/phase5b.md` (2ff5f99) and `docs/reviews/phase5cd.md` (76819c0), neither re-reviewed; (8) deployment and rollback notes in `docs/DEPLOYMENT.md`.
 - Accepted design, not findings: cleanup may lag the grace deadline by one sweep and a reconnect in that window keeps the seat; the Okey arrangement survives other players' turns.
 - Report only release-blocking or meaningful correctness/security defects with a concrete failure scenario and minimal fix, verified against code. Say plainly if there are none. Do not modify files.
+
+## Phase 5E follow-up (effort: high)
+
+- Diff: `git diff 0c4918c..HEAD -- apps e2e` (fixes for the Phase 5E findings, plus a Firefox focus fix).
+- Check that each fix closes its finding without a new defect: room.tsx closure-after-notice handling; Okey arrangement reset after a connection gap (render-time state updates); Tavla reset on connection change and the focus condition.
+- Report only meaningful defects with a concrete scenario, or say there are none. Do not modify files.

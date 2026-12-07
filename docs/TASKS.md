@@ -120,4 +120,5 @@
 - [x] 5B implementation: shared status, Batak confirm, chess/Dama move confirmation, Okey undo, Pişti feedback; Codex review
 - [x] 5C open registration without invitation codes
 - [x] 5D five-minute disconnect grace and abandoned-room cleanup
+- [x] 5E release verification: Codex review, upgrade/rollback rehearsal, cross-browser subset, PR description
 - [ ] Human decision: push, PR, merge, deploy
