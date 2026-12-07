@@ -8,17 +8,17 @@ A complete UI/UX overhaul of Mağdurlar Games: design system, landing, catalog, 
 
 ## Verification on the final code revision (`0a39a25`; later commits are docs only)
 
-| Check | Result |
-|---|---|
-| Lint, tracked files | clean (244 files). `bun run lint` on the whole tree exits 1 with 64 formatting errors, **all** in the user's untracked `packages/database/.agents|.claude|.windsurf` files (pre-existing, not touched) |
-| Typecheck (workspaces, `tsc -p e2e`) | clean |
-| Unit (`bun test`) | 545 pass, 0 fail |
-| Integration (Postgres + Redis) | 115 pass, 0 fail |
-| Production build + engine-leak | built (index 559.30 kB / 172.86 kB gzip); 29 files scanned, passed |
-| E2E, Chromium, full suite, `retries: 0` | 52 / 52 (includes axe on 14 states and the responsive sweep) |
-| Docker smoke (production-configured stack) | passed |
-| `git diff --check` | clean |
-| Firefox + WebKit subset (previous revision `d551f25`, product code unchanged apart from `teams?.` guards) | 44 / 44 |
+| Check                                                                                                     | Result                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lint, tracked files                                                                                       | clean (244 files). `bun run lint` on the whole tree exits 1 with 64 formatting errors, **all** in the user's untracked `packages/database/.agents | .claude | .windsurf` files (pre-existing, not touched) |
+| Typecheck (workspaces, `tsc -p e2e`)                                                                      | clean                                                                                                                                             |
+| Unit (`bun test`)                                                                                         | 545 pass, 0 fail                                                                                                                                  |
+| Integration (Postgres + Redis)                                                                            | 115 pass, 0 fail                                                                                                                                  |
+| Production build + engine-leak                                                                            | built (index 559.30 kB / 172.86 kB gzip); 29 files scanned, passed                                                                                |
+| E2E, Chromium, full suite, `retries: 0`                                                                   | 52 / 52 (includes axe on 14 states and the responsive sweep)                                                                                      |
+| Docker smoke (production-configured stack)                                                                | passed                                                                                                                                            |
+| `git diff --check`                                                                                        | clean                                                                                                                                             |
+| Firefox + WebKit subset (previous revision `d551f25`, product code unchanged apart from `teams?.` guards) | 44 / 44                                                                                                                                           |
 
 Flakiness observed while stabilising (all fixed in tests or product): Pişti first-play capture (about 20% of deals); responsive Okey/101 probe at 360×740 (first tile under the sticky header: real, fixed with `scroll-padding`); the per-IP request budget refusing a sign-up under suite load; leaked browser contexts starving WebKit; a Firefox-then-WebKit lobby row collision. The final Chromium runs needed **0 retries**.
 
