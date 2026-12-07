@@ -87,3 +87,5 @@ The stored state keeps the committed turn start plus the list of provisional ste
 ## D17 — One 300 s disconnect grace for waiting rooms and games (2026-12-07)
 
 A seat survives 300 s without any authenticated socket of that user. After that a waiting member is removed, and a running game with such a player is aborted with no winner and its room closed. The deadline is computed from the persisted `disconnectedAt` with a 30 s floor after boot, so restarts neither extend abandoned rooms nor cut off players who are reconnecting. The cleanup worker re-checks under the room lock against live sockets. Single API instance assumed, as before. No schema change.
+
+Accepted by the product owner: cleanup may lag the deadline by up to one sweep (about 5 s), and a successful reconnect in that window wins. There is deliberately no strict cutoff that would abort a game after its player is back.
