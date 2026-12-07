@@ -27,6 +27,7 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - Owner-only: start game, change settings. Member-only: ready, leave, game actions. Game actions are bound to the caller's own seat.
 - One seat per user across all rooms (DB unique `room_member.userId`). Seat uniqueness per room (DB unique `roomId, seat`). Capacity is checked under `SELECT … FOR UPDATE` on the room row.
 - A reconnect re-binds sockets of the same user to their existing seat. No other user can claim a seat while it is held.
+- A disconnected seat is held until a server-side deadline from the persisted `disconnectedAt`; no client event or countdown can shorten or extend it.
 
 ## Game state and hidden information
 

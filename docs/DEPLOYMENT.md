@@ -22,6 +22,8 @@
 
 - **Environment change (before deploying Phase 5C):** set `REGISTRATION_MODE=open` and delete `REGISTRATION_INVITE_CODE` in the production `.env`. Both the previous and the new API start with these, so rollback needs no further change. Registration is then public; the per-IP limit stays at 5 per 10 minutes.
 
+- **Environment change (Phase 5D):** set `ROOM_RECONNECT_GRACE_SEC=300` or remove it. A `.env` copied from the earlier example says 60, which would stay in force. No migration. Rooms whose players are already absent longer than the grace close about 30 s after the new API starts.
+
 ## Cloudflare Tunnel
 
 - [ ] The tunnel ingress points at `http://127.0.0.1:${HTTP_PORT}`; the public hostname matches `PUBLIC_ORIGIN`.

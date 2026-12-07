@@ -83,3 +83,7 @@ The stored state keeps the committed turn start plus the list of provisional ste
 ## D16 — Open registration, no invitation codes (2026-12-07); supersedes D8
 
 `REGISTRATION_MODE=open|closed`, open by default; `closed` stays as an operator switch. Invitation codes are removed from the API, contract and UI. No database change: codes were never stored. A leftover `invite` value is read as `open` and logged at boot, because refusing to start would turn config drift into an outage and reading it as `closed` would silently block sign-ups. Per-IP registration limits, username uniqueness, password rules and sessions are unchanged. Private-room codes are unrelated and stay.
+
+## D17 — One 300 s disconnect grace for waiting rooms and games (2026-12-07)
+
+A seat survives 300 s without any authenticated socket of that user. After that a waiting member is removed, and a running game with such a player is aborted with no winner and its room closed. The deadline is computed from the persisted `disconnectedAt` with a 30 s floor after boot, so restarts neither extend abandoned rooms nor cut off players who are reconnecting. The cleanup worker re-checks under the room lock against live sockets. Single API instance assumed, as before. No schema change.
