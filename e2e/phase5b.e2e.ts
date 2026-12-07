@@ -90,7 +90,8 @@ test("satranç: a previewed move can be cancelled, is dropped by a change, and i
   const atSend = await version(white);
   await click(white, "h2", "h4");
   await white.page.getByTestId("move-submit").dblclick();
-  await expect(square(black, "h4")).toHaveAttribute("data-piece", "P");
+  // Both browsers: the opponent's update can arrive before the sender's own.
+  for (const p of players) await expect(square(p, "h4")).toHaveAttribute("data-piece", "P");
   expect(await version(white)).toBe(atSend + 1);
   await expect(status(white)).toHaveText("Turun tamamlandı — Rakibin hamlesi bekleniyor");
   await white.page.reload();
