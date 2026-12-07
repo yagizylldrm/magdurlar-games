@@ -28,6 +28,7 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - One seat per user across all rooms (DB unique `room_member.userId`). Seat uniqueness per room (DB unique `roomId, seat`). Capacity is checked under `SELECT … FOR UPDATE` on the room row.
 - A reconnect re-binds sockets of the same user to their existing seat. No other user can claim a seat while it is held.
 - A disconnected seat is held until a server-side deadline from the persisted `disconnectedAt`; no client event or countdown can shorten or extend it.
+- `room:closure` answers only about a game the session's own user played in.
 
 ## Game state and hidden information
 

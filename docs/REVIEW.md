@@ -73,3 +73,9 @@ Reviewer: Codex. Read this file, inspect `git diff <base>..<target>` and the sur
 - Base: `d13b1ad` (production) Target: HEAD of `feat/phase5-gameplay-ux` (`git diff d13b1ad..HEAD`; ignore screenshots). Design: `docs/phase5/PLAN.md`.
 - Focus: (1) turn legality under undo/reset/confirm (maximum dice, higher die, doubles, bar entry, bear-off, final checker, match scoring); any path that finalizes, skips or rewinds a turn wrongly; (2) trust and concurrency: versions, duplicate ids, stale actions, resign/abort with a draft, multiple tabs, restart; (3) persisted-state compatibility: games in progress at deploy time, stale drafts, the rollback script `apps/api/src/games/tavla-confirm-pending.ts` and its runbook; (4) web: status messages, controls, silent undo (`lib/game-events.ts`, `components/game/feedback.tsx`), exactly-once turn cues, accidental irreversible input, accessibility and phone layouts.
 - Report critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.
+
+## Phase 5C + 5D registration and disconnect cleanup (effort: high, correctness)
+
+- Diff: `git diff 49df2d3..HEAD` (ignore screenshots). Design: `docs/phase5/PLAN-5CD.md`.
+- Focus: (1) registration: anything that weakens auth, rate limits or uniqueness, or breaks existing accounts or startup with an old `.env`; (2) 300 s grace: wrong expiry or early closure, races between reconnect, cleanup, joins, game actions and multiple sockets, restart behaviour, stale memberships, lost notifications or lobby updates, an aborted game recording a result; (3) web: countdown correctness, stale notices, wrong closure message, behaviour against an older API; (4) deployment and rollback notes.
+- Report critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.
