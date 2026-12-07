@@ -64,6 +64,9 @@ export type UpdateRoomSettingsInput = z.input<typeof UpdateRoomSettingsSchema>;
 
 export const EmptyPayloadSchema = z.strictObject({});
 
+export const RoomClosureSchema = z.strictObject({ roomId: z.uuid() });
+export type RoomClosureInput = z.infer<typeof RoomClosureSchema>;
+
 export type RoomStatus = "WAITING" | "IN_GAME" | "CLOSED";
 
 export interface RoomMemberView {

@@ -358,6 +358,21 @@ export class RoomService {
     return rows.map((r) => r.userId);
   }
 
+  /** True when this room was closed because a disconnect timed out a game `userId` was playing. */
+  async wasTimedOut(roomId: string, userId: string): Promise<boolean> {
+    const session = await this.prisma.gameSession.findFirst({
+      where: {
+        roomId,
+        status: "ABORTED",
+        outcome: { path: ["reason"], equals: "disconnect_timeout" },
+        players: { array_contains: [{ userId }] },
+        room: { status: "CLOSED" },
+      },
+      select: { id: true },
+    });
+    return session !== null;
+  }
+
   /** Members recorded as connected (the caller checks them against the live sockets). */
   async findMembersMarkedOnline(): Promise<string[]> {
     const rows = await this.prisma.roomMember.findMany({

@@ -277,6 +277,48 @@ describe("active games", () => {
   });
 });
 
+describe("closure confirmation", () => {
+  test("only a player of the timed-out game is told it was a timeout", async () => {
+    const { room, players } = await startedGame();
+    const [stayer, leaver] = players as [Player, Player];
+    const outsider = await player("outsider");
+    expect(await emitOk(stayer.socket, "room:closure", { roomId: room.id })).toBeNull();
+    const from = now;
+    await drop(leaver);
+    await sweepAt(from, 300);
+    const back = await connect(leaver.user);
+    expect(await emitOk<string | null>(back, "room:closure", { roomId: room.id })).toBe("timeout");
+    expect(await emitOk(outsider.socket, "room:closure", { roomId: room.id })).toBeNull();
+  });
+
+  test("a seat lost while the room stays open is not reported as a closure", async () => {
+    const { room, players } = await table(2);
+    const guest = players[1] as Player;
+    const from = now;
+    await drop(guest);
+    await sweepAt(from, 300);
+    const back = await connect(guest.user);
+    expect(await emitOk(back, "room:closure", { roomId: room.id })).toBeNull();
+  });
+});
+
+describe("idle backstop", () => {
+  test("never closes a room whose absent players still have grace left", async () => {
+    const eager = await startTestServer({ ROOM_IDLE_TIMEOUT_MIN: "1" }, { clock });
+    try {
+      const { room, players } = await startedGame();
+      const from = now + 60_000;
+      now = from;
+      for (const p of players) await drop(p);
+      await ctx.prisma.room.update({ where: { id: room.id }, data: { lastActivityAt: new Date(0) } });
+      await sweepAt(from, 120, eager);
+      expect((await roomRow(room.id)).status).toBe("IN_GAME");
+    } finally {
+      await eager.stop();
+    }
+  });
+});
+
 describe("restarts", () => {
   test("repeated restarts never extend an absent member's deadline", async () => {
     const { room, players } = await table(2);

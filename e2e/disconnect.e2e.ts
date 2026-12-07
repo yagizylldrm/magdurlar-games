@@ -89,11 +89,18 @@ test("active game: the table closes after the grace and both players can move on
   await leaver.page.reload();
   await expect(leaver.page.getByTestId("tavla-board")).toBeVisible();
 
+  // A lobby left open in another tab must free its controls when the table closes.
+  const lobbyTab = await stayer.context.newPage();
+  await lobbyTab.goto("/lobi");
+  await expect(lobbyTab.getByRole("button", { name: "Masa kur", exact: true })).toBeDisabled();
+
   await disconnect();
   await expect(stayer.page.getByTestId("reconnect-notice")).toContainText(WAITING);
   await shot(stayer.page, "disconnect-in-game");
   await expect(stayer.page.getByText(CLOSED)).toBeVisible({ timeout: 40_000 });
   await shot(stayer.page, "disconnect-closed");
+  await expect(lobbyTab.getByRole("button", { name: "Masa kur", exact: true })).toBeEnabled();
+  await lobbyTab.close();
 
   // The absent player comes back with the page still open and is told why the table is gone.
   await disconnect();

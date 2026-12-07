@@ -3,6 +3,7 @@ import {
   EmptyPayloadSchema,
   JoinRoomSchema,
   type RoomClosedReason,
+  RoomClosureSchema,
   RoomTargetSchema,
   SetReadySchema,
   UpdateRoomSettingsSchema,
@@ -196,6 +197,10 @@ export class LobbyGateway {
       }),
     );
 
+    bind(socket, "room:closure", RoomClosureSchema, async ({ roomId }) =>
+      (await rooms.wasTimedOut(roomId, userId)) ? "timeout" : null,
+    );
+
     bind(socket, "lobby:subscribe", EmptyPayloadSchema, async () => {
       await socket.join(LOBBY_CHANNEL);
       return rooms.listPublic();
@@ -250,11 +255,14 @@ export class LobbyGateway {
       }
 
       const idleCutoff = new Date(now.getTime() - env.ROOM_IDLE_TIMEOUT_MIN * 60_000);
-      for (const roomId of await rooms.findIdleRooms(idleCutoff)) {
+      // The backstop never cuts a grace period short: it waits while any member is connected or still has time.
+      const idle = graceCutoff ? await rooms.findIdleRooms(idleCutoff) : [];
+      for (const roomId of idle) {
         const closed = await rooms.closeRoom(roomId, "idle", async (room, tx) => {
-          // Re-check under the room lock: still idle, and nobody connected.
+          // Re-check under the room lock: still idle, and nobody connected or within their grace.
           if (room.lastActivityAt >= idleCutoff) return false;
-          return (await tx.roomMember.count({ where: { roomId, disconnectedAt: null } })) === 0;
+          const holding = { OR: [{ disconnectedAt: null }, { disconnectedAt: { gt: graceCutoff as Date } }] };
+          return (await tx.roomMember.count({ where: { roomId, ...holding } })) === 0;
         });
         if (closed) {
           for (const userId of closed.userIds) this.leaveChannel(userId, roomId, "closed");

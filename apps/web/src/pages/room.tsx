@@ -35,6 +35,7 @@ import { isFixtureView } from "@/lib/fixture-view.ts";
 import { canAct, isEarlyPush, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
 import { findGame, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
+import { isOlderSnapshot } from "@/lib/room-snapshot.ts";
 import { emitAck, useSocket, useSocketEvent } from "@/lib/socket.tsx";
 import { uuid } from "@/lib/uuid.ts";
 
@@ -63,7 +64,7 @@ const LOST_TEXT = {
 
 /** Keep the newer of two snapshots of the same room (acks and pushes can arrive out of order). */
 function withSnapshot(prev: Load, snapshot: RoomSnapshot): Load {
-  if (prev.kind === "room" && prev.room.id === snapshot.id && prev.room.version > snapshot.version) return prev;
+  if (prev.kind === "room" && prev.room.id === snapshot.id && isOlderSnapshot(snapshot, prev.room)) return prev;
   return { kind: "room", room: snapshot };
 }
 
@@ -77,8 +78,8 @@ export function RoomPage() {
   const [synced, setSynced] = useState(false);
   const [rejoinBusy, setRejoinBusy] = useState(false);
   const hadSeat = useRef(false);
-  /** The seat was last seen in a running game. */
-  const wasInGame = useRef(false);
+  /** The room last seen running a game, to ask the server why the seat is gone. */
+  const gameRoomId = useRef<string | null>(null);
   /** Set when this account leaves a room (e.g. in another tab) while this page is still attaching. */
   const leftWhileAttaching = useRef(false);
   /** Newest push for this room received while still attaching; applied when the sync ack lands. */
@@ -98,7 +99,7 @@ export function RoomPage() {
   useEffect(() => {
     if (load.kind !== "room") return;
     hadSeat.current = true;
-    wasInGame.current = load.room.status === "IN_GAME";
+    gameRoomId.current = load.room.status === "IN_GAME" ? load.room.id : null;
   }, [load]);
 
   // (Re)attach to the room whenever the connection is (re)established.
@@ -113,9 +114,11 @@ export function RoomPage() {
         if (current && current.code === code) return attach(current);
         if (current) return setLoad({ kind: "elsewhere", room: current });
         // Joining from a link happens once; a seat lost later (left elsewhere, grace expired) needs an explicit rejoin.
-        // Only a timeout removes an absent player from a running game, and it closes that room.
-        if (wasInGame.current && !leftWhileAttaching.current) {
-          return setLoad({ kind: "closed", message: CLOSED_TEXT.timeout as string });
+        if (gameRoomId.current && !leftWhileAttaching.current) {
+          // An unanswered question falls back to the lost-seat view below.
+          const why = await emitAck(socket, "room:closure", { roomId: gameRoomId.current }).catch(() => null);
+          if (!active) return;
+          if (why === "timeout") return setLoad({ kind: "closed", message: CLOSED_TEXT.timeout as string });
         }
         if (hadSeat.current || leftWhileAttaching.current) return setLoad({ kind: "lost", message: LOST_TEXT.default });
         const joined = await emitAck(socket, "room:join", { code });
@@ -130,7 +133,7 @@ export function RoomPage() {
   }, [socket, status, code, validCode, attach]);
 
   useSocketEvent("room:state", (snapshot) => {
-    if (snapshot.code === code && (!early.current || snapshot.version > early.current.version))
+    if (snapshot.code === code && (!early.current || !isOlderSnapshot(snapshot, early.current)))
       early.current = snapshot;
     setLoad((prev) => (prev.kind === "room" && prev.room.id === snapshot.id ? withSnapshot(prev, snapshot) : prev));
   });

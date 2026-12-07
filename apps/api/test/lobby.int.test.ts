@@ -330,6 +330,11 @@ describe("presence and reconnection", () => {
     await ctx.prisma.room.update({ where: { id: room.id }, data: { lastActivityAt: new Date(0) } });
     await ctx.prisma.roomMember.updateMany({ data: { disconnectedAt: new Date() } });
     await ctx.server.lobby.sweep();
+    // Idle, but the absent member still has grace left.
+    expect((await ctx.prisma.room.findUniqueOrThrow({ where: { id: room.id } })).status).toBe("WAITING");
+
+    await ctx.prisma.roomMember.updateMany({ data: { disconnectedAt: new Date(0) } });
+    await ctx.server.lobby.sweep();
     expect((await ctx.prisma.room.findUniqueOrThrow({ where: { id: room.id } })).status).toBe("CLOSED");
   });
 
