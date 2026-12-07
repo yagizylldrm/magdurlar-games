@@ -154,6 +154,26 @@ export function legalSteps(pos: Position, seat: number, dice: readonly number[])
   return legal;
 }
 
+/** A position together with the dice still to be played. */
+export interface TurnPosition extends Position {
+  dice: number[];
+}
+
+/** A new position: `start` with the already validated `steps` played on it. */
+export function replay(start: TurnPosition, seat: number, steps: readonly TavlaStep[]): TurnPosition {
+  const next = { ...clonePosition(start), dice: [...start.dice] };
+  for (const step of steps) {
+    applyStep(next, seat, step);
+    next.dice = withoutDie(next.dice, step.die);
+  }
+  return next;
+}
+
+export function samePosition(a: TurnPosition, b: TurnPosition): boolean {
+  const key = (p: TurnPosition) => JSON.stringify([p.points.map((pt) => [pt.owner, pt.count]), p.bar, p.off, p.dice]);
+  return key(a) === key(b);
+}
+
 export function sameStep(a: TavlaStep, b: TavlaStep): boolean {
   return a.from === b.from && a.to === b.to && a.die === b.die;
 }
