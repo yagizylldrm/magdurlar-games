@@ -75,6 +75,12 @@ describe("pişti status", () => {
     expect(pistiStatus(pisti(), 1, nameOf, { ...local, dealt: true }).text).toBe(
       "Yeni el dağıtıldı — Ayşe kart oynuyor",
     );
+    const caught = pisti({ lastCapture: { seat: 1, pisti: 10 } as PistiView["lastCapture"] });
+    expect(pistiStatus(caught, 0, nameOf, local).detail).toBeNull();
+    // The same detail stays while a card is being chosen, so it is not announced again on cancel.
+    for (const card of [null, "Maça As"]) {
+      expect(pistiStatus(caught, 0, nameOf, { ...local, card, captured: true }).detail).toBe("Pişti! Burak +10");
+    }
     expect(captureText({ seat: 1, pisti: 10 } as PistiView["lastCapture"], nameOf)).toBe("Pişti! Burak +10");
     expect(captureText({ seat: 1, pisti: 0 } as PistiView["lastCapture"], nameOf)).toBe("Burak yerdeki kartları aldı.");
   });

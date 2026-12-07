@@ -193,6 +193,7 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
     pistiStatus(view, mySeat, nameOf, {
       card: myTurn && selectedCard ? cardLabel(selectedCard) : null,
       dealt: events.some((e) => e.type === "deal"),
+      captured: events.some((e) => e.type === "collect" || e.type === "pisti"),
     }),
     message.status === "ACTIVE" ? view.turn : null,
   );

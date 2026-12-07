@@ -5,7 +5,7 @@ export function damaStatus(
   view: DamaSpectatorView,
   me: number | null,
   nameOf: (seat: number) => string,
-  local: { preview: string | null; steps: number; confirmDraw: boolean },
+  local: { preview: string | null; steps: number; confirmDraw: boolean; captured?: boolean },
 ): StatusLine {
   if (view.result) return { kind: "finished", text: "Oyun bitti" };
   if (local.confirmDraw) return { kind: "confirm", text: "Beraberlik teklifi gönderilsin mi?" };
@@ -13,7 +13,7 @@ export function damaStatus(
     return { kind: "mine", text: "Beraberlik teklifine yanıt ver", detail: `${nameOf(view.drawOffer)} teklif etti.` };
   }
   const taken = view.lastMove?.captured.length ?? 0;
-  const lastTaken = taken > 0 ? `${nameOf(1 - view.turn)} ${taken} taş aldı.` : null;
+  const lastTaken = local.captured && taken > 0 ? `${nameOf(1 - view.turn)} ${taken} taş aldı.` : null;
   if (me !== view.turn) {
     return {
       kind: "opponent",

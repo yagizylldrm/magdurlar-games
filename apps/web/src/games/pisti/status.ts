@@ -13,13 +13,15 @@ export function pistiStatus(
   view: PistiView,
   me: number | null,
   nameOf: (seat: number) => string,
-  local: { card: string | null; dealt: boolean },
+  /** `captured`: the latest live step captured the pile. */
+  local: { card: string | null; dealt: boolean; captured?: boolean },
 ): StatusLine {
   if (view.phase === "complete" || view.turn === null) return { kind: "finished", text: "Oyun bitti" };
-  const detail = captureText(view.lastCapture, nameOf);
+  // Only the live step that captured reports it, so a reload or reconnect replays nothing.
+  const detail = local.captured ? captureText(view.lastCapture, nameOf) : null;
   const prefix = local.dealt ? "Yeni el dağıtıldı — " : "";
   if (me !== view.turn) return { kind: "opponent", text: `${prefix}${nameOf(view.turn)} kart oynuyor`, detail };
-  if (local.card) return { kind: "confirm", text: `${local.card} seçildi — Oyna ya da Vazgeç` };
+  if (local.card) return { kind: "confirm", text: `${local.card} seçildi — Oyna ya da Vazgeç`, detail };
   return {
     kind: "mine",
     text: `${prefix}Sıra sende — Kart oyna`,

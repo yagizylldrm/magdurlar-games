@@ -65,8 +65,9 @@ test("satranç: a previewed move can be cancelled, is dropped by a change, and i
   await expect(white.page.getByTestId("move-submit")).toBeInViewport();
   await expect(status(black)).toHaveText("Rakibin hamlesi bekleniyor");
   await shot(white.page, "5b-satranc-preview-phone");
-  await white.page.getByTestId("move-cancel").click();
+  await white.page.getByTestId("move-cancel").press("Enter");
   await expect(square(white, "h4")).not.toHaveAttribute("data-preview");
+  await expect(square(white, "h2")).toBeFocused();
   expect(await version(white)).toBe(before);
 
   // An authoritative change (the opponent's draw offer) drops the unsent move.

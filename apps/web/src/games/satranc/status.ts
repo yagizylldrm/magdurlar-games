@@ -6,14 +6,13 @@ export function satrancStatus(
   view: SatrancPublicView,
   me: number | null,
   nameOf: (seat: number) => string,
-  local: { preview: string | null; selected: string | null },
+  local: { preview: string | null; selected: string | null; captured?: boolean },
 ): StatusLine {
   if (view.result) return { kind: "finished", text: "Oyun bitti" };
   const active = seatOfColor(view.white, view.turn);
   if (me !== null && view.drawOffer !== null && view.drawOffer !== me) {
     return { kind: "mine", text: "Beraberlik teklifine yanıt ver", detail: `${nameOf(view.drawOffer)} teklif etti.` };
   }
-  const san = view.history.at(-1)?.san ?? "";
   if (me !== active) {
     return {
       kind: "opponent",
@@ -24,7 +23,7 @@ export function satrancStatus(
   if (local.preview) {
     return { kind: "confirm", text: `Hamle hazır: ${local.preview} — Gönder ya da Vazgeç` };
   }
-  const took = san.includes("x") ? "Rakibin taşını aldı." : null;
+  const took = local.captured ? "Rakibin taşını aldı." : null;
   if (view.check) {
     return { kind: "mine", text: "Şah altındasın — Şahını koru", detail: "Yalnızca şahı kurtaran hamleler oynanır." };
   }

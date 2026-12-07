@@ -128,7 +128,15 @@ export function HandFan({
             <Button size="md" disabled={pending} onClick={confirm}>
               Oyna: {cardLabel(selected)}
             </Button>
-            <Button size="md" variant="ghost" data-testid="hand-cancel" onClick={() => setSelected(null)}>
+            <Button
+              size="md"
+              variant="ghost"
+              data-testid="hand-cancel"
+              onClick={() => {
+                listRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+                setSelected(null);
+              }}
+            >
               Vazgeç
             </Button>
           </span>

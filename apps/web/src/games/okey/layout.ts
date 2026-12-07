@@ -24,6 +24,15 @@ export function reconcileLayout(
   };
 }
 
+/** Applied whenever tiles leave or arrive, so a saved group cannot survive its tile's absence. */
+export function pruneHistory(
+  stack: readonly RackLayout[],
+  rack: readonly number[],
+  usable: (id: number) => boolean,
+): RackLayout[] {
+  return stack.map((entry) => reconcileLayout(entry, rack, usable));
+}
+
 export function pushHistory(stack: readonly RackLayout[], entry: RackLayout): RackLayout[] {
   const top = stack.at(-1);
   return top && same(top, entry) ? [...stack] : [...stack, entry].slice(-UNDO_LIMIT);

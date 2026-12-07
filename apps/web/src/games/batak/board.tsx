@@ -278,7 +278,15 @@ function ConfirmBar({
       <Button disabled={pending} data-testid="batak-confirm" onClick={onConfirm}>
         Onayla: {choiceLabel(choice)}
       </Button>
-      <Button variant="ghost" data-testid="batak-cancel" onClick={onCancel}>
+      <Button
+        variant="ghost"
+        data-testid="batak-cancel"
+        onClick={(e) => {
+          // This button disappears: hand focus back to the choice that was pressed.
+          e.currentTarget.closest("section")?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+          onCancel();
+        }}
+      >
         Vazgeç
       </Button>
     </div>

@@ -11,7 +11,7 @@ import {
   damaSquareName,
 } from "@magdurlar/shared/games/dama";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PieceEffects } from "@/components/game/feedback.tsx";
+import { PieceEffects, useConfirmedEvents } from "@/components/game/feedback.tsx";
 import { ProgressMeter, ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
@@ -101,6 +101,8 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
   const [confirmResign, setConfirmResign] = useState(false);
   const [confirmDraw, setConfirmDraw] = useState(false);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const captured = useConfirmedEvents(message).events.some((e) => e.type === "capture");
 
   // A new projection, session, connection state or preference invalidates anything unsent.
   useResetOn(`${message.gameSessionId}:${message.version}:${connected}:${confirmMoves}`, () => {
@@ -156,6 +158,7 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
 
   const submitPreview = () => {
     if (!preview || pending) return;
+    statusRef.current?.focus();
     setPreview(null);
     onAction({ type: "move", path: preview });
   };
@@ -166,9 +169,20 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
     : null;
   // An incoming offer supersedes an open draw confirmation.
   const askingDraw = confirmDraw && view.drawOffer === null;
+  /** Cancels the unsent move; focus returns to the square it started from. */
+  const cancelPreview = () => {
+    if (!preview) return;
+    tableRef.current?.querySelector<HTMLElement>(`[data-square="${damaSquareName(preview[0] as number)}"]`)?.focus();
+    setPreview(null);
+  };
   const status = useGameStatus(
     props,
-    damaStatus(view, mySeat, nameOf, { preview: previewText, steps: selection.length, confirmDraw: askingDraw }),
+    damaStatus(view, mySeat, nameOf, {
+      preview: previewText,
+      steps: selection.length,
+      confirmDraw: askingDraw,
+      captured,
+    }),
     live ? view.turn : null,
   );
 
@@ -209,8 +223,9 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
     <div
       className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
       data-testid="dama-board"
+      ref={tableRef}
       onKeyDown={(e) => {
-        if (e.key === "Escape") setPreview(null);
+        if (e.key === "Escape") cancelPreview();
       }}
     >
       <div className="flex min-w-0 flex-col gap-2 short-land:contents">
@@ -318,7 +333,7 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
                   <Button data-testid="move-submit" disabled={pending} onClick={submitPreview}>
                     Gönder
                   </Button>
-                  <Button variant="secondary" data-testid="move-cancel" onClick={() => setPreview(null)}>
+                  <Button variant="secondary" data-testid="move-cancel" onClick={cancelPreview}>
                     Vazgeç
                   </Button>
                 </>
@@ -334,7 +349,14 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
                   >
                     Teklif et
                   </Button>
-                  <Button variant="secondary" data-testid="dama-cancel-draw" onClick={() => setConfirmDraw(false)}>
+                  <Button
+                    variant="secondary"
+                    data-testid="dama-cancel-draw"
+                    onClick={() => {
+                      statusRef.current?.focus();
+                      setConfirmDraw(false);
+                    }}
+                  >
                     Vazgeç
                   </Button>
                 </>

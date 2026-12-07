@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { GameStateMessage } from "@magdurlar/shared";
 import { overlayStatus, type StatusEnv, type StatusLine } from "../src/games/common/status.ts";
 import { deriveGameEvents, turnSeat, turnTransition } from "../src/lib/game-events.ts";
-import { markSynced } from "../src/lib/game-session.ts";
+import { isSettled, markSynced } from "../src/lib/game-session.ts";
 import { parsePrefs } from "../src/lib/prefs.ts";
 
 const msg = (version: number, view: unknown, gameId = "pisti", gameSessionId = "s"): GameStateMessage =>
@@ -25,6 +25,8 @@ describe("status overlays", () => {
     const finished: StatusLine = { kind: "finished", text: "Oyun bitti" };
     const all = { ...env, connected: false, sending: true, online: () => false, transition: "completed" as const };
     expect(overlayStatus(finished, { ...all, live: false })).toEqual(finished);
+    // An aborted game keeps the last position: its instruction must not survive.
+    expect(overlayStatus({ kind: "mine", text: "Sıra sende" }, { ...env, live: false })).toEqual(finished);
     expect(overlayStatus(base, all).kind).toBe("offline");
     expect(overlayStatus(base, { ...all, connected: true })).toMatchObject({
       kind: "sending",
@@ -72,4 +74,12 @@ test("move confirmation is off unless chosen", () => {
   expect(parsePrefs(null).confirmMoves).toBe(false);
   expect(parsePrefs(JSON.stringify({ confirmMoves: "yes" })).confirmMoves).toBe(false);
   expect(parsePrefs(JSON.stringify({ confirmMoves: true })).confirmMoves).toBe(true);
+});
+
+test("controls wait for the projection that includes the acknowledged action", () => {
+  const sent = { gameSessionId: "s", version: 4 };
+  expect(isSettled(null, msg(3, {}))).toBe(true);
+  expect(isSettled(sent, msg(3, {}))).toBe(false);
+  expect(isSettled(sent, msg(4, {}))).toBe(true);
+  expect(isSettled(sent, msg(1, {}, "pisti", "rematch"))).toBe(true);
 });

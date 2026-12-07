@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  pruneHistory,
   pushHistory,
   type RackLayout,
   reconcileLayout,
@@ -35,6 +36,13 @@ describe("rack undo history", () => {
     // An entry that differs only by a tile that is gone leaves nothing to undo.
     expect(undoLayout([layout([2, 3, 1])], layout([2, 3, 9]), rack, has(rack))).toBeNull();
   });
+});
+
+test("a group pruned when its tile left is not restored if the tile comes back", () => {
+  const away = [2, 3];
+  const pruned = pruneHistory([layout([1, 2, 3], [[1, 2]])], away, has(away));
+  const back = [2, 3, 1];
+  expect(reconcileLayout(pruned[0] as RackLayout, back, has(back))).toEqual(layout([2, 3, 1]));
 });
 
 describe("okey status", () => {

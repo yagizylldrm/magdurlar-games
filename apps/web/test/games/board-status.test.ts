@@ -70,7 +70,9 @@ describe("dama status", () => {
       text: "Beraberlik teklifi gönderilsin mi?",
     });
     const after = dama({ turn: 1, lastMove: { path: [8, 24], captured: [16] } as DamaSpectatorView["lastMove"] });
-    expect(damaStatus(after, 1, nameOf, idle).detail).toBe("Ayşe 1 taş aldı.");
+    // A capture is only reported for the live step that made it, never again after a reload.
+    expect(damaStatus(after, 1, nameOf, idle).detail).toBeNull();
+    expect(damaStatus(after, 1, nameOf, { ...idle, captured: true }).detail).toBe("Ayşe 1 taş aldı.");
     expect(damaStatus(after, 0, nameOf, idle).kind).toBe("opponent");
   });
 });

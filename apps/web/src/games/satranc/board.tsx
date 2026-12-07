@@ -14,7 +14,7 @@ import {
   squareName,
 } from "@magdurlar/shared/games/satranc";
 import { type JSX, useEffect, useRef, useState } from "react";
-import { PieceEffects } from "@/components/game/feedback.tsx";
+import { PieceEffects, useConfirmedEvents } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
@@ -114,6 +114,8 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
   /** A complete move waiting for "Gönder" (only with the confirm preference). Never sent on its own. */
   const [preview, setPreview] = useState<Move | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const captured = useConfirmedEvents(message).events.some((e) => e.type === "capture");
 
   // A new projection, session, connection state or preference invalidates any unsent move.
   useResetOn(`${message.gameSessionId}:${message.version}:${connected}:${confirmMoves}`, () => {
@@ -164,6 +166,7 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
 
   function submitPreview() {
     if (!preview || pending) return;
+    statusRef.current?.focus();
     setPreview(null);
     onAction({ type: "move", ...preview });
   }
@@ -178,11 +181,18 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
   const previewText = preview
     ? `${preview.from}–${preview.to}${preview.promotion ? ` (${promotionLabel(preview.promotion)})` : ""}`
     : null;
+  /** Cancels the unsent move; focus returns to the square it started from. */
+  const cancelPreview = () => {
+    if (!preview) return;
+    tableRef.current?.querySelector<HTMLElement>(`[data-square="${preview.from}"]`)?.focus();
+    setPreview(null);
+  };
   const status = useGameStatus(
     props,
     satrancStatus(view, mySeat, nameOf, {
       preview: previewText,
       selected: selected === null ? null : squareName(selected),
+      captured,
     }),
     activeSeat,
   );
@@ -245,8 +255,9 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
     <div
       className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
       data-testid="satranc-table"
+      ref={tableRef}
       onKeyDown={(e) => {
-        if (e.key === "Escape") setPreview(null);
+        if (e.key === "Escape") cancelPreview();
       }}
     >
       <PieceDefs />
@@ -348,7 +359,7 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
                   <Button data-testid="move-submit" disabled={pending} onClick={submitPreview}>
                     Gönder
                   </Button>
-                  <Button variant="secondary" data-testid="move-cancel" onClick={() => setPreview(null)}>
+                  <Button variant="secondary" data-testid="move-cancel" onClick={cancelPreview}>
                     Vazgeç
                   </Button>
                 </>

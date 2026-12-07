@@ -54,7 +54,7 @@ export function batakStatus(
   const won = local.trickWinner === null ? null : `El tamamlandı — ${nameOf(local.trickWinner)} aldı`;
   if (!mine)
     return { kind: "opponent", text: won ?? `${who} kart oynuyor`, detail: won ? `${who} kart oynuyor.` : null };
-  if (local.card) return { kind: "confirm", text: `${local.card} seçildi — Oyna ya da Vazgeç` };
+  if (local.card) return { kind: "confirm", text: `${local.card} seçildi — Oyna ya da Vazgeç`, detail: won };
   const restricted = "legalCards" in view && view.legalCards.length < view.hand.length;
   const instruction = view.trick.length === 0 ? "Sıra sende — Eli sen aç" : "Sıra sende — Kart oyna";
   return {

@@ -32,7 +32,7 @@ import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
 import { isFixtureView } from "@/lib/fixture-view.ts";
-import { canAct, isEarlyPush, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
+import { canAct, isEarlyPush, isSettled, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
 import { findGame, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { isOlderSnapshot } from "@/lib/room-snapshot.ts";
@@ -78,8 +78,8 @@ export function RoomPage() {
   const [synced, setSynced] = useState(false);
   const [rejoinBusy, setRejoinBusy] = useState(false);
   const hadSeat = useRef(false);
-  /** The room last seen running a game, to ask the server why the seat is gone. */
-  const gameRoomId = useRef<string | null>(null);
+  /** The room this page last held a seat in, to ask the server why the seat is gone. */
+  const lastRoom = useRef<{ id: string; code: string } | null>(null);
   /** Set when this account leaves a room (e.g. in another tab) while this page is still attaching. */
   const leftWhileAttaching = useRef(false);
   /** Newest push for this room received while still attaching; applied when the sync ack lands. */
@@ -99,7 +99,7 @@ export function RoomPage() {
   useEffect(() => {
     if (load.kind !== "room") return;
     hadSeat.current = true;
-    gameRoomId.current = load.room.status === "IN_GAME" ? load.room.id : null;
+    lastRoom.current = { id: load.room.id, code: load.room.code };
   }, [load]);
 
   // (Re)attach to the room whenever the connection is (re)established.
@@ -114,9 +114,11 @@ export function RoomPage() {
         if (current && current.code === code) return attach(current);
         if (current) return setLoad({ kind: "elsewhere", room: current });
         // Joining from a link happens once; a seat lost later (left elsewhere, grace expired) needs an explicit rejoin.
-        if (gameRoomId.current && !leftWhileAttaching.current) {
+        const held = lastRoom.current?.code === code ? lastRoom.current.id : null;
+        if (held && !leftWhileAttaching.current) {
+          // Asked whatever phase this tab last saw: the game may have started while it was offline.
           // An unanswered question falls back to the lost-seat view below.
-          const why = await emitAck(socket, "room:closure", { roomId: gameRoomId.current }).catch(() => null);
+          const why = await emitAck(socket, "room:closure", { roomId: held }).catch(() => null);
           if (!active) return;
           if (why === "timeout") return setLoad({ kind: "closed", message: CLOSED_TEXT.timeout as string });
         }
@@ -210,7 +212,8 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
   const self = room.members.find((m) => m.userId === myId);
   const isOwner = room.ownerId === myId;
   const announcement = useAnnouncements(room, myId);
-  const { message, act, pending, actionError } = useGame(room, live);
+  const { message, act, pending, actionError, fresh } = useGame(room, live);
+  const ready = live && fresh;
 
   // A finished game stays on the table (read-only) until a rematch starts or the player leaves.
   const mode = tableMode(room, message);
@@ -252,9 +255,9 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
                     message={message}
                     nameOf={nameOf}
                     onAction={act}
-                    pending={pending || !live || mode !== "live"}
+                    pending={pending || !ready || mode !== "live"}
                     sending={pending}
-                    connected={live}
+                    connected={ready}
                   />
                   {actionError ? (
                     <Notice tone="error" className="mt-4">
@@ -591,7 +594,11 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
 function useGame(room: RoomSnapshot, live: boolean) {
   const { socket } = useSocket();
   const [message, setMessage] = useState<GameStateMessage | null>(null);
-  const [pending, setPending] = useState(false);
+  const [sending, setSending] = useState(false);
+  /** The state version the last accepted action produced; the ack arrives before its broadcast. */
+  const [sent, setSent] = useState<{ gameSessionId: string; version: number } | null>(null);
+  /** The game has been re-read on the current connection. */
+  const [fresh, setFresh] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const activeSession = useRef(room.gameSessionId);
@@ -605,8 +612,10 @@ function useGame(room: RoomSnapshot, live: boolean) {
     try {
       const latest = await emitAck(socket, "game:sync", {});
       if (latest) setMessage((prev) => newerGame(prev, markSynced(latest), activeSession.current));
+      return true;
     } catch {
-      // Keep the last known state; the next broadcast or reconnect refreshes it.
+      // Keep the last known state; the next broadcast, retry or reconnect refreshes it.
+      return false;
     }
   }, [socket]);
 
@@ -616,8 +625,33 @@ function useGame(room: RoomSnapshot, live: boolean) {
     if (held && held.gameSessionId === room.gameSessionId) {
       setMessage((prev) => newerGame(prev, held, activeSession.current));
     }
-    if (live) void sync();
+    if (!live) {
+      setFresh(false);
+      return;
+    }
+    let active = true;
+    let retry: number | undefined;
+    const read = async () => {
+      const ok = await sync();
+      if (!active) return;
+      if (ok) setFresh(true);
+      else retry = window.setTimeout(read, 2_000);
+    };
+    void read();
+    return () => {
+      active = false;
+      window.clearTimeout(retry);
+    };
   }, [live, sync, room.gameSessionId]);
+
+  const settled = isSettled(sent, message);
+  // The broadcast normally follows the ack at once; ask for the state if it does not.
+  useEffect(() => {
+    if (settled) return;
+    const timer = window.setInterval(() => void sync(), 2_000);
+    return () => window.clearInterval(timer);
+  }, [settled, sync]);
+  const pending = sending || !settled;
 
   useSocketEvent("game:state", (next) => {
     if (isEarlyPush(shown.current, activeSession.current)) {
@@ -631,24 +665,25 @@ function useGame(room: RoomSnapshot, live: boolean) {
   const act = useCallback(
     async (action: Record<string, unknown>) => {
       if (!canAct(message) || pending) return;
-      setPending(true);
+      setSending(true);
       setActionError(null);
       try {
-        await emitAck(socket, "game:action", {
+        const result = await emitAck(socket, "game:action", {
           gameSessionId: message.gameSessionId,
           actionId: uuid(),
           expectedVersion: message.version,
           action,
         });
+        setSent({ gameSessionId: message.gameSessionId, version: result.version });
       } catch (e) {
         if (errorCode(e) === "STALE_VERSION") void sync();
         setActionError(describeError(e));
       } finally {
-        setPending(false);
+        setSending(false);
       }
     },
     [message, pending, socket, sync],
   );
 
-  return { message, act, pending, actionError };
+  return { message, act, pending, actionError, fresh };
 }

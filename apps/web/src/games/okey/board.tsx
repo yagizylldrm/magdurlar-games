@@ -29,7 +29,8 @@ import { cn } from "@/lib/cn.ts";
 import { useFlip } from "@/lib/use-flip.ts";
 import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import type { BoardProps } from "../common/types.ts";
-import { pushHistory, type RackLayout, undoLayout } from "./layout.ts";
+import { useResetOn } from "../common/use-reset.ts";
+import { pruneHistory, pushHistory, type RackLayout, undoLayout } from "./layout.ts";
 import { okeyStatus } from "./status.ts";
 import { TileBack, TileFaceView, TileStack } from "./tile.tsx";
 
@@ -189,6 +190,12 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
   // User order for tiles still present, newly received tiles appended.
   const displayOrder = [...order.filter((id) => rackSet.has(id)), ...rack.filter((id) => !order.includes(id))];
   const usable = (id: number) => rackSet.has(id) || (discardTakeable === true && id === prevTop);
+  // Forget everything that referred to a tile the moment it leaves, in case it comes back later in the hand.
+  useResetOn(`${rack.join()}|${discardTakeable ? prevTop : ""}`, () => {
+    setHistory((stack) => pruneHistory(stack, rack, usable));
+    setGroups((saved) => saved.filter((g) => g.every(usable)));
+    setOrder((saved) => saved.filter((id) => rackSet.has(id)));
+  });
   const groups = groupsRaw.filter((g) => g.length > 0 && g.every(usable));
   const grouped = new Set(groups.flat());
   const selected = selectedRaw.filter((id) => rackSet.has(id) && !grouped.has(id));
@@ -861,7 +868,16 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                   Grup yap
                 </Button>
                 {selected.length > 0 ? (
-                  <Button size="md" variant="ghost" data-testid="clear-selection" onClick={() => setSelected([])}>
+                  <Button
+                    size="md"
+                    variant="ghost"
+                    data-testid="clear-selection"
+                    onClick={() => {
+                      // This button disappears: hand focus back to a tile that was selected.
+                      rackRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+                      setSelected([]);
+                    }}
+                  >
                     Seçimi bırak
                   </Button>
                 ) : null}

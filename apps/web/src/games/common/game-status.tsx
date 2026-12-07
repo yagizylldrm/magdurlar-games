@@ -63,9 +63,11 @@ export function GameStatus({
         className,
       )}
     >
-      <div role="status" aria-live="polite" aria-atomic="true" className="min-w-0 flex-1 basis-48">
+      {/* Each line is atomic on its own, so an unchanged detail is not read again when the headline changes. */}
+      <div role="status" aria-live="polite" aria-atomic="false" className="min-w-0 flex-1 basis-48">
         <p
           ref={headlineRef}
+          aria-atomic="true"
           tabIndex={-1}
           data-testid={headlineTestId}
           className={cn(
@@ -77,7 +79,7 @@ export function GameStatus({
           {headline ?? line.text}
         </p>
         {detail ? (
-          <p data-testid="game-status-detail" className="text-xs text-secondary">
+          <p aria-atomic="true" data-testid="game-status-detail" className="text-xs text-secondary">
             {detail}
           </p>
         ) : null}

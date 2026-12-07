@@ -35,7 +35,8 @@ export interface StatusEnv {
 }
 
 export function overlayStatus(base: StatusLine, env: StatusEnv): StatusLine {
-  if (!env.live) return base;
+  // A completed or aborted game keeps its last position; never repeat that position's instruction.
+  if (!env.live) return base.kind === "finished" ? base : { kind: "finished", text: "Oyun bitti" };
   if (!env.connected) {
     return {
       kind: "offline",
