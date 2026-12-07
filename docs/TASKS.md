@@ -109,4 +109,6 @@
 - [x] Responsive sweep (6 viewports × 8 games), Firefox/WebKit runs, lab performance, security and production-surface audit
 - [x] Codex High release review (5 medium) and one follow-up (1 high), all fixed
 - [x] Final verification, release docs (`docs/reviews/ui6.md`, `docs/phase4/RELEASE.md`)
-- [ ] Approval; merge, push and deploy are human decisions
+- [x] Approval of UI-6
+- [x] Final verification on the final revision, fixture chunk inspection, review-base correction, final Codex High review (1 high, fixed)
+- [ ] Human decision: push, PR, merge, deploy (not done)

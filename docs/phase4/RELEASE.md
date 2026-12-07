@@ -6,21 +6,29 @@ Branch `feat/phase4-ui-1b` (UI-1a…UI-6). **Not merged, not pushed, not deploye
 
 A complete UI/UX overhaul of Mağdurlar Games: design system, landing, catalog, lobby, waiting rooms, profile, and all eight game tables (Pişti, Satranç, Türk Daması, Tavla, Okey, 101 Okey, İhaleli Batak, Eşli Batak) with phone layouts, live presence, one result/rematch block, synthesized sound and motion with local preferences. UI-6 added the axe accessibility gate, a responsive sweep, cross-browser runs and a release review. Details per phase: `docs/reviews/ui*.md`; UI-6 in `docs/reviews/ui6.md`.
 
-## Verification on the release revision
+## Verification on the final code revision (`0a39a25`; later commits are docs only)
 
-| Check                                                                                                               | Result                          |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Lint (repo, 230 files)                                                                                              | clean                           |
-| Typecheck (workspaces, `tsc -p e2e`)                                                                                | clean                           |
-| Unit (`bun test`)                                                                                                   | 545 pass, 0 fail                |
-| Integration (Postgres + Redis)                                                                                      | 115 pass, 0 fail                |
-| Production build + engine-leak                                                                                      | built; 29 files scanned, passed |
-| E2E, Chromium (full suite, includes the axe gate and responsive sweep)                                              | 52 / 52, `retries: 0`           |
-| E2E, Firefox + WebKit (platform, lobby, Pişti, Satranç, Okey, feedback and audio init, phone card confirm, 390×520) | 44 / 44 (22 per browser)        |
-| Docker smoke (production-configured stack)                                                                          | passed                          |
-| `git diff --check`                                                                                                  | clean                           |
+| Check | Result |
+|---|---|
+| Lint, tracked files | clean (244 files). `bun run lint` on the whole tree exits 1 with 64 formatting errors, **all** in the user's untracked `packages/database/.agents|.claude|.windsurf` files (pre-existing, not touched) |
+| Typecheck (workspaces, `tsc -p e2e`) | clean |
+| Unit (`bun test`) | 545 pass, 0 fail |
+| Integration (Postgres + Redis) | 115 pass, 0 fail |
+| Production build + engine-leak | built (index 559.30 kB / 172.86 kB gzip); 29 files scanned, passed |
+| E2E, Chromium, full suite, `retries: 0` | 52 / 52 (includes axe on 14 states and the responsive sweep) |
+| Docker smoke (production-configured stack) | passed |
+| `git diff --check` | clean |
+| Firefox + WebKit subset (previous revision `d551f25`, product code unchanged apart from `teams?.` guards) | 44 / 44 |
 
-Flakiness observed while stabilising (all fixed in tests or product): Pişti first-play capture (about 20% of deals); responsive Okey/101 probe at 360×740 (first tile under the sticky header: real, fixed with `scroll-padding`); the per-IP request budget refusing a sign-up under suite load; leaked browser contexts starving WebKit; a Firefox-then-WebKit lobby row collision. The final runs needed **0 retries**.
+Flakiness observed while stabilising (all fixed in tests or product): Pişti first-play capture (about 20% of deals); responsive Okey/101 probe at 360×740 (first tile under the sticky header: real, fixed with `scroll-padding`); the per-IP request budget refusing a sign-up under suite load; leaked browser contexts starving WebKit; a Firefox-then-WebKit lobby row collision. The final Chromium runs needed **0 retries**.
+
+## Final Codex review
+
+Base `87114e6` (verified ancestor; the true Phase 4 base). One high finding, fixed: a rollback of only the API leaves open Phase 4 tabs without `teams` in the room snapshot and the waiting table crashed. The client now treats missing `teams` as "no teams", and the runbooks say to roll back web and API together. No other critical or high findings (authentication, hidden state, synchronization, game actions, fixture exposure). Codex could not run Docker, integration, E2E or smoke itself; those results are ours, above. Details: `docs/REVIEW.md`.
+
+## Fixture chunk
+
+`dist/assets/fixture-table-*.js` (2.8 kB) was inspected: it is a presentational component of the test game's public projection (counts, trick, own hand passed in as props). It contains no engine code, secrets or server state, makes no requests, and is only reached when the room's projection has the fixture shape, which requires the server to run that game (`ENABLE_TEST_GAMES`, refused in production by `env.ts`; `/api/games` in production lists eight games only). Left in place; removing it would need a build-time switch in the shared web image.
 
 ## Known limitations
 
