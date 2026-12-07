@@ -255,7 +255,9 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
   // After a move from the list, keep keyboard users in the list: focus its first step once the new projection arrives.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run once per projection
   useEffect(() => {
-    const lost = document.activeElement === document.body || !document.activeElement?.isConnected;
+    // Firefox leaves focus on a button that disabled itself, where the others move it to the body.
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !active.isConnected || active.matches(":disabled");
     const wasTakingBack = tookBack.current;
     tookBack.current = false;
     if (!lost || !(listOpen || wasTakingBack)) return;
