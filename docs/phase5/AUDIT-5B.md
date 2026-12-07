@@ -1,6 +1,6 @@
 # Phase 5B: interaction audit of the other seven games
 
-Audit and proposal only; nothing here is implemented. Based on the web boards at d13b1ad.
+Audit and proposal, based on the web boards at d13b1ad. **Status (2026-12-07):** the approved subset is implemented (`PLAN-5B.md`, `../reviews/phase5b.md`). Not done: takeback requests, a desktop two-step preference for cards, and a confirm step for 101 "Aç" (the button now shows the total).
 
 ## Today
 

@@ -24,6 +24,8 @@
 
 - **Environment change (Phase 5D):** set `ROOM_RECONNECT_GRACE_SEC=300` or remove it. A `.env` copied from the earlier example says 60, which would stay in force. No migration. Rooms whose players are already absent longer than the grace close about 30 s after the new API starts.
 
+- **Phase 5B:** web only. No migration or environment change. Players will notice that Batak bids, passes and trump choices, and Dama draw offers, now need a confirmation.
+
 ## Cloudflare Tunnel
 
 - [ ] The tunnel ingress points at `http://127.0.0.1:${HTTP_PORT}`; the public hostname matches `PUBLIC_ORIGIN`.

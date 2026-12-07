@@ -116,7 +116,8 @@
 ## Phase 5 — gameplay UX
 
 - [x] 5A Tavla transactional turns: engine, API tests, web, E2E, docs, Codex review
-- [x] 5B interaction audit (proposal only, not implemented)
+- [x] 5B interaction audit
+- [x] 5B implementation: shared status, Batak confirm, chess/Dama move confirmation, Okey undo, Pişti feedback; Codex review
 - [x] 5C open registration without invitation codes
 - [x] 5D five-minute disconnect grace and abandoned-room cleanup
 - [ ] Human decision: push, PR, merge, deploy

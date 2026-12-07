@@ -79,3 +79,10 @@ Reviewer: Codex. Read this file, inspect `git diff <base>..<target>` and the sur
 - Diff: `git diff 49df2d3..HEAD` (ignore screenshots). Design: `docs/phase5/PLAN-5CD.md`.
 - Focus: (1) registration: anything that weakens auth, rate limits or uniqueness, or breaks existing accounts or startup with an old `.env`; (2) 300 s grace: wrong expiry or early closure, races between reconnect, cleanup, joins, game actions and multiple sockets, restart behaviour, stale memberships, lost notifications or lobby updates, an aborted game recording a result; (3) web: countdown correctness, stale notices, wrong closure message, behaviour against an older API; (4) deployment and rollback notes.
 - Report critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.
+
+## Phase 5B gameplay UX, plus the unreviewed 5C/5D fixes (effort: high, correctness and security)
+
+- Part 1 (main): `git diff b2b8407..HEAD -- apps/web e2e`. Intent: `docs/phase5/PLAN-5B.md`, DECISIONS D18. Web only; no protocol or server change.
+- Part 2: `git show 76819c0` (fixes to the previous review, never re-reviewed: idle backstop, `room:closure`, lobby `room:closed`, snapshot ordering, isolation env). The accepted design: cleanup may lag the grace deadline by one sweep and a reconnect in that window keeps the seat (not a finding).
+- Focus: (1) an unsent move, bid or arrangement that is sent without confirmation, sent twice, sent stale, or survives a version, session or connection change; (2) undo that can reverse or appear to reverse a committed action, or resurrect a departed tile; (3) hidden information in status text, live regions or events; (4) wrong or misleading instructions versus the authoritative phase and legal actions; (5) replayed notifications after reconnect, duplicate announcements, keyboard focus loss, hook-order or render-loop bugs; (6) `room:closure` authorization.
+- Report critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.
