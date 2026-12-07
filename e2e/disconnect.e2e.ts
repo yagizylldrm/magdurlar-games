@@ -97,6 +97,8 @@ test("active game: the table closes after the grace and both players can move on
   await disconnect();
   await expect(stayer.page.getByTestId("reconnect-notice")).toContainText(WAITING);
   await shot(stayer.page, "disconnect-in-game");
+  // The cut-off player's own board says so instead of inviting a move.
+  await expect(leaver.page.getByTestId("game-status")).toHaveAttribute("data-kind", "offline");
   await expect(stayer.page.getByText(CLOSED)).toBeVisible({ timeout: 40_000 });
   await shot(stayer.page, "disconnect-closed");
   await expect(lobbyTab.getByRole("button", { name: "Masa kur", exact: true })).toBeEnabled();
