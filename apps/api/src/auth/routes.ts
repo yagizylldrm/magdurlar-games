@@ -1,4 +1,4 @@
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   ChangePasswordSchema,
   LoginSchema,
@@ -31,12 +31,6 @@ export interface AuthRouteDeps {
 /** Internal placeholder email: Better Auth requires one, players never see or use it. */
 const PLACEHOLDER_EMAIL_DOMAIN = "users.invalid";
 
-function constantTimeEquals(a: string, b: string): boolean {
-  const ha = createHash("sha256").update(a).digest();
-  const hb = createHash("sha256").update(b).digest();
-  return timingSafeEqual(ha, hb);
-}
-
 function forwardCookies(from: Headers, reply: FastifyReply): void {
   const cookies = from.getSetCookie();
   if (cookies.length > 0) reply.header("set-cookie", cookies);
@@ -65,11 +59,6 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         throw new DomainError("REGISTRATION_CLOSED", "Kayıtlar şu anda kapalı.");
       }
       const input = parseOrThrow(RegisterSchema, request.body);
-      if (env.REGISTRATION_MODE === "invite") {
-        if (!input.inviteCode || !constantTimeEquals(input.inviteCode, env.REGISTRATION_INVITE_CODE)) {
-          throw new DomainError("INVALID_INVITE", "Davet kodu geçersiz.");
-        }
-      }
       try {
         const result = await auth.api.signUpEmail({
           body: {

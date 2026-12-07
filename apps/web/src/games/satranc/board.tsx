@@ -13,16 +13,20 @@ import {
   squareIndex,
   squareName,
 } from "@magdurlar/shared/games/satranc";
-import { type JSX, useEffect, useState } from "react";
-import { PieceEffects } from "@/components/game/feedback.tsx";
+import { type JSX, useEffect, useRef, useState } from "react";
+import { PieceEffects, useConfirmedEvents } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
 import { cn } from "@/lib/cn.ts";
-import { TurnIndicator } from "../common/turn-indicator.tsx";
+import { usePrefs } from "@/lib/prefs.ts";
+import { ConfirmToggle } from "../common/confirm-toggle.tsx";
+import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import type { BoardProps } from "../common/types.ts";
+import { useResetOn } from "../common/use-reset.ts";
 import { PieceDefs, PieceIcon } from "./pieces.tsx";
 import { PlayerPlate } from "./player-plate.tsx";
+import { satrancStatus } from "./status.ts";
 
 export default function SatrancBoard(props: BoardProps): JSX.Element {
   const view = props.message.view;
@@ -31,6 +35,7 @@ export default function SatrancBoard(props: BoardProps): JSX.Element {
 }
 
 type Confirm = "resign" | "draw" | null;
+type Move = { from: string; to: string; promotion?: SatrancPromotion };
 
 /** Board artwork colours. Fixed (not theme tokens) so piece contrast never depends on the theme. */
 const BOARD_VARS = {
@@ -95,7 +100,9 @@ function Captured({ pieces, color, advantage }: { pieces: string[]; color: "w" |
   );
 }
 
-function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & { view: SatrancPublicView }) {
+function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
+  const { message, nameOf, onAction, pending, view, connected = true } = props;
+  const { confirmMoves } = usePrefs();
   const mySeat = message.seat;
   const live = message.status === "ACTIVE" && view.result === null;
   const activeSeat = live ? seatOfColor(view.white, view.turn) : null;
@@ -104,13 +111,22 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
   const [selected, setSelected] = useState<number | null>(null);
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  /** A complete move waiting for "Gönder" (only with the confirm preference). Never sent on its own. */
+  const [preview, setPreview] = useState<Move | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const captured = useConfirmedEvents(message).events.some((e) => e.type === "capture");
 
-  // A new projection invalidates any half-made move.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on every new version only
-  useEffect(() => {
+  // A new projection, session, connection state or preference invalidates any unsent move.
+  useResetOn(`${message.gameSessionId}:${message.version}:${connected}:${confirmMoves}`, () => {
     setSelected(null);
     setPromotion(null);
-  }, [message.version]);
+    setPreview(null);
+  });
+  // Focus would drop to the page when the destination square becomes disabled; park it on the instruction.
+  useEffect(() => {
+    if (preview) statusRef.current?.focus();
+  }, [preview]);
 
   // An incoming offer supersedes a draw confirmation this player had open.
   useEffect(() => {
@@ -136,18 +152,57 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
         return;
       }
       setSelected(null);
-      onAction({ type: "move", from, to });
+      propose({ from, to });
       return;
     }
+    setPreview(null);
     setSelected(movable.has(index) && index !== selected ? index : null);
+  }
+
+  function propose(move: Move) {
+    if (confirmMoves) setPreview(move);
+    else onAction({ type: "move", ...move });
+  }
+
+  function submitPreview() {
+    if (!preview || pending) return;
+    statusRef.current?.focus();
+    setPreview(null);
+    onAction({ type: "move", ...preview });
   }
 
   function promote(piece: SatrancPromotion) {
     if (!promotion) return;
-    onAction({ type: "move", from: promotion.from, to: promotion.to, promotion: piece });
+    propose({ from: promotion.from, to: promotion.to, promotion: piece });
     setPromotion(null);
     setSelected(null);
   }
+
+  const previewText = preview
+    ? `${preview.from}–${preview.to}${preview.promotion ? ` (${promotionLabel(preview.promotion)})` : ""}`
+    : null;
+  /** Cancels the unsent move; focus returns to the square it started from. */
+  const cancelPreview = () => {
+    if (!preview) return;
+    tableRef.current?.querySelector<HTMLElement>(`[data-square="${preview.from}"]`)?.focus();
+    setPreview(null);
+  };
+  const status = useGameStatus(
+    props,
+    satrancStatus(view, mySeat, nameOf, {
+      preview: previewText,
+      selected: selected === null ? null : squareName(selected),
+      captured,
+    }),
+    activeSeat,
+  );
+  const previewFrom = preview ? squareIndex(preview.from) : -1;
+  const previewTo = preview ? squareIndex(preview.to) : -1;
+  const previewPiece = preview ? (view.board[previewFrom] ?? null) : null;
+  const ghost =
+    previewPiece && preview?.promotion
+      ? ((view.turn === "w" ? preview.promotion.toUpperCase() : preview.promotion) as SatrancPiece)
+      : previewPiece;
 
   const order = Array.from({ length: 64 }, (_, i) => {
     const row = Math.floor(i / 8);
@@ -196,9 +251,14 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape cancels the unsent move; "Vazgeç" is the control.
     <div
       className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
       data-testid="satranc-table"
+      ref={tableRef}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") cancelPreview();
+      }}
     >
       <PieceDefs />
       <div className="flex min-w-0 flex-col gap-2 short-land:contents">
@@ -225,6 +285,8 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
                 piece ? pieceLabel(piece) : "boş",
                 selected === index ? "seçili" : "",
                 isTarget ? "hamle yapılabilir" : "",
+                index === previewFrom ? "gönderilmemiş hamlenin başlangıcı" : "",
+                index === previewTo ? "gönderilmemiş hamlenin hedefi" : "",
               ]
                 .filter(Boolean)
                 .join(", ");
@@ -239,6 +301,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
                   data-selected={selected === index ? "true" : undefined}
                   data-last={isLast ? "true" : undefined}
                   data-check={index === checkedKing ? "true" : undefined}
+                  data-preview={index === previewFrom ? "from" : index === previewTo ? "to" : undefined}
                   aria-label={label}
                   aria-pressed={selected === index}
                   disabled={!myTurn || pending || (!movable.has(index) && !isTarget)}
@@ -258,7 +321,17 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
                   {selected === index ? (
                     <span aria-hidden="true" className="absolute inset-0 bg-accent/60 ring-4 ring-inset ring-fg" />
                   ) : null}
-                  {piece ? <PieceIcon piece={piece} className="relative" /> : null}
+                  {index === previewTo && ghost ? (
+                    <>
+                      <PieceIcon piece={ghost} className="relative opacity-60" />
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-[4%] rounded-md border-4 border-dashed border-ink"
+                      />
+                    </>
+                  ) : piece ? (
+                    <PieceIcon piece={piece} className={cn("relative", index === previewFrom && "opacity-30")} />
+                  ) : null}
                   {isTarget ? (
                     <span
                       aria-hidden="true"
@@ -275,18 +348,26 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
           </section>
         </div>
         <div className="short-land:col-start-2 short-land:row-start-2">{plate(bottom, "chess-player")}</div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-3">
-          <span
-            className={cn(
-              "rounded-full px-3 py-1 font-medium has-[[data-testid=turn-indicator]:empty]:hidden",
-              myTurn ? "bg-accent text-canvas" : "bg-surface text-secondary",
-            )}
-          >
-            <TurnIndicator message={message} activeSeat={activeSeat} nameOf={nameOf} />
-          </span>
-          {view.check && live ? (
-            <span className="rounded-md bg-check px-2 py-0.5 text-sm font-semibold text-paper">Şah!</span>
-          ) : null}
+        <div className="short-land:col-start-2 short-land:row-start-3">
+          <GameStatus
+            line={status}
+            headlineRef={statusRef}
+            turn={{ message, activeSeat, nameOf }}
+            actions={
+              preview ? (
+                <>
+                  <Button data-testid="move-submit" disabled={pending} onClick={submitPreview}>
+                    Gönder
+                  </Button>
+                  <Button variant="secondary" data-testid="move-cancel" onClick={cancelPreview}>
+                    Vazgeç
+                  </Button>
+                </>
+              ) : view.check && live ? (
+                <span className="rounded-md bg-check px-2 py-0.5 text-sm font-semibold text-paper">Şah!</span>
+              ) : null
+            }
+          />
         </div>
         <div className="short-land:col-start-2 short-land:row-start-4 short-land:empty:hidden">
           <ResultBanner message={message} view={view} nameOf={nameOf} />
@@ -305,6 +386,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
             onAction={onAction}
           />
         ) : null}
+        {mySeat !== null && live ? <ConfirmToggle /> : null}
         <MoveList view={view} />
       </div>
 

@@ -64,6 +64,9 @@ export type UpdateRoomSettingsInput = z.input<typeof UpdateRoomSettingsSchema>;
 
 export const EmptyPayloadSchema = z.strictObject({});
 
+export const RoomClosureSchema = z.strictObject({ roomId: z.uuid() });
+export type RoomClosureInput = z.infer<typeof RoomClosureSchema>;
+
 export type RoomStatus = "WAITING" | "IN_GAME" | "CLOSED";
 
 export interface RoomMemberView {
@@ -73,9 +76,13 @@ export interface RoomMemberView {
   seat: number;
   ready: boolean;
   online: boolean;
+  /** Server time (epoch ms) at which an offline member loses the seat; null when online. Absent on an older API. */
+  reconnectDeadline?: number | null;
 }
 
 export interface RoomSnapshot {
+  /** Server time (epoch ms) when this snapshot was built, to correct the browser's clock. Absent on an older API. */
+  serverNow?: number;
   id: string;
   code: string;
   name: string;
@@ -107,4 +114,4 @@ export interface RoomListItem {
   status: RoomStatus;
 }
 
-export type RoomClosedReason = "left" | "closed" | "expired" | "removed";
+export type RoomClosedReason = "left" | "closed" | "expired" | "removed" | "timeout";

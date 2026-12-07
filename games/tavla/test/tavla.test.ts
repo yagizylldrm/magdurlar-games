@@ -75,6 +75,9 @@ function act(state: TavlaState, seat: number, action: TavlaAction, rng: Rng = ne
 }
 
 const move = (from: number | "bar", to: number | "off", die: number): TavlaAction => ({ type: "move", from, to, die });
+const confirm: TavlaAction = { type: "confirm" };
+const undo: TavlaAction = { type: "undo" };
+const reset: TavlaAction = { type: "reset" };
 
 function stepKeys(steps: TavlaStep[]): string[] {
   return steps.map((s) => `${s.from}>${s.to}/${s.die}`).sort();
@@ -88,10 +91,8 @@ function checkInvariants(state: TavlaState): void {
     expect(pt.owner === null).toBe(pt.count === 0);
   }
   expect(state.dice.every((d) => Number.isInteger(d) && d >= 1 && d <= 6)).toBe(true);
-  if (state.phase === "move") {
-    expect(state.dice.length).toBeGreaterThan(0);
-    expect(legalSteps(state, state.turn, state.dice).length).toBeGreaterThan(0);
-  } else expect(state.dice).toEqual([]);
+  // A turn stays in "move" until it is confirmed, so the dice may all be used by then.
+  if (state.phase !== "move") expect(state.dice).toEqual([]);
   assertJsonRoundTrip(state);
 }
 
@@ -100,6 +101,7 @@ function legalActions(state: TavlaState, seat: number): TavlaAction[] {
   const candidates: TavlaAction[] = [{ type: "roll" }];
   if (state.phase === "move" && seat === state.turn) {
     for (const s of legalSteps(state, seat, state.dice)) candidates.push({ type: "move", ...s });
+    candidates.push({ type: "confirm" });
   }
   return candidates.filter((a) => game.validate(state, seat, a).ok);
 }
@@ -304,6 +306,7 @@ describe("movement", () => {
     expect(s.turn).toBe(0);
     expect(s.dice).toEqual([3]);
     s = act(s, 0, move(10, 7, 3)).state;
+    s = act(s, 0, confirm).state;
     expect(s.turn).toBe(1);
     expect(s.phase).toBe("roll");
     checkInvariants(s);
@@ -363,15 +366,16 @@ describe("automatic pass", () => {
     checkInvariants(r.state);
   });
 
-  test("the turn passes when the remaining die cannot be played", () => {
+  test("when the remaining die cannot be played the turn waits for confirmation", () => {
     const s = position(
       { 9: [0, 1], 3: [1, 2], 1: [1, 2] },
       { dice: [6, 2], lastRoll: { seat: 0, dice: [6, 2], blocked: false } },
     );
     const r = act(s, 0, move(9, 7, 2));
-    expect(r.state.turn).toBe(1);
-    expect(r.state.lastRoll?.blocked).toBe(true);
-    expect(r.events.at(-1)?.type).toBe("turn_passed");
+    // No automatic pass after a move: the player reviews and confirms.
+    expect(r.state.phase).toBe("move");
+    expect(r.state.turn).toBe(0);
+    expect(act(r.state, 0, confirm).state.turn).toBe(1);
   });
 });
 
@@ -380,7 +384,7 @@ describe("scoring and match", () => {
     const s = position({ 1: [0, 1], 20: [1, 3] }, { dice: [1, 3], off: [14, 12] });
     // Only one die can be played (the last checker), so the higher-die rule requires the 3.
     expect(game.validate(s, 0, move(1, "off", 1)).ok).toBe(false);
-    const r = act(s, 0, move(1, "off", 3));
+    const r = act(act(s, 0, move(1, "off", 3)).state, 0, confirm);
     expect(r.state.lastGame).toEqual({ winner: 0, points: 1, mars: false });
     expect(r.state.score).toEqual([1, 0]);
     expect(r.state.phase).toBe("gameOver");
@@ -397,7 +401,7 @@ describe("scoring and match", () => {
 
   test("mars scores 2 and the match ends at matchPoints", () => {
     const s = position({ 1: [0, 1], 20: [1, 15] }, { dice: [2, 3], off: [14, 0], score: [3, 2] });
-    const r = act(s, 0, move(1, "off", 3));
+    const r = act(act(s, 0, move(1, "off", 3)).state, 0, confirm);
     expect(r.state.lastGame).toEqual({ winner: 0, points: 2, mars: true });
     expect(r.state.score).toEqual([5, 2]);
     expect(r.state.phase).toBe("matchOver");
@@ -408,7 +412,7 @@ describe("scoring and match", () => {
 
   test("a 1-point match ends after one game; black can win too", () => {
     const s = position({ 24: [1, 1], 6: [0, 2] }, { turn: 1, dice: [1, 4], off: [13, 14], config: { matchPoints: 1 } });
-    const r = act(s, 1, move(24, "off", 4));
+    const r = act(act(s, 1, move(24, "off", 4)).state, 1, confirm);
     expect(r.state.phase).toBe("matchOver");
     expect(game.outcome(r.state)?.winnerSeats).toEqual([1]);
   });
@@ -502,9 +506,11 @@ describe("playouts", () => {
     s = act(s, 0, { type: "roll" }, dice(2, 1)).state;
     s = act(s, 0, move(2, "off", 2)).state;
     s = act(s, 0, move(1, "off", 1)).state;
+    s = act(s, 0, confirm).state;
     s = act(s, 1, { type: "roll" }, dice(1, 1)).state;
     s = act(s, 1, move(24, "off", 1)).state;
     s = act(s, 1, move(24, "off", 1)).state;
+    s = act(s, 1, confirm).state;
     expect(s.phase).toBe("matchOver");
     expect(game.outcome(s)?.winnerSeats).toEqual([1]);
   });
@@ -541,6 +547,7 @@ describe("projections", () => {
         "bar",
         "colors",
         "dice",
+        "draft",
         "gameNumber",
         "lastGame",
         "lastRoll",
@@ -556,5 +563,184 @@ describe("projections", () => {
         "turn",
       ].sort(),
     );
+  });
+});
+
+/** Undo, reset and confirm must never touch randomness. */
+const noRng: Rng = {
+  kind: "seeded",
+  int: () => {
+    throw new Error("rng used");
+  },
+  shuffle: () => {
+    throw new Error("rng used");
+  },
+};
+
+/** The position fields that undo must restore exactly. */
+const board = (s: TavlaState) => ({ points: s.points, bar: s.bar, off: s.off, dice: s.dice });
+
+/** Rolls the given faces for the seat on turn, starting from a crafted position. */
+function rolled(placement: Record<number, [number, number]>, faces: [number, number], extra: Partial<TavlaState> = {}) {
+  const start = position(placement, { phase: "roll", ...extra });
+  return act(start, start.turn, { type: "roll" }, dice(...faces)).state;
+}
+
+const play = (state: TavlaState, ...actions: TavlaAction[]) =>
+  actions.reduce((s, a) => act(s, s.turn, a, noRng).state, state);
+
+describe("transactional turns", () => {
+  const open: Record<number, [number, number]> = { 13: [0, 5], 8: [0, 3], 1: [1, 2] };
+
+  test("the last die does not end the turn; confirm does", () => {
+    const done = play(rolled(open, [3, 1]), move(13, 10, 3), move(8, 7, 1));
+    expect(done).toMatchObject({ phase: "move", turn: 0, dice: [] });
+    expect(game.projectForPlayer(done, 0).draft).toMatchObject({ canConfirm: true, playable: 0 });
+    expect(act(done, 0, confirm, noRng).state).toMatchObject({ phase: "roll", turn: 1, draft: null });
+  });
+
+  test("a single undo restores the position and the die; several undos reach the turn start", () => {
+    const start = rolled(open, [3, 1]);
+    const one = play(start, move(13, 10, 3));
+    const two = play(one, move(8, 7, 1));
+    expect(board(play(two, undo))).toEqual(board(one));
+    expect(board(play(two, undo, undo))).toEqual(board(start));
+    expect(game.projectForPlayer(play(two, undo, undo), 0).legalSteps).toEqual(
+      game.projectForPlayer(start, 0).legalSteps,
+    );
+  });
+
+  test("reset restores the turn start; nothing to undo is rejected", () => {
+    const start = rolled(open, [3, 1]);
+    expect(board(play(start, move(13, 10, 3), move(8, 7, 1), reset))).toEqual(board(start));
+    for (const action of [undo, reset]) {
+      expect(game.validate(start, 0, action)).toMatchObject({ ok: false, code: "ILLEGAL_ACTION" });
+    }
+  });
+
+  test("undoing a hit puts the opponent's checker back", () => {
+    const start = rolled({ 13: [0, 2], 10: [1, 1] }, [3, 1]);
+    const hit = play(start, move(13, 10, 3));
+    expect(hit.bar).toEqual([0, 1]);
+    expect(game.projectForSpectator(hit).draft?.moves).toEqual([{ from: 13, to: 10, die: 3, hit: true }]);
+    expect(board(play(hit, undo))).toEqual(board(start));
+  });
+
+  test("undoing a bar entry returns the checker to the bar and forces entry again", () => {
+    const start = rolled({ 13: [0, 2] }, [3, 1], { bar: [1, 0] });
+    const entered = play(start, move("bar", 22, 3));
+    const back = play(entered, undo);
+    expect(board(back)).toEqual(board(start));
+    expect(game.validate(back, 0, move(13, 12, 1))).toMatchObject({ ok: false });
+  });
+
+  test("undoing a bear-off restores the borne-off count", () => {
+    const start = rolled({ 3: [0, 2], 24: [1, 2] }, [3, 1], { off: [13, 13] });
+    const borne = play(start, move(3, "off", 3));
+    expect(borne.off[0]).toBe(14);
+    expect(board(play(borne, undo))).toEqual(board(start));
+  });
+
+  test("doubles: four steps, partial undo and a different line", () => {
+    const start = rolled(open, [2, 2]);
+    const all = play(start, move(13, 11, 2), move(13, 11, 2), move(8, 6, 2), move(8, 6, 2));
+    expect(all.dice).toEqual([]);
+    const other = play(all, undo, undo, move(11, 9, 2), move(11, 9, 2));
+    expect(game.projectForPlayer(other, 0).draft?.canConfirm).toBe(true);
+    expect(other.points[8]).toEqual({ owner: 0, count: 2 });
+  });
+
+  test("early confirm is rejected, and a die-stranding step stays refused after undo", () => {
+    // 13→7 (6) strands the 1; the legal order must start another way.
+    const start = rolled({ 13: [0, 1], 8: [0, 1], 6: [1, 2], 1: [1, 2], 2: [1, 2] }, [6, 1]);
+    const first = legalSteps(start, 0, start.dice);
+    expect(game.validate(start, 0, confirm)).toMatchObject({ ok: false, code: "ILLEGAL_ACTION" });
+    const step = first[0] as TavlaStep;
+    const after = play(start, { type: "move", ...step });
+    expect(game.validate(after, 0, confirm)).toMatchObject({ ok: false, code: "ILLEGAL_ACTION" });
+    expect(legalSteps(play(after, undo), 0, start.dice)).toEqual(first);
+  });
+
+  test("a confirmed turn cannot be undone, by either seat", () => {
+    const next = play(rolled(open, [3, 1]), move(13, 10, 3), move(8, 7, 1), confirm);
+    expect(game.validate(next, 0, undo)).toMatchObject({ ok: false, code: "NOT_YOUR_TURN" });
+    expect(game.validate(next, 0, confirm)).toMatchObject({ ok: false, code: "NOT_YOUR_TURN" });
+    expect(game.validate(next, 1, undo)).toMatchObject({ ok: false, code: "ILLEGAL_ACTION" });
+    expect(game.validate(next, 1, reset)).toMatchObject({ ok: false, code: "ILLEGAL_ACTION" });
+  });
+
+  test("only the player on turn may undo, reset or confirm", () => {
+    const moved = play(rolled(open, [3, 1]), move(13, 10, 3));
+    for (const action of [undo, reset, confirm]) {
+      expect(game.validate(moved, 1, action)).toMatchObject({ ok: false, code: "NOT_YOUR_TURN" });
+    }
+  });
+
+  test("a blocked roll passes by itself and offers nothing to confirm", () => {
+    const s = rolled({ 13: [0, 2], 10: [1, 2], 12: [1, 2] }, [3, 1]);
+    expect(s).toMatchObject({ phase: "roll", turn: 1, dice: [], draft: null });
+    expect(s.lastRoll?.blocked).toBe(true);
+  });
+
+  test("the final checker waits for confirmation and can be taken back", () => {
+    const start = rolled({ 1: [0, 1], 20: [1, 15] }, [2, 3], { off: [14, 0], score: [3, 2] });
+    const borne = play(start, move(1, "off", 3));
+    expect(borne).toMatchObject({ phase: "move", score: [3, 2], lastGame: null });
+    expect(game.outcome(borne)).toBeNull();
+    expect(board(play(borne, undo))).toEqual(board(start));
+    const over = act(borne, 0, confirm, noRng);
+    expect(over.state).toMatchObject({ phase: "matchOver", score: [5, 2], draft: null });
+    expect(over.state.lastGame).toEqual({ winner: 0, points: 2, mars: true });
+    expect(over.events.map((e) => e.type)).toEqual(["game_won", "match_won"]);
+  });
+
+  test("resigning discards unconfirmed moves first", () => {
+    const start = rolled(open, [3, 1]);
+    const resigned = act(play(start, move(13, 10, 3)), 0, { type: "resign" }, noRng).state;
+    expect(resigned.points).toEqual(start.points);
+    expect(resigned).toMatchObject({ phase: "matchOver", draft: null });
+  });
+
+  test("the draft is public and identical for every viewer; null outside a move turn", () => {
+    const moved = play(rolled(open, [3, 1]), move(13, 10, 3));
+    const spectator = game.projectForSpectator(moved);
+    expect(spectator.draft).toEqual({
+      moves: [{ from: 13, to: 10, die: 3, hit: false }],
+      playable: 1,
+      canConfirm: false,
+    });
+    expect(game.projectForPlayer(moved, 1).draft).toEqual(spectator.draft as never);
+    expect(game.projectForSpectator(setup().state).draft).toBeNull();
+  });
+
+  test("a mid-turn state saved before drafts existed: later moves undo, earlier ones stay", () => {
+    const legacy = position(open, { dice: [1] });
+    expect("draft" in legacy).toBe(false);
+    expect(game.validate(legacy, 0, undo)).toMatchObject({ ok: false });
+    const moved = play(legacy, move(8, 7, 1));
+    expect(board(play(moved, undo))).toEqual(board(legacy));
+  });
+
+  test("a draft that no longer matches the board is ignored", () => {
+    const moved = play(rolled(open, [3, 1]), move(13, 10, 3));
+    // An older release moved on without updating the draft.
+    const stale: TavlaState = { ...moved, dice: [], draft: moved.draft };
+    expect(game.validate(stale, 0, undo)).toMatchObject({ ok: false });
+    expect(game.projectForPlayer(stale, 0).draft?.moves).toEqual([]);
+  });
+
+  test("validate and projections never mutate the state", () => {
+    const legacy = position(open, { dice: [3, 1] });
+    const before = structuredClone(legacy);
+    game.validate(legacy, 0, undo);
+    game.projectForPlayer(legacy, 0);
+    expect(legacy).toEqual(before);
+  });
+
+  test("undo, reset and confirm schemas are strict", () => {
+    for (const type of ["undo", "reset", "confirm"]) {
+      expect(TavlaActionSchema.safeParse({ type }).success).toBe(true);
+      expect(TavlaActionSchema.safeParse({ type, board: [] }).success).toBe(false);
+    }
   });
 });

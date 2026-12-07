@@ -15,6 +15,10 @@ export interface BoardProps {
   onAction(action: Record<string, unknown>): void;
   /** True while an action is in flight or the socket is not live: disable controls. */
   pending: boolean;
+  /** An action of this browser is in flight (a subset of `pending`). */
+  sending?: boolean;
+  /** This browser's socket is live and synced. */
+  connected?: boolean;
 }
 
 /** Room-creation options for a game. Emits only keys accepted by the game's strict config schema. */

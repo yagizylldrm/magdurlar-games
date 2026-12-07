@@ -6,8 +6,17 @@ import {
   mustBid,
   nextMinBid,
 } from "@magdurlar/shared/games/batak";
-import { type CardCode, isRedSuit, SUIT_LABEL, SUIT_SYMBOL, SUITS, type Suit } from "@magdurlar/shared/games/cards";
-import { useFx } from "@/components/game/feedback.tsx";
+import {
+  type CardCode,
+  cardLabel,
+  isRedSuit,
+  SUIT_LABEL,
+  SUIT_SYMBOL,
+  SUITS,
+  type Suit,
+} from "@magdurlar/shared/games/cards";
+import { useState } from "react";
+import { useConfirmedEvents, useFx } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -16,8 +25,10 @@ import { FaceDownRow } from "../cards/card-row.tsx";
 import { HandFan } from "../cards/hand-fan.tsx";
 import { PlayingCard } from "../cards/playing-card.tsx";
 import { Chip, Felt, TableSeat } from "../cards/table-seat.tsx";
-import { TurnIndicator } from "../common/turn-indicator.tsx";
+import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import type { BoardProps } from "../common/types.ts";
+import { useResetOn } from "../common/use-reset.ts";
+import { type BatakChoice, batakStatus, choiceLabel, validChoice } from "./status.ts";
 
 const PHASE_LABEL = {
   bidding: "İhale",
@@ -249,18 +260,58 @@ function HandRecap({ view, nameOf }: { view: BatakView; nameOf: (seat: number) =
   );
 }
 
+/** The unsent choice with its two ways out. Nothing is sent until "Onayla". */
+function ConfirmBar({
+  choice,
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  choice: BatakChoice | null;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (!choice) return <p className="text-xs text-muted">Seçimini yap; onaylamadan gönderilmez.</p>;
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button disabled={pending} data-testid="batak-confirm" onClick={onConfirm}>
+        Onayla: {choiceLabel(choice)}
+      </Button>
+      <Button
+        variant="ghost"
+        data-testid="batak-cancel"
+        onClick={(e) => {
+          // This button disappears: hand focus back to the choice that was pressed.
+          e.currentTarget.closest("section")?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+          onCancel();
+        }}
+      >
+        Vazgeç
+      </Button>
+    </div>
+  );
+}
+
+interface ChoiceProps {
+  choice: BatakChoice | null;
+  pending: boolean;
+  onChoose: (choice: BatakChoice | null) => void;
+  onConfirm: () => void;
+}
+
 function AuctionBar({
   view,
   nameOf,
   canBid,
+  choice,
   pending,
-  onAction,
-}: {
+  onChoose,
+  onConfirm,
+}: ChoiceProps & {
   view: BatakView;
   nameOf: (seat: number) => string;
   canBid: boolean;
-  pending: boolean;
-  onAction: BoardProps["onAction"];
 }) {
   const auction = view.auction;
   const bid = useFx("bid");
@@ -281,34 +332,50 @@ function AuctionBar({
       </p>
       {canBid ? (
         <div className="flex flex-wrap gap-2">
-          {amounts.map((amount) => (
-            <Button
-              key={amount}
-              disabled={pending}
-              className="min-w-11 tabular-nums"
-              aria-label={`${amount} ihale ver`}
-              data-testid={`bid-${amount}`}
-              onClick={() => onAction({ type: "bid", amount })}
-            >
-              {amount}
-            </Button>
-          ))}
+          {amounts.map((amount) => {
+            const chosen = choice?.type === "bid" && choice.amount === amount;
+            return (
+              <Button
+                key={amount}
+                disabled={pending}
+                variant={chosen ? "primary" : "secondary"}
+                className={cn("min-w-11 tabular-nums", chosen && "ring-2 ring-fg")}
+                aria-pressed={chosen}
+                aria-label={`${amount} ihale seç`}
+                data-testid={`bid-${amount}`}
+                onClick={() => onChoose(chosen ? null : { type: "bid", amount })}
+              >
+                {amount}
+              </Button>
+            );
+          })}
           <Button
-            variant="secondary"
+            variant={choice?.type === "pass" ? "primary" : "secondary"}
+            className={cn(choice?.type === "pass" && "ring-2 ring-fg")}
             disabled={pending || mustBid(view)}
-            aria-label="Pas geç"
+            aria-pressed={choice?.type === "pass"}
+            aria-label="Pas seç"
+            aria-describedby={mustBid(view) ? "batak-pass-reason" : undefined}
             data-testid="bid-pass"
-            onClick={() => onAction({ type: "pass" })}
+            onClick={() => onChoose(choice?.type === "pass" ? null : { type: "pass" })}
           >
             Pas
           </Button>
         </div>
       ) : null}
+      {canBid && mustBid(view) ? (
+        <p id="batak-pass-reason" className="text-xs text-warning">
+          Herkes pas geçti; ihale vermek zorunlu.
+        </p>
+      ) : null}
+      {canBid ? (
+        <ConfirmBar choice={choice} pending={pending} onConfirm={onConfirm} onCancel={() => onChoose(null)} />
+      ) : null}
     </section>
   );
 }
 
-function TrumpPicker({ pending, onAction }: { pending: boolean; onAction: BoardProps["onAction"] }) {
+function TrumpPicker({ choice, pending, onChoose, onConfirm }: ChoiceProps) {
   return (
     <section
       aria-label="Koz seçimi"
@@ -317,23 +384,29 @@ function TrumpPicker({ pending, onAction }: { pending: boolean; onAction: BoardP
     >
       <span className="text-sm text-secondary">Kozu seçin:</span>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {SUITS.map((suit) => (
-          <Button
-            key={suit}
-            size="lg"
-            variant="secondary"
-            disabled={pending}
-            aria-label={`Koz: ${SUIT_LABEL[suit]}`}
-            data-testid={`trump-${suit}`}
-            onClick={() => onAction({ type: "trump", suit })}
-          >
-            <span className={cn("text-2xl leading-none", isRedSuit(suit) && "text-danger")} aria-hidden="true">
-              {SUIT_SYMBOL[suit]}
-            </span>
-            {SUIT_LABEL[suit]}
-          </Button>
-        ))}
+        {SUITS.map((suit) => {
+          const chosen = choice?.type === "trump" && choice.suit === suit;
+          return (
+            <Button
+              key={suit}
+              size="lg"
+              variant="secondary"
+              className={cn(chosen && "bg-table-hover ring-2 ring-accent")}
+              disabled={pending}
+              aria-pressed={chosen}
+              aria-label={`Koz: ${SUIT_LABEL[suit]}`}
+              data-testid={`trump-${suit}`}
+              onClick={() => onChoose(chosen ? null : { type: "trump", suit })}
+            >
+              <span className={cn("text-2xl leading-none", isRedSuit(suit) && "text-danger")} aria-hidden="true">
+                {SUIT_SYMBOL[suit]}
+              </span>
+              {SUIT_LABEL[suit]}
+            </Button>
+          );
+        })}
       </div>
+      <ConfirmBar choice={choice} pending={pending} onConfirm={onConfirm} onCancel={() => onChoose(null)} />
     </section>
   );
 }
@@ -343,11 +416,13 @@ function Hand({
   myTurn,
   pending,
   onAction,
+  onSelectionChange,
 }: {
   view: BatakPlayerView;
   myTurn: boolean;
   pending: boolean;
   onAction: BoardProps["onAction"];
+  onSelectionChange: (card: CardCode | null) => void;
 }) {
   const legal = new Set<CardCode>(view.legalCards);
   return (
@@ -358,23 +433,50 @@ function Hand({
       active={myTurn && view.phase === "playing"}
       pending={pending}
       onPlay={(card) => onAction({ type: "play", card })}
+      onSelectionChange={onSelectionChange}
       testId="my-hand"
       cardTestId="hand-card"
     />
   );
 }
 
-export default function BatakBoard({ message, nameOf, onAction, pending }: BoardProps) {
-  const view = message.view;
+export default function BatakBoard(props: BoardProps) {
+  const view = props.message.view;
   if (!isBatakView(view)) {
     return <p className="text-secondary">Masa verisi okunamadı.</p>;
   }
+  return <BatakTable {...props} view={view} />;
+}
+
+function BatakTable(props: BoardProps & { view: BatakView }) {
+  const { message, nameOf, onAction, pending, view, connected = true } = props;
+  const [picked, setPicked] = useState<BatakChoice | null>(null);
+  const [card, setCard] = useState<CardCode | null>(null);
+  const { events } = useConfirmedEvents(message);
+  // A new projection, session or connection state drops the unsent choice.
+  useResetOn(`${message.gameSessionId}:${message.version}:${connected}`, () => setPicked(null));
   const mySeat = message.seat;
   const active = message.status === "ACTIVE" && view.phase !== "complete";
   const myTurn = active && mySeat !== null && view.turn === mySeat;
   const bottomSeat = mySeat ?? 0;
   const seats = [0, 1, 2, 3];
   const teamEntries = view.teamScores ? Object.entries(view.teamScores) : [];
+  const choice = validChoice(picked, view, myTurn);
+  const confirm = () => {
+    if (!choice || pending) return;
+    setPicked(null);
+    onAction({ ...choice });
+  };
+  const trick = events.find((e) => e.type === "trick");
+  const status = useGameStatus(
+    props,
+    batakStatus(view, mySeat, nameOf, {
+      choice,
+      card: myTurn && card ? cardLabel(card) : null,
+      trickWinner: trick?.type === "trick" ? trick.winner : null,
+    }),
+    active ? view.turn : null,
+  );
 
   return (
     <div className="flex flex-col gap-3" data-testid="batak-table" data-phase={view.phase}>
@@ -395,7 +497,6 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
               </Chip>
             ) : null}
           </span>
-          <TurnIndicator message={message} activeSeat={active ? view.turn : null} nameOf={nameOf} />
         </div>
 
         {teamEntries.length > 0 ? (
@@ -428,15 +529,27 @@ export default function BatakBoard({ message, nameOf, onAction, pending }: Board
 
         {view.phase === "handOver" || view.phase === "complete" ? <HandRecap view={view} nameOf={nameOf} /> : null}
 
-        {isBatakPlayerView(view) ? <Hand view={view} myTurn={myTurn} pending={pending} onAction={onAction} /> : null}
+        <GameStatus line={status} turn={{ message, activeSeat: active ? view.turn : null, nameOf }} />
+
+        {isBatakPlayerView(view) ? (
+          <Hand view={view} myTurn={myTurn} pending={pending} onAction={onAction} onSelectionChange={setCard} />
+        ) : null}
       </Felt>
 
       {view.phase === "bidding" ? (
-        <AuctionBar view={view} nameOf={nameOf} canBid={myTurn} pending={pending} onAction={onAction} />
+        <AuctionBar
+          view={view}
+          nameOf={nameOf}
+          canBid={myTurn}
+          choice={choice}
+          pending={pending}
+          onChoose={setPicked}
+          onConfirm={confirm}
+        />
       ) : null}
       {view.phase === "trump" ? (
         myTurn ? (
-          <TrumpPicker pending={pending} onAction={onAction} />
+          <TrumpPicker choice={choice} pending={pending} onChoose={setPicked} onConfirm={confirm} />
         ) : (
           <p className="rounded-xl bg-surface p-3 text-sm text-secondary" data-testid="trump-wait">
             {view.contract ? `${nameOf(view.contract.seat)} kozu seçiyor.` : ""}

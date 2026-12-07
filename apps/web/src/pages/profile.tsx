@@ -164,6 +164,12 @@ function GameplayPrefs() {
       </p>
       <div className="mt-4 flex flex-col gap-4">
         <Checkbox
+          label="Hamle onayı (Satranç, Dama)"
+          help="Hamle önce tahtada gösterilir; Gönder demeden iletilmez."
+          checked={prefs.confirmMoves}
+          onChange={(e) => set({ confirmMoves: e.target.checked })}
+        />
+        <Checkbox
           label="Ses efektleri"
           help="Kart, taş, zar ve sıra sesleri. Müzik yoktur."
           checked={prefs.soundEnabled}

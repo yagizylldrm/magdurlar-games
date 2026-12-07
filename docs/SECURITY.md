@@ -27,6 +27,8 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - Owner-only: start game, change settings. Member-only: ready, leave, game actions. Game actions are bound to the caller's own seat.
 - One seat per user across all rooms (DB unique `room_member.userId`). Seat uniqueness per room (DB unique `roomId, seat`). Capacity is checked under `SELECT … FOR UPDATE` on the room row.
 - A reconnect re-binds sockets of the same user to their existing seat. No other user can claim a seat while it is held.
+- A disconnected seat is held until a server-side deadline from the persisted `disconnectedAt`; no client event or countdown can shorten or extend it.
+- `room:closure` answers only about a game the session's own user played in.
 
 ## Game state and hidden information
 
@@ -45,6 +47,10 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - Worktree dev stacks always pass the validated project name to Compose with `-p`; the heavy-run lock reaps an unstamped lock only when the lock directory itself is at least 5 s old.
 - Room capacity is validated against the game's allowed seat counts on create and update.
 - Review records: `docs/reviews/cp3.md` (this review), `docs/reviews/*.md` (tracks), CP1 fixes in c6afe5f.
+
+## Turn drafts (Phase 5A)
+
+- Tavla `undo`/`reset` restore only the server-held turn start; clients never send board state. Both are versioned actions bound to one game session and are refused once the turn is confirmed.
 
 ## Web client
 

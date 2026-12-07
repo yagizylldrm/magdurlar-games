@@ -66,6 +66,8 @@ export async function startTestServer(
     lobbySweepMs?: number;
     socketRateLimit?: { capacity: number; refillPerSecond: number };
     rng?: Rng;
+    /** Time source for disconnect deadlines (default: the real clock). */
+    clock?: () => number;
     /** Override the registered production games (default: all of production-games.ts). */
     games?: readonly AnyGameDefinition[];
   } = {},
@@ -81,7 +83,7 @@ export async function startTestServer(
     TRUST_PROXY: "true",
     LOG_LEVEL: "silent",
     ENABLE_TEST_GAMES: "true",
-    ROOM_RECONNECT_GRACE_SEC: "60",
+    ROOM_RECONNECT_GRACE_SEC: "300",
     ...overrides,
   });
   // Validate the final targets (after overrides) before anything can truncate or flush them.

@@ -18,6 +18,7 @@ import { AttemptLimiter } from "./infra/limiter.ts";
 import type { Redis } from "./infra/redis.ts";
 import { TokenBuckets } from "./infra/token-bucket.ts";
 import { LobbyGateway } from "./lobby/gateway.ts";
+import { PresencePolicy } from "./lobby/presence-policy.ts";
 import { RoomService } from "./lobby/room-service.ts";
 import { registerLobbyRoutes } from "./lobby/routes.ts";
 import { createEventBinder } from "./realtime/events.ts";
@@ -29,6 +30,8 @@ export interface AppDeps {
   redis: Redis;
   /** Override the Fastify logger (tests pass false). */
   logger?: boolean;
+  /** Time source for disconnect deadlines (tests control it). */
+  clock?: () => number;
   /** Session revalidation interval for sockets (tests shorten it). */
   sessionRevalidateMs?: number;
   /** Lobby cleanup interval (tests shorten it). */
@@ -117,7 +120,8 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     log: app.log,
     production,
   });
-  const rooms = new RoomService(prisma, games);
+  const presence = new PresencePolicy(env.ROOM_RECONNECT_GRACE_SEC * 1000, deps.clock);
+  const rooms = new RoomService(prisma, games, presence);
   const buckets = new TokenBuckets(deps.socketRateLimit?.capacity ?? 20, deps.socketRateLimit?.refillPerSecond ?? 10);
   const bind = createEventBinder({ realtime, sessions, buckets, log: app.log });
   const lobby = new LobbyGateway({
@@ -126,6 +130,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     realtime,
     sessions,
     rooms,
+    presence,
     bind,
     buckets,
     presenceQueue: new KeyedQueue(),

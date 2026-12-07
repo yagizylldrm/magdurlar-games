@@ -4,6 +4,7 @@ import type {
   CreateRoomInput,
   JoinRoomInput,
   RoomClosedReason,
+  RoomClosureInput,
   RoomListItem,
   RoomSnapshot,
   RoomTargetInput,
@@ -22,6 +23,8 @@ export interface ClientToServerEvents {
   "room:updateSettings": (payload: UpdateRoomSettingsInput, ack: AckFn<RoomSnapshot>) => void;
   "room:start": (payload: RoomTargetInput, ack: AckFn<{ gameSessionId: string }>) => void;
   "room:sync": (payload: Empty, ack: AckFn<RoomSnapshot | null>) => void;
+  /** Why the caller's seat in this room is gone: "timeout" when a disconnect closed the game they were in. */
+  "room:closure": (payload: RoomClosureInput, ack: AckFn<"timeout" | null>) => void;
   "lobby:subscribe": (payload: Empty, ack: AckFn<RoomListItem[]>) => void;
   "lobby:unsubscribe": (payload: Empty, ack: AckFn<null>) => void;
   "game:action": (payload: GameActionEnvelope, ack: AckFn<GameActionResult>) => void;
@@ -44,6 +47,7 @@ export const CLIENT_EVENTS = [
   "room:updateSettings",
   "room:start",
   "room:sync",
+  "room:closure",
   "lobby:subscribe",
   "lobby:unsubscribe",
   "game:action",

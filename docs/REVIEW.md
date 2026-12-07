@@ -67,3 +67,35 @@ Reviewer: Codex. Read this file, inspect `git diff <base>..<target>` and the sur
 - Base: `87114e6` (verified ancestor of HEAD; the Phase 4 base) Target: HEAD of `feat/phase4-ui-1b` (`git diff 87114e6..HEAD`; ignore `docs/**` and lockfiles). Earlier checkpoint and UI-6 findings are already fixed (`docs/reviews/*.md`); do not repeat them.
 - Focus ONLY on release blockers (critical/high): (1) authentication and authorization regressions; (2) hidden game-state leaks to the wrong seat or a spectator (web props, DOM attributes, events, logs); (3) multiplayer synchronization and reconnect (version gaps, stale or cross-session projections, sync replies); (4) game action correctness (the UI must send only the actions the server projection allows, and never client-sent identity); (5) production exposure of the test fixture game or dev routes (`ENABLE_TEST_GAMES`, `/tasarim`, the lazy `fixture-table` chunk); (6) deployment and rollback correctness in `docs/DEPLOYMENT.md` and `docs/phase4/RELEASE.md` (compose, env, migrations: Phase 4 claims none).
 - No cosmetic, naming or refactoring suggestions. Report each finding with file:line, a concrete failure scenario and a minimal fix. Do not modify files.
+
+## Phase 5A Tavla transactional turns (effort: high, correctness)
+
+- Base: `d13b1ad` (production) Target: HEAD of `feat/phase5-gameplay-ux` (`git diff d13b1ad..HEAD`; ignore screenshots). Design: `docs/phase5/PLAN.md`.
+- Focus: (1) turn legality under undo/reset/confirm (maximum dice, higher die, doubles, bar entry, bear-off, final checker, match scoring); any path that finalizes, skips or rewinds a turn wrongly; (2) trust and concurrency: versions, duplicate ids, stale actions, resign/abort with a draft, multiple tabs, restart; (3) persisted-state compatibility: games in progress at deploy time, stale drafts, the rollback script `apps/api/src/games/tavla-confirm-pending.ts` and its runbook; (4) web: status messages, controls, silent undo (`lib/game-events.ts`, `components/game/feedback.tsx`), exactly-once turn cues, accidental irreversible input, accessibility and phone layouts.
+- Report critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.
+
+## Phase 5C + 5D registration and disconnect cleanup (effort: high, correctness)
+
+- Diff: `git diff 49df2d3..HEAD` (ignore screenshots). Design: `docs/phase5/PLAN-5CD.md`.
+- Focus: (1) registration: anything that weakens auth, rate limits or uniqueness, or breaks existing accounts or startup with an old `.env`; (2) 300 s grace: wrong expiry or early closure, races between reconnect, cleanup, joins, game actions and multiple sockets, restart behaviour, stale memberships, lost notifications or lobby updates, an aborted game recording a result; (3) web: countdown correctness, stale notices, wrong closure message, behaviour against an older API; (4) deployment and rollback notes.
+- Report critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.
+
+## Phase 5B gameplay UX, plus the unreviewed 5C/5D fixes (effort: high, correctness and security)
+
+- Part 1 (main): `git diff b2b8407..HEAD -- apps/web e2e`. Intent: `docs/phase5/PLAN-5B.md`, DECISIONS D18. Web only; no protocol or server change.
+- Part 2: `git show 76819c0` (fixes to the previous review, never re-reviewed: idle backstop, `room:closure`, lobby `room:closed`, snapshot ordering, isolation env). The accepted design: cleanup may lag the grace deadline by one sweep and a reconnect in that window keeps the seat (not a finding).
+- Focus: (1) an unsent move, bid or arrangement that is sent without confirmation, sent twice, sent stale, or survives a version, session or connection change; (2) undo that can reverse or appear to reverse a committed action, or resurrect a departed tile; (3) hidden information in status text, live regions or events; (4) wrong or misleading instructions versus the authoritative phase and legal actions; (5) replayed notifications after reconnect, duplicate announcements, keyboard focus loss, hook-order or render-loop bugs; (6) `room:closure` authorization.
+- Report critical/high/medium defects with a concrete failure scenario and minimal fix, verified against code. Do not modify files.
+
+## Phase 5E final release review (effort: high, correctness, security, release safety)
+
+- Diff: the complete Phase 5, `git diff d13b1ad..HEAD -- . ':!*.png'` (base = origin/main = production).
+- Priorities: (1) Tavla draft turns: undo, reset, confirm, mandatory legal moves, dice consumption; (2) compatibility of persisted state: a game saved by the base revision (also mid-turn) under HEAD, and a HEAD draft under the base after `apps/api/src/games/tavla-confirm-pending.ts`; (3) reconnect, restart and timeout races; multi-tab presence; room closure and stale memberships; (4) open registration security and rate limits, including an unchanged old `.env`; (5) Okey undo and hidden information; (6) pending-action locking and duplicate submissions; (7) the fixes listed in `docs/reviews/phase5b.md` (2ff5f99) and `docs/reviews/phase5cd.md` (76819c0), neither re-reviewed; (8) deployment and rollback notes in `docs/DEPLOYMENT.md`.
+- Accepted design, not findings: cleanup may lag the grace deadline by one sweep and a reconnect in that window keeps the seat; the Okey arrangement survives other players' turns.
+- Report only release-blocking or meaningful correctness/security defects with a concrete failure scenario and minimal fix, verified against code. Say plainly if there are none. Do not modify files.
+
+## Phase 5E follow-up (effort: high)
+
+- Diff: `git diff 0c4918c..HEAD -- apps e2e` (fixes for the Phase 5E findings, plus a Firefox focus fix).
+- Check that each fix closes its finding without a new defect: room.tsx closure-after-notice handling; Okey arrangement reset after a connection gap (render-time state updates); Tavla reset on connection change and the focus condition.
+- Report only meaningful defects with a concrete scenario, or say there are none. Do not modify files.

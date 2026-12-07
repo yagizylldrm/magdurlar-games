@@ -12,6 +12,7 @@ import {
 import type { z } from "zod";
 import { DomainError } from "../errors.ts";
 import type { GameLauncher } from "../games/launcher.ts";
+import type { PresencePolicy } from "./presence-policy.ts";
 
 type Tx = Prisma.TransactionClient;
 type CreateRoom = z.output<typeof CreateRoomSchema>;
@@ -52,6 +53,7 @@ export class RoomService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly games: GameLauncher,
+    private readonly presence: PresencePolicy,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -85,6 +87,7 @@ export class RoomService {
         room.capacity,
       ),
       turnOrder: room.members.map((m) => m.seat),
+      serverNow: this.presence.now().getTime(),
       members: room.members.map((m) => ({
         userId: m.userId,
         username: m.user.username ?? "",
@@ -92,6 +95,7 @@ export class RoomService {
         seat: m.seat,
         ready: m.ready,
         online: m.disconnectedAt === null,
+        reconnectDeadline: m.disconnectedAt ? this.presence.deadline(m.disconnectedAt) : null,
       })),
     };
   }
@@ -288,7 +292,7 @@ export class RoomService {
       await lockRoomById(tx, member.roomId);
       const updated = await tx.roomMember.updateMany({
         where: { userId, roomId: member.roomId },
-        data: { disconnectedAt: online ? null : new Date() },
+        data: { disconnectedAt: online ? null : this.presence.now() },
       });
       if (updated.count === 0) return null;
       await touch(tx, member.roomId);
@@ -296,12 +300,18 @@ export class RoomService {
     }, TX_OPTIONS);
   }
 
-  /** On boot nobody is connected: start a fresh reconnect grace period for every member (online or not). */
+  /**
+   * On boot nobody is connected. Members recorded as online start their grace now; members already absent keep
+   * their timestamp, so repeated restarts cannot keep an abandoned seat alive.
+   */
   async markAllDisconnected(): Promise<number> {
-    const now = new Date();
+    const now = this.presence.now();
     // Also refresh room activity so idle cleanup cannot cut the restart grace period short.
     await this.prisma.room.updateMany({ where: { status: { not: "CLOSED" } }, data: { lastActivityAt: now } });
-    const result = await this.prisma.roomMember.updateMany({ data: { disconnectedAt: now } });
+    const result = await this.prisma.roomMember.updateMany({
+      where: { disconnectedAt: null },
+      data: { disconnectedAt: now },
+    });
     return result.count;
   }
 
@@ -313,7 +323,7 @@ export class RoomService {
       const room = await lockRoomById(tx, member.roomId);
       if (room?.status !== "WAITING") return null;
       const fresh = await tx.roomMember.findUnique({ where: { userId } });
-      if (!fresh || fresh.roomId !== room.id || !fresh.disconnectedAt || fresh.disconnectedAt >= disconnectedBefore) {
+      if (!fresh || fresh.roomId !== room.id || !fresh.disconnectedAt || fresh.disconnectedAt > disconnectedBefore) {
         return null;
       }
       return this.removeMemberLocked(tx, room, userId, "expired");
@@ -341,11 +351,45 @@ export class RoomService {
 
   async findExpiredMembers(disconnectedBefore: Date): Promise<string[]> {
     const rows = await this.prisma.roomMember.findMany({
-      where: { disconnectedAt: { lt: disconnectedBefore }, room: { status: "WAITING" } },
+      where: { disconnectedAt: { lte: disconnectedBefore }, room: { status: "WAITING" } },
       select: { userId: true },
       take: 500,
     });
     return rows.map((r) => r.userId);
+  }
+
+  /** True when this room was closed because a disconnect timed out a game `userId` was playing. */
+  async wasTimedOut(roomId: string, userId: string): Promise<boolean> {
+    const session = await this.prisma.gameSession.findFirst({
+      where: {
+        roomId,
+        status: "ABORTED",
+        outcome: { path: ["reason"], equals: "disconnect_timeout" },
+        players: { array_contains: [{ userId }] },
+        room: { status: "CLOSED" },
+      },
+      select: { id: true },
+    });
+    return session !== null;
+  }
+
+  /** Members recorded as connected (the caller checks them against the live sockets). */
+  async findMembersMarkedOnline(): Promise<string[]> {
+    const rows = await this.prisma.roomMember.findMany({
+      where: { disconnectedAt: null },
+      select: { userId: true },
+    });
+    return rows.map((r) => r.userId);
+  }
+
+  /** Running games with a player whose grace has expired. */
+  async findTimedOutGames(disconnectedBefore: Date): Promise<string[]> {
+    const rows = await this.prisma.room.findMany({
+      where: { status: "IN_GAME", members: { some: { disconnectedAt: { lte: disconnectedBefore } } } },
+      select: { id: true },
+      take: 200,
+    });
+    return rows.map((r) => r.id);
   }
 
   async findIdleRooms(inactiveBefore: Date): Promise<string[]> {

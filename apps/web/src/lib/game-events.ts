@@ -68,7 +68,7 @@ function batak(p: Rec, n: Rec, out: GameEvent[]): void {
   if (num(n.handNumber) > num(p.handNumber)) out.push({ type: "round" });
   const pa = rec(p.auction);
   const na = rec(n.auction);
-  if (n.phase === "auction" && (na.highestBid !== pa.highestBid || len(na.passed) !== len(pa.passed)))
+  if (n.phase === "bidding" && (na.highestBid !== pa.highestBid || len(na.passed) !== len(pa.passed)))
     out.push({ type: "bid" });
   if (p.trump === null && n.trump !== null) out.push({ type: "trump" });
   const lt = rec(n.lastTrick);
@@ -104,6 +104,12 @@ function dama(p: Rec, n: Rec, out: GameEvent[]): void {
 }
 
 function tavla(p: Rec, n: Rec, out: GameEvent[]): void {
+  // Taking a provisional step back is silent: a checker returning to the bar is not a hit.
+  const steps = (v: Rec) => len(rec(v.draft).moves);
+  if (p.phase === "move" && n.phase === "move" && p.turn === n.turn && steps(n) < steps(p)) return;
+  // Resigning discards unconfirmed moves; the checkers going back are not game events.
+  if (typeof n.resignedBy === "number" && typeof p.resignedBy !== "number") return;
+  if (p.phase === "move" && n.phase === "gameOver") out.push({ type: "round" });
   const roll = rec(n.lastRoll);
   if (n.lastRoll !== null && JSON.stringify(n.lastRoll) !== JSON.stringify(p.lastRoll)) {
     out.push({ type: "dice", seat: typeof roll.seat === "number" ? roll.seat : null });
@@ -140,6 +146,30 @@ function okey(p: Rec, n: Rec, out: GameEvent[]): void {
   if (nt > pt || sum(arr(n.table).map((m) => len(rec(m).tiles))) > sum(arr(p.table).map((m) => len(rec(m).tiles)))) {
     out.push({ type: "meld", seat: typeof p.turn === "number" ? p.turn : 0 });
   }
+}
+
+/** The seat expected to act in a projection (chess and Dama name a colour), or null. */
+export function turnSeat(view: unknown): number | null {
+  const v = rec(view);
+  if (typeof v.turn === "number") return v.turn;
+  if (v.turn === "w") return num(v.white);
+  return v.turn === "b" ? 1 - num(v.white) : null;
+}
+
+export type TurnTransition = "gained" | "completed" | null;
+
+/** Whether this confirmed step gave the viewer the turn or ended it. Null for anything but a clean +1. */
+export function turnTransition(
+  prev: GameStateMessage | null,
+  next: GameStateMessage,
+  mySeat: number | null,
+): TurnTransition {
+  if (mySeat === null || !prev || !isCleanTransition(prev, next) || next.status !== "ACTIVE") return null;
+  const before = turnSeat(prev.view);
+  const after = turnSeat(next.view);
+  if (before === after) return null;
+  if (after === mySeat) return "gained";
+  return before === mySeat ? "completed" : null;
 }
 
 /**
@@ -185,10 +215,8 @@ export function deriveGameEvents(
       won: mySeat === null || draw || next.status === "ABORTED" ? null : winners.includes(mySeat),
     });
   } else if (mySeat !== null && next.status === "ACTIVE") {
-    const turnOf = (v: Rec) =>
-      typeof v.turn === "number" ? v.turn : v.turn === "w" ? num(v.white) : v.turn === "b" ? 1 - num(v.white) : null;
-    const before = turnOf(p);
-    const after = turnOf(n);
+    const before = turnSeat(p);
+    const after = turnSeat(n);
     if (after === mySeat && before !== mySeat) out.push({ type: "turn", mine: true });
     else if (after !== null && after !== before) out.push({ type: "turn", mine: false });
   }

@@ -10,14 +10,18 @@ import {
   damaSquare,
   damaSquareName,
 } from "@magdurlar/shared/games/dama";
-import { useMemo, useState } from "react";
-import { PieceEffects } from "@/components/game/feedback.tsx";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PieceEffects, useConfirmedEvents } from "@/components/game/feedback.tsx";
 import { ProgressMeter, ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
-import { TurnIndicator } from "../common/turn-indicator.tsx";
+import { usePrefs } from "@/lib/prefs.ts";
+import { ConfirmToggle } from "../common/confirm-toggle.tsx";
+import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import type { BoardProps } from "../common/types.ts";
+import { useResetOn } from "../common/use-reset.ts";
 import { PlayerPlate } from "../satranc/player-plate.tsx";
+import { damaStatus } from "./status.ts";
 
 type DamaView = DamaSpectatorView & Partial<Pick<DamaPlayerView, "seat">>;
 
@@ -82,26 +86,40 @@ function displayOrder(flipped: boolean): number[] {
   return order;
 }
 
-export default function DamaBoard({ message, nameOf, onAction, pending }: BoardProps) {
-  const view = isDamaView(message.view) ? message.view : null;
-  const [selection, setSelection] = useState<number[]>([]);
-  const [selectionVersion, setSelectionVersion] = useState(message.version);
-  const [confirmResign, setConfirmResign] = useState(false);
+export default function DamaBoard(props: BoardProps) {
+  const view = isDamaView(props.message.view) ? props.message.view : null;
+  if (!view) return <p className="text-secondary">Oyun durumu okunamadı.</p>;
+  return <DamaTable {...props} view={view} />;
+}
 
-  // A new projection invalidates any half-entered move.
-  if (selectionVersion !== message.version) {
-    setSelectionVersion(message.version);
+function DamaTable(props: BoardProps & { view: DamaView }) {
+  const { message, nameOf, onAction, pending, view, connected = true } = props;
+  const { confirmMoves } = usePrefs();
+  const [selection, setSelection] = useState<number[]>([]);
+  /** A complete path waiting for "Gönder" (only with the confirm preference). Never sent on its own. */
+  const [preview, setPreview] = useState<number[] | null>(null);
+  const [confirmResign, setConfirmResign] = useState(false);
+  const [confirmDraw, setConfirmDraw] = useState(false);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const captured = useConfirmedEvents(message).events.some((e) => e.type === "capture");
+
+  // A new projection, session, connection state or preference invalidates anything unsent.
+  useResetOn(`${message.gameSessionId}:${message.version}:${connected}:${confirmMoves}`, () => {
     setSelection([]);
+    setPreview(null);
     setConfirmResign(false);
-  }
+    setConfirmDraw(false);
+  });
+  useEffect(() => {
+    if (preview) statusRef.current?.focus();
+  }, [preview]);
 
   const mySeat = message.seat;
-  const live = message.status === "ACTIVE" && view !== null && view.result === null;
-  const myTurn = live && mySeat !== null && view?.turn === mySeat;
-  const myColor: DamaColor | null = mySeat === null || !view ? null : mySeat === view.white ? "white" : "black";
+  const live = message.status === "ACTIVE" && view.result === null;
+  const myTurn = live && mySeat !== null && view.turn === mySeat;
+  const myColor: DamaColor | null = mySeat === null ? null : mySeat === view.white ? "white" : "black";
   const order = useMemo(() => displayOrder(myColor === "black"), [myColor]);
-
-  if (!view) return <p className="text-secondary">Oyun durumu okunamadı.</p>;
 
   const moves: DamaLegalMove[] = myTurn ? view.legalMoves : [];
   const candidates = selection.length > 0 ? moves.filter((m) => startsWith(m.path, selection)) : [];
@@ -109,19 +127,26 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
   const targets = new Set(
     candidates.filter((m) => m.path.length > selection.length).map((m) => m.path[selection.length] as number),
   );
-  const pendingCaptures = new Set(selection.length > 1 ? damaCapturedSquares(view.board, selection) : []);
+  const shownPath = preview ?? selection;
+  const pendingCaptures = new Set(shownPath.length > 1 ? damaCapturedSquares(view.board, shownPath) : []);
   const lastPath = new Set(view.lastMove?.path ?? []);
   const lastCaptured = new Set(view.lastMove?.captured ?? []);
-  const mustCapture = (moves[0]?.captures ?? 0) > 0;
 
   const onSquare = (square: number) => {
     if (!myTurn || pending) return;
+    if (preview) {
+      // Touching the board again takes the move back and starts over from that square.
+      setPreview(null);
+      setSelection(starts.has(square) ? [square] : []);
+      return;
+    }
     if (targets.has(square)) {
       const next = [...selection, square];
       const complete = moves.find((m) => m.path.length === next.length && startsWith(m.path, next));
       if (complete) {
         setSelection([]);
-        onAction({ type: "move", path: complete.path });
+        if (confirmMoves) setPreview([...complete.path]);
+        else onAction({ type: "move", path: complete.path });
       } else {
         setSelection(next);
       }
@@ -130,6 +155,36 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
     if (selection.length === 1 && selection[0] === square) setSelection([]);
     else if (selection.length <= 1 && starts.has(square)) setSelection([square]);
   };
+
+  const submitPreview = () => {
+    if (!preview || pending) return;
+    statusRef.current?.focus();
+    setPreview(null);
+    onAction({ type: "move", path: preview });
+  };
+
+  const previewText = preview
+    ? preview.map(damaSquareName).join(pendingCaptures.size > 0 ? "×" : "–") +
+      (pendingCaptures.size > 0 ? ` (${pendingCaptures.size} taş)` : "")
+    : null;
+  // An incoming offer supersedes an open draw confirmation.
+  const askingDraw = confirmDraw && view.drawOffer === null;
+  /** Cancels the unsent move; focus returns to the square it started from. */
+  const cancelPreview = () => {
+    if (!preview) return;
+    tableRef.current?.querySelector<HTMLElement>(`[data-square="${damaSquareName(preview[0] as number)}"]`)?.focus();
+    setPreview(null);
+  };
+  const status = useGameStatus(
+    props,
+    damaStatus(view, mySeat, nameOf, {
+      preview: previewText,
+      steps: selection.length,
+      confirmDraw: askingDraw,
+      captured,
+    }),
+    live ? view.turn : null,
+  );
 
   const whiteSeat = view.white;
   const blackSeat = 1 - view.white;
@@ -164,9 +219,14 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
   };
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape cancels the unsent move; "Vazgeç" is the control.
     <div
       className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
       data-testid="dama-board"
+      ref={tableRef}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") cancelPreview();
+      }}
     >
       <div className="flex min-w-0 flex-col gap-2 short-land:contents">
         <div className="short-land:col-start-2 short-land:row-start-1">{plate(topSeat)}</div>
@@ -185,6 +245,8 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
               const piece = view.board[square] ?? null;
               const name = damaSquareName(square);
               const isSelected = selection.includes(square);
+              const previewRole = preview?.[0] === square ? "from" : preview && preview.at(-1) === square ? "to" : null;
+              const shownPiece = previewRole === "to" ? (view.board[preview?.[0] as number] ?? null) : piece;
               const isTarget = targets.has(square);
               const isStart = selection.length === 0 && starts.has(square);
               const willCapture = pendingCaptures.has(square);
@@ -193,6 +255,8 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                 isTarget ? "gidilebilir" : "",
                 isStart ? "oynanabilir" : "",
                 willCapture ? "alınacak" : "",
+                previewRole === "from" ? "gönderilmemiş hamlenin başlangıcı" : "",
+                previewRole === "to" ? "gönderilmemiş hamlenin hedefi" : "",
                 lastCaptured.has(square) ? "son hamlede alındı" : "",
               ]
                 .filter(Boolean)
@@ -208,6 +272,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                   data-legal={isTarget || isStart ? "true" : undefined}
                   data-selected={isSelected ? "true" : undefined}
                   data-captured={lastCaptured.has(square) ? "true" : undefined}
+                  data-preview={previewRole ?? undefined}
                   aria-label={`${name}, ${pieceLabel(piece)}${state ? `, ${state}` : ""}`}
                   aria-pressed={isSelected}
                   onClick={() => onSquare(square)}
@@ -228,13 +293,21 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                       className="absolute inset-[10%] rounded-full border-[3px] border-dashed border-accent"
                     />
                   ) : null}
-                  {piece ? (
+                  {previewRole === "to" ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-[4%] rounded-md border-4 border-dashed border-fg"
+                    />
+                  ) : null}
+                  {shownPiece ? (
                     <Disc
-                      color={piece.color}
-                      king={piece.king}
+                      color={shownPiece.color}
+                      king={shownPiece.king}
                       className={cn(
                         "relative size-full",
                         willCapture && "opacity-50",
+                        previewRole === "from" && "opacity-30",
+                        previewRole === "to" && "opacity-60",
                         isStart && "ring-2 ring-accent ring-offset-1 ring-offset-transparent",
                       )}
                     />
@@ -249,36 +322,55 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
           </div>
         </fieldset>
         <div className="short-land:col-start-2 short-land:row-start-2">{plate(bottomSeat)}</div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-3">
-          <span
-            className={cn(
-              "rounded-full px-3 py-1 font-medium has-[[data-testid=turn-indicator]:empty]:hidden",
-              myTurn ? "bg-accent text-canvas" : "bg-surface text-secondary",
-            )}
-          >
-            <TurnIndicator message={message} activeSeat={live ? view.turn : null} nameOf={nameOf} />
-          </span>
+        <div className="short-land:col-start-2 short-land:row-start-3">
+          <GameStatus
+            line={status}
+            headlineRef={statusRef}
+            turn={{ message, activeSeat: live ? view.turn : null, nameOf }}
+            actions={
+              preview ? (
+                <>
+                  <Button data-testid="move-submit" disabled={pending} onClick={submitPreview}>
+                    Gönder
+                  </Button>
+                  <Button variant="secondary" data-testid="move-cancel" onClick={cancelPreview}>
+                    Vazgeç
+                  </Button>
+                </>
+              ) : askingDraw ? (
+                <>
+                  <Button
+                    data-testid="dama-confirm-draw"
+                    disabled={pending}
+                    onClick={() => {
+                      setConfirmDraw(false);
+                      onAction({ type: "offerDraw" });
+                    }}
+                  >
+                    Teklif et
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    data-testid="dama-cancel-draw"
+                    onClick={() => {
+                      statusRef.current?.focus();
+                      setConfirmDraw(false);
+                    }}
+                  >
+                    Vazgeç
+                  </Button>
+                </>
+              ) : null
+            }
+          />
         </div>
-        <div
-          className="flex flex-wrap items-center gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-4"
-          data-testid="dama-status"
-          aria-live="polite"
-        >
-          {view.result ? (
-            <span>
-              {view.result.winner === null
-                ? REASON_TEXT[view.result.reason]
-                : `Kazanan: ${nameOf(view.result.winner)} (${REASON_TEXT[view.result.reason]})`}
-            </span>
-          ) : (
-            <>
-              {myTurn && mustCapture ? (
-                <span className="rounded-md bg-warning/15 px-2 py-1 font-medium text-warning">Taş almak zorunlu.</span>
-              ) : null}
-              {myTurn && selection.length > 1 ? <span>Almaya devam edin: sonraki kareyi seçin.</span> : null}
-            </>
-          )}
-        </div>
+        {view.result ? (
+          <p className="text-sm text-secondary short-land:col-start-2 short-land:row-start-4" data-testid="dama-status">
+            {view.result.winner === null
+              ? REASON_TEXT[view.result.reason]
+              : `Kazanan: ${nameOf(view.result.winner)} (${REASON_TEXT[view.result.reason]})`}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex min-w-0 flex-col gap-3 short-land:col-start-2 short-land:row-start-5">
@@ -314,8 +406,8 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
                 variant="secondary"
                 data-testid="dama-offer-draw"
                 aria-label="Beraberlik teklif et"
-                disabled={pending || view.drawOffer !== null}
-                onClick={() => onAction({ type: "offerDraw" })}
+                disabled={pending || view.drawOffer !== null || askingDraw}
+                onClick={() => setConfirmDraw(true)}
               >
                 Beraberlik teklif et
               </Button>
@@ -351,6 +443,7 @@ export default function DamaBoard({ message, nameOf, onAction, pending }: BoardP
             )}
           </div>
         ) : null}
+        {live && mySeat !== null ? <ConfirmToggle /> : null}
         <ScorePanel title="Oyun durumu" summary={`Beyaz ${count("white")} · Siyah ${count("black")}`}>
           <div className="flex flex-col gap-3 text-sm">
             <p className="tabular-nums text-secondary">

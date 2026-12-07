@@ -82,7 +82,6 @@ value_for() {
     REDIS_PASSWORD) echo "$redis_password" ;;
     BETTER_AUTH_SECRET) echo "$auth_secret" ;;
     REGISTRATION_MODE) echo open ;;
-    REGISTRATION_INVITE_CODE) echo "" ;;
     ENABLE_TEST_GAMES) echo true ;;
     DATABASE_URL) echo "postgresql://$db_user:$pg_password@127.0.0.1:$pg_port/$db_name" ;;
     REDIS_URL) echo "redis://:$redis_password@127.0.0.1:$redis_port" ;;

@@ -53,6 +53,15 @@ export function canAct(message: GameStateMessage | null): message is GameStateMe
   return message !== null && message.status === "ACTIVE";
 }
 
+/** False while the projection shown is older than the action this browser had acknowledged. */
+export function isSettled(
+  sent: { gameSessionId: string; version: number } | null,
+  message: GameStateMessage | null,
+): boolean {
+  if (!sent || !message || message.gameSessionId !== sent.gameSessionId) return true;
+  return message.version >= sent.version;
+}
+
 const synced = new WeakSet<object>();
 
 /** Marks a projection that arrived through a sync reply (not a live push): it may skip versions, so it must not play effects. */

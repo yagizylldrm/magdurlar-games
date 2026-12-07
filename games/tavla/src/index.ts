@@ -3,7 +3,8 @@
  *
  * Classic backgammon movement, Mars scoring (2 points when the loser bore off nothing), no doubling cube and
  * no triple game. A match is played to `matchPoints`. Each game opens with a single-die roll by each player
- * (ties re-roll); the higher roller then rolls both dice for the first turn. See docs/games/tavla.md.
+ * (ties re-roll); the higher roller then rolls both dice for the first turn. Checker moves are provisional
+ * until the player confirms the turn, and can be taken back until then. See docs/games/tavla.md.
  */
 import {
   ALLOWED,
@@ -24,13 +25,24 @@ import {
   type TavlaLastGame,
   type TavlaLastRoll,
   type TavlaPhase,
+  type TavlaPlayedStep,
   type TavlaPlayerView,
   type TavlaPoint,
   type TavlaSpectatorView,
   type TavlaView,
 } from "@magdurlar/shared/games/tavla";
 import { z } from "zod";
-import { applyStep, legalSteps, type Position, sameStep, stepFor } from "./rules.ts";
+import {
+  applyStep,
+  legalSteps,
+  maxDiceUsable,
+  type Position,
+  replay,
+  samePosition,
+  sameStep,
+  stepFor,
+  type TurnPosition,
+} from "./rules.ts";
 
 export * from "./rules.ts";
 
@@ -56,8 +68,21 @@ export const TavlaActionSchema: z.ZodType<TavlaAction> = z.discriminatedUnion("t
     die: DieSchema,
   }),
   z.strictObject({ type: z.literal("resign") }),
+  z.strictObject({ type: z.literal("undo") }),
+  z.strictObject({ type: z.literal("reset") }),
+  z.strictObject({ type: z.literal("confirm") }),
 ]);
 export type { TavlaAction };
+
+/**
+ * The unconfirmed turn. `start` is the committed position and dice at the beginning of the turn; the state's
+ * own board and dice always equal `start` with `moves` replayed.
+ */
+export interface TavlaDraft {
+  seat: number;
+  start: TurnPosition;
+  moves: TavlaPlayedStep[];
+}
 
 export interface TavlaState extends Position {
   config: TavlaConfig;
@@ -72,6 +97,8 @@ export interface TavlaState extends Position {
   gameNumber: number;
   lastGame: TavlaLastGame | null;
   resignedBy: number | null;
+  /** Absent in states saved before transactional turns. */
+  draft?: TavlaDraft | null;
 }
 
 /** Standard starting position: white 2×24, 5×13, 3×8, 5×6; black mirrored. */
@@ -99,6 +126,7 @@ function resetBoard(state: TavlaState): void {
   state.dice = [];
   state.lastRoll = null;
   state.openingRolls = [null, null];
+  state.draft = null;
 }
 
 function rollDie(rng: Rng): number {
@@ -109,19 +137,31 @@ function endTurn(state: TavlaState): void {
   state.dice = [];
   state.turn = 1 - state.turn;
   state.phase = "roll";
+  state.draft = null;
 }
 
-/** After dice change: end the turn when they are used up, or pass automatically when none can be played. */
-function continueTurn(state: TavlaState, events: EngineEvent[]): void {
-  if (state.dice.length === 0) {
-    endTurn(state);
-    return;
+function snapshot(state: TavlaState): TurnPosition {
+  return replay({ points: state.points, bar: state.bar, off: state.off, dice: state.dice }, state.turn, []);
+}
+
+/**
+ * The turn's draft, without mutating the state. A state with no draft (saved before transactional turns) or
+ * with one that no longer matches the board starts a new draft at the current position, so nothing played
+ * earlier can be taken back.
+ */
+function currentDraft(state: TavlaState): TavlaDraft {
+  const draft = state.draft;
+  if (draft && draft.seat === state.turn && samePosition(replay(draft.start, draft.seat, draft.moves), state)) {
+    return draft;
   }
-  if (legalSteps(state, state.turn, state.dice).length === 0) {
-    if (state.lastRoll) state.lastRoll.blocked = true;
-    events.push({ type: "turn_passed", payload: { seat: state.turn, unusedDice: [...state.dice] } });
-    endTurn(state);
-  }
+  return { seat: state.turn, start: snapshot(state), moves: [] };
+}
+
+function restore(state: TavlaState, position: TurnPosition): void {
+  state.points = position.points;
+  state.bar = position.bar;
+  state.off = position.off;
+  state.dice = position.dice;
 }
 
 function finishGame(state: TavlaState, winner: number, events: EngineEvent[]): void {
@@ -131,6 +171,7 @@ function finishGame(state: TavlaState, winner: number, events: EngineEvent[]): v
   state.score[winner] = (state.score[winner] ?? 0) + points;
   state.lastGame = { winner, points, mars };
   state.dice = [];
+  state.draft = null;
   events.push({ type: "game_won", payload: { winner, points, mars, gameNumber: state.gameNumber } });
   if ((state.score[winner] ?? 0) >= state.config.matchPoints) {
     state.phase = "matchOver";
@@ -162,6 +203,12 @@ function validateMove(state: TavlaState, seat: number, action: Extract<TavlaActi
   return ALLOWED;
 }
 
+function draftView(state: TavlaState): TavlaView["draft"] {
+  if (state.phase !== "move") return null;
+  const playable = maxDiceUsable(state, state.turn, state.dice);
+  return { moves: currentDraft(state).moves.map((m) => ({ ...m })), playable, canConfirm: playable === 0 };
+}
+
 function view(state: TavlaState, seat: number | null): TavlaView {
   const myMove = seat !== null && state.phase === "move" && state.turn === seat;
   return {
@@ -181,6 +228,7 @@ function view(state: TavlaState, seat: number | null): TavlaView {
     gameNumber: state.gameNumber,
     lastGame: state.lastGame ? { ...state.lastGame } : null,
     resignedBy: state.resignedBy,
+    draft: draftView(state),
   };
 }
 
@@ -245,12 +293,26 @@ export const tavlaGame = defineGame<TavlaConfig, TavlaState, TavlaAction, TavlaP
       return reject("ILLEGAL_ACTION", "Önce zar atmalısınız.");
     }
     if (seat !== state.turn) return reject("NOT_YOUR_TURN", "Sıra sizde değil.");
-    return validateMove(state, seat, action);
+    switch (action.type) {
+      case "move":
+        return validateMove(state, seat, action);
+      case "undo":
+      case "reset":
+        return currentDraft(state).moves.length > 0 ? ALLOWED : reject("ILLEGAL_ACTION", "Geri alınacak hamle yok.");
+      case "confirm":
+        // Every accepted step begins a maximum-length sequence, so "nothing left to play" means complete.
+        return legalSteps(state, seat, state.dice).length === 0
+          ? ALLOWED
+          : reject("ILLEGAL_ACTION", "Önce zorunlu hamlelerin tamamını oynamalısınız.");
+    }
   },
 
   apply(state, seat, action, { rng }) {
     const events: EngineEvent[] = [];
     if (action.type === "resign") {
+      // Unconfirmed moves never count.
+      if (state.phase === "move") restore(state, replay(currentDraft(state).start, seat, []));
+      state.draft = null;
       state.resignedBy = seat;
       state.phase = "matchOver";
       state.dice = [];
@@ -286,15 +348,49 @@ export const tavlaGame = defineGame<TavlaConfig, TavlaState, TavlaAction, TavlaP
       state.lastRoll = { seat, dice: [first, second], blocked: false };
       state.phase = "move";
       events.push({ type: "rolled", payload: { seat, dice: [first, second] } });
-      continueTurn(state, events);
+      if (legalSteps(state, seat, state.dice).length === 0) {
+        // Genuinely blocked: there is nothing to review, so the turn passes by itself.
+        state.lastRoll.blocked = true;
+        events.push({ type: "turn_passed", payload: { seat, unusedDice: [...state.dice] } });
+        endTurn(state);
+      } else {
+        state.draft = { seat, start: snapshot(state), moves: [] };
+      }
       return { state, events };
     }
-    const step = { from: action.from, to: action.to, die: action.die };
-    const hit = applyStep(state, seat, step);
-    state.dice.splice(state.dice.indexOf(action.die), 1);
-    events.push({ type: "moved", payload: { seat, ...step, hit } });
-    if ((state.off[seat] ?? 0) === TAVLA_CHECKERS) finishGame(state, seat, events);
-    else continueTurn(state, events);
+    const draft = currentDraft(state);
+    switch (action.type) {
+      case "move": {
+        const step = { from: action.from, to: action.to, die: action.die };
+        const hit = applyStep(state, seat, step);
+        state.dice.splice(state.dice.indexOf(action.die), 1);
+        state.draft = { ...draft, moves: [...draft.moves, { ...step, hit }] };
+        events.push({ type: "moved", payload: { seat, ...step, hit, provisional: true } });
+        break;
+      }
+      case "undo": {
+        const moves = draft.moves.slice(0, -1);
+        restore(state, replay(draft.start, seat, moves));
+        state.draft = { ...draft, moves };
+        events.push({ type: "move_undone", payload: { seat, step: draft.moves.at(-1) } });
+        break;
+      }
+      case "reset":
+        restore(state, replay(draft.start, seat, []));
+        state.draft = { ...draft, moves: [] };
+        events.push({ type: "turn_reset", payload: { seat, undone: draft.moves.length } });
+        break;
+      case "confirm":
+        if ((state.off[seat] ?? 0) === TAVLA_CHECKERS) finishGame(state, seat, events);
+        else {
+          events.push({
+            type: "turn_confirmed",
+            payload: { seat, moves: draft.moves, unusedDice: [...state.dice] },
+          });
+          endTurn(state);
+        }
+        break;
+    }
     return { state, events };
   },
 

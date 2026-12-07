@@ -113,17 +113,35 @@ test("İhaleli Batak: auction, trump and a first trick; each browser sees only i
   // Auction: the first bidder opens at 5, the others pass, only the bidder names trumps.
   const bidder = await activePlayer(players);
   await expect(bidder.page.getByTestId("bid-4")).toHaveCount(0);
-  await actAndSettle(bidder, () => bidder.page.getByRole("button", { name: "5 ihale ver" }).click());
+  await actAndSettle(bidder, () =>
+    bidder.page
+      .getByRole("button", { name: "5 ihale seç" })
+      .click()
+      .then(() => bidder.page.getByTestId("batak-confirm").click()),
+  );
   for (const p of players) await expect(p.page.getByTestId("auction-bar")).toContainText("En yüksek ihale: 5");
   for (let i = 0; i < 3; i++) {
     const next = await activePlayer(players);
     expect(next).not.toBe(bidder);
-    await actAndSettle(next, () => next.page.getByRole("button", { name: "Pas geç" }).click());
+    await actAndSettle(next, () =>
+      next.page
+        .getByRole("button", { name: "Pas seç" })
+        .click()
+        .then(() => next.page.getByTestId("batak-confirm").click()),
+    );
   }
   for (const p of players) await expect(p.page.getByTestId("batak-table")).toHaveAttribute("data-phase", "trump");
   expect(await activePlayer(players)).toBe(bidder);
   for (const p of players.filter((x) => x !== bidder)) await expect(p.page.getByTestId("trump-picker")).toHaveCount(0);
-  await actAndSettle(bidder, () => bidder.page.getByRole("button", { name: "Koz: Maça" }).click(), true);
+  await actAndSettle(
+    bidder,
+    () =>
+      bidder.page
+        .getByRole("button", { name: "Koz: Maça" })
+        .click()
+        .then(() => bidder.page.getByTestId("batak-confirm").click()),
+    true,
+  );
   for (const p of players) {
     await expect(p.page.getByTestId("batak-table")).toHaveAttribute("data-phase", "playing");
     await expect(p.page.getByTestId("batak-status")).toContainText("Koz: ♠ Maça");
@@ -204,7 +222,12 @@ test("Eşli Batak: minimum bid 7 and team labels", async ({ browser }) => {
   await expect(bidder.page.getByTestId("bid-6")).toHaveCount(0);
   await expect(bidder.page.getByTestId("bid-7")).toBeVisible();
   await expect(bidder.page.getByTestId("bid-13")).toBeVisible();
-  await actAndSettle(bidder, () => bidder.page.getByRole("button", { name: "7 ihale ver" }).click());
+  await actAndSettle(bidder, () =>
+    bidder.page
+      .getByRole("button", { name: "7 ihale seç" })
+      .click()
+      .then(() => bidder.page.getByTestId("batak-confirm").click()),
+  );
   for (const p of players) {
     await expect(p.page.getByTestId("auction-bar")).toContainText("En yüksek ihale: 7");
     await expect(p.page.getByTestId("seat-panel").first()).toContainText("Takım");

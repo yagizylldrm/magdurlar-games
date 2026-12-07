@@ -54,7 +54,26 @@ export interface TavlaConfigInput {
 export type TavlaAction =
   | { type: "roll" }
   | { type: "move"; from: TavlaFrom; to: TavlaTo; die: number }
-  | { type: "resign" };
+  | { type: "resign" }
+  /** Takes back the last provisional step of the current turn. */
+  | { type: "undo" }
+  /** Takes back every provisional step of the current turn. */
+  | { type: "reset" }
+  /** Commits the turn; only possible once no further step can be played. */
+  | { type: "confirm" };
+
+export interface TavlaPlayedStep extends TavlaStep {
+  hit: boolean;
+}
+
+/** The unconfirmed turn, identical for every viewer. */
+export interface TavlaDraftView {
+  /** Provisional steps this turn, oldest first. */
+  moves: TavlaPlayedStep[];
+  /** Number of dice that can still be played. */
+  playable: number;
+  canConfirm: boolean;
+}
 
 /** Projection sent to players and spectators (perfect information; only `seat` and `legalSteps` differ). */
 export interface TavlaView {
@@ -79,6 +98,8 @@ export interface TavlaView {
   lastGame: TavlaLastGame | null;
   /** Seat that resigned the match, if any. */
   resignedBy: number | null;
+  /** Set during a "move" turn, null otherwise. Absent when an older API sent the view. */
+  draft?: TavlaDraftView | null;
 }
 
 export type TavlaPlayerView = TavlaView;

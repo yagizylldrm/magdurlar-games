@@ -12,7 +12,14 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { audio } from "@/lib/audio.ts";
-import { deriveGameEvents, type GameEvent, soundFor } from "@/lib/game-events.ts";
+import {
+  deriveGameEvents,
+  type GameEvent,
+  isCleanTransition,
+  soundFor,
+  type TurnTransition,
+  turnTransition,
+} from "@/lib/game-events.ts";
 import { isSynced } from "@/lib/game-session.ts";
 import { prefsStore, useMotion, usePrefs } from "@/lib/prefs.ts";
 import { useSlide } from "@/lib/use-flip.ts";
@@ -24,8 +31,18 @@ interface Batch {
   token: number;
   events: readonly GameEvent[];
 }
-const FeedbackContext = createContext<{ batch: Batch; motion: boolean; reject: () => void }>({
+/** What the latest live step did. Unlike a batch it does not expire: it holds until the next version. */
+interface Confirmed {
+  key: string;
+  events: readonly GameEvent[];
+  transition: TurnTransition;
+}
+const NOTHING: Confirmed = { key: "", events: [], transition: null };
+const keyOf = (m: GameStateMessage) => `${m.gameSessionId}:${m.version}`;
+
+const FeedbackContext = createContext<{ batch: Batch; confirmed: Confirmed; motion: boolean; reject: () => void }>({
   batch: { token: 0, events: [] },
+  confirmed: NOTHING,
   motion: false,
   reject: () => {},
 });
@@ -58,6 +75,7 @@ export function FeedbackProvider({
 }) {
   const motion = useMotion();
   const [batch, setBatch] = useState<Batch>({ token: 0, events: [] });
+  const [confirmed, setConfirmed] = useState<Confirmed>(NOTHING);
   const prev = useRef<GameStateMessage | null>(null);
   const timers = useRef<number[]>([]);
   const counter = useRef(0);
@@ -87,10 +105,20 @@ export function FeedbackProvider({
       for (const t of timers.current) window.clearTimeout(t);
       timers.current = [];
       setBatch((b) => (b.events.length > 0 ? { token: b.token, events: [] } : b));
+      setConfirmed(NOTHING);
       return;
     }
     const events = deriveGameEvents(before, message, mySeat);
-    if (events.length === 0) return;
+    if (isCleanTransition(before, message)) {
+      setConfirmed({ key: keyOf(message), events, transition: turnTransition(before, message, mySeat) });
+    }
+    if (events.length === 0) {
+      // A confirmed but silent transition (a taken-back move) ends the previous effects at once.
+      if (isCleanTransition(before, message)) {
+        setBatch((b) => (b.events.length > 0 ? { token: b.token, events: [] } : b));
+      }
+      return;
+    }
     const token = ++counter.current;
     setBatch({ token, events });
     timers.current.push(
@@ -114,8 +142,17 @@ export function FeedbackProvider({
     lastError.current = actionError;
   }, [actionError]);
 
-  const value = useMemo(() => ({ batch, motion, reject: () => audio.play("error") }), [batch, motion]);
+  const value = useMemo(
+    () => ({ batch, confirmed, motion, reject: () => audio.play("error") }),
+    [batch, confirmed, motion],
+  );
   return <FeedbackContext.Provider value={value}>{children}</FeedbackContext.Provider>;
+}
+
+/** Facts about the step that produced `message`; empty after a reload or reconnect, so nothing is replayed. */
+export function useConfirmedEvents(message: GameStateMessage): Pick<Confirmed, "events" | "transition"> {
+  const { confirmed } = useContext(FeedbackContext);
+  return confirmed.key === keyOf(message) ? confirmed : NOTHING;
 }
 
 /** The newest event of `type` when effects are allowed, with a token that changes per batch (use it as a key to restart a CSS animation). */

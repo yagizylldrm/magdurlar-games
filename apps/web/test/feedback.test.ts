@@ -264,6 +264,47 @@ describe("confirmed-state transitions", () => {
   });
 });
 
+describe("tavla turn transitions", () => {
+  const v = (patch: Record<string, unknown>) => ({
+    phase: "move",
+    turn: 0,
+    dice: [1],
+    bar: [0, 0],
+    off: [0, 0],
+    gameNumber: 1,
+    lastRoll: { seat: 0, dice: [3, 1], blocked: false },
+    draft: { moves: [{ from: "bar", to: 22, die: 3, hit: false }] },
+    ...patch,
+  });
+  const none = { dice: [3, 1], draft: { moves: [] } };
+
+  test("undo and reset are silent, even when a checker returns to the bar", () => {
+    const entered = msg("tavla", 1, v({}));
+    expect(deriveGameEvents(entered, msg("tavla", 2, v({ ...none, bar: [1, 0] })), 0)).toEqual([]);
+    expect(deriveGameEvents(entered, msg("tavla", 2, v({ ...none, bar: [1, 0] })), 1)).toEqual([]);
+  });
+  test("a confirmed game win that does not end the match is announced", () => {
+    const done = msg("tavla", 1, v({ dice: [], off: [15, 0] }));
+    const over = msg("tavla", 2, v({ phase: "gameOver", dice: [], off: [15, 0], draft: null }));
+    expect(deriveGameEvents(done, over, 1).map((e) => e.type)).toEqual(["round"]);
+  });
+  test("resigning with a checker taken back to the bar is not a hit", () => {
+    const entered = msg("tavla", 1, v({ resignedBy: null }));
+    const resigned = msg("tavla", 2, v({ phase: "matchOver", dice: [], bar: [1, 0], draft: null, resignedBy: 0 }), {
+      status: "COMPLETED",
+      outcome: { winnerSeats: [1], scores: { 0: 0, 1: 0 } } as never,
+    });
+    expect(deriveGameEvents(entered, resigned, 1).map((e) => e.type)).toEqual(["end"]);
+  });
+  test("a confirmed turn gives the opponent exactly one turn notification", () => {
+    const done = msg("tavla", 1, v({ dice: [] }));
+    const next = msg("tavla", 2, v({ phase: "roll", turn: 1, dice: [], draft: null }));
+    expect(deriveGameEvents(done, next, 1)).toEqual([{ type: "turn", mine: true }]);
+    expect(soundFor(deriveGameEvents(done, next, 1))).toEqual({ main: null, turn: true });
+    expect(soundFor(deriveGameEvents(done, next, 0)).turn).toBe(false);
+  });
+});
+
 describe("sync replies", () => {
   test("a message marked as a sync reply is recognised; live pushes are not", () => {
     const live = { version: 9 };

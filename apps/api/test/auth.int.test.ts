@@ -259,19 +259,26 @@ describe("registration policy", () => {
     }
   });
 
-  test("invite mode requires the exact code", async () => {
-    const invite = await startTestServer({ REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "dostlar-2026" });
+  test("registration needs no invitation code, even with leftover invite settings", async () => {
+    const leftover = await startTestServer({ REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "dostlar-2026" });
     try {
-      const body = { username: "invited", displayName: "I", password: PASSWORD };
-      expect((await http(invite, "POST", "/api/register", { body })).status).toBe(403);
-      expect(
-        (await http(invite, "POST", "/api/register", { body: { ...body, inviteCode: "dostlar-2025" } })).status,
-      ).toBe(403);
-      expect(
-        (await http(invite, "POST", "/api/register", { body: { ...body, inviteCode: "dostlar-2026" } })).status,
-      ).toBe(201);
+      const body = { username: "open_user", displayName: "O", password: PASSWORD };
+      expect((await http(leftover, "POST", "/api/register", { body })).status).toBe(201);
+      expect((await http<{ registrationMode: string }>(leftover, "GET", "/api/config")).body.registrationMode).toBe(
+        "open",
+      );
+      // The field no longer exists in the contract.
+      const stale = await http<ErrorBody>(leftover, "POST", "/api/register", {
+        body: { ...body, username: "stale_tab", inviteCode: "dostlar-2026" },
+      });
+      expect(stale.status).toBe(400);
+      expect(stale.body.error.code).toBe("VALIDATION_ERROR");
+      const login = await http(leftover, "POST", "/api/login", {
+        body: { username: "open_user", password: PASSWORD },
+      });
+      expect(login.status).toBe(200);
     } finally {
-      await invite.stop();
+      await leftover.stop();
     }
   });
 

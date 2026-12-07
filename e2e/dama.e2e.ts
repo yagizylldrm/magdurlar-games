@@ -105,7 +105,7 @@ test("two players play Türk Daması through the UI", async ({ browser }) => {
   await square(black, "e5").click();
   await expectPiece([white, black], "e5", "b");
   await expect(white.page.getByTestId("turn-indicator")).toHaveText("Sıra sende");
-  await expect(white.page.getByTestId("dama-status")).toContainText("Taş almak zorunlu.");
+  await expect(white.page.getByTestId("game-status-text")).toHaveText("Sıra sende — Taş almak zorunlu");
   const whiteDomAfterBlack = await domBoard(white.page);
 
   // White e4×e6×e8 from the keyboard only, one landing square at a time; the man is crowned at the end.

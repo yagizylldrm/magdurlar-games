@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { loadEnv } from "../src/env.ts";
+import { deprecatedEnvWarnings, loadEnv } from "../src/env.ts";
 
 const base = {
   PUBLIC_ORIGIN: "https://games.example.test/some/path",
@@ -31,10 +31,17 @@ describe("loadEnv", () => {
     expect(() => loadEnv({ ...base, BETTER_AUTH_SECRET: "short" })).toThrow(/BETTER_AUTH_SECRET/);
   });
 
-  test("invite mode requires an invite code", () => {
-    expect(() => loadEnv({ ...base, REGISTRATION_MODE: "invite" })).toThrow(/REGISTRATION_INVITE_CODE/);
-    const env = loadEnv({ ...base, REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "abcdefgh" });
-    expect(env.REGISTRATION_MODE).toBe("invite");
+  test("leftover invite settings start with open registration and a warning per variable", () => {
+    for (const extra of [{}, { REGISTRATION_INVITE_CODE: "abcdefgh" }]) {
+      const source = { ...base, NODE_ENV: "production", REGISTRATION_MODE: "invite", ...extra };
+      expect(loadEnv(source).REGISTRATION_MODE).toBe("open");
+      const warnings = deprecatedEnvWarnings(source);
+      expect(warnings).toHaveLength(Object.keys(extra).length + 1);
+      expect(warnings.join(" ")).not.toContain("abcdefgh");
+    }
+    expect(deprecatedEnvWarnings({ ...base, REGISTRATION_MODE: "open" })).toEqual([]);
+    expect(loadEnv({ ...base, REGISTRATION_MODE: "closed" }).REGISTRATION_MODE).toBe("closed");
+    expect(() => loadEnv({ ...base, REGISTRATION_MODE: "friends" })).toThrow(/REGISTRATION_MODE/);
   });
 
   test("refuses test games and placeholder secrets in production", () => {

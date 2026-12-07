@@ -8,7 +8,7 @@ import {
   type RoomSnapshot,
   type RoomVisibility,
 } from "@magdurlar/shared";
-import { type FormEvent, Suspense, useEffect, useState } from "react";
+import { type FormEvent, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { GameArt, hasGameArt } from "@/components/art/game-art.tsx";
 import { EmptyTableArt } from "@/components/art/hero-art.tsx";
@@ -42,10 +42,17 @@ export function LobbyPage() {
   const [joinOpen, setJoinOpen] = useState(false);
 
   useSocketEvent("lobby:rooms", setRooms);
+  /** Rooms closed to this account, so a sync reply that was already on its way cannot bring one back. */
+  const gone = useRef(new Set<string>());
+  useSocketEvent("room:closed", ({ roomId }) => {
+    gone.current.add(roomId);
+    setCurrent((room) => (room?.id === roomId ? null : room));
+  });
 
   useEffect(() => {
     if (status !== "connected") return;
     let active = true;
+    gone.current.clear();
     emitAck(socket, "lobby:subscribe", {})
       .then((list) => {
         if (active) {
@@ -55,7 +62,7 @@ export function LobbyPage() {
       })
       .catch((e: unknown) => active && setListError(describeError(e)));
     emitAck(socket, "room:sync", {})
-      .then((snapshot) => active && setCurrent(snapshot))
+      .then((snapshot) => active && setCurrent(snapshot && !gone.current.has(snapshot.id) ? snapshot : null))
       .catch(() => undefined);
     return () => {
       active = false;

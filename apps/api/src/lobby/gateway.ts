@@ -3,6 +3,7 @@ import {
   EmptyPayloadSchema,
   JoinRoomSchema,
   type RoomClosedReason,
+  RoomClosureSchema,
   RoomTargetSchema,
   SetReadySchema,
   UpdateRoomSettingsSchema,
@@ -15,6 +16,7 @@ import type { KeyedQueue } from "../infra/keyed-queue.ts";
 import type { TokenBuckets } from "../infra/token-bucket.ts";
 import type { EventBinder } from "../realtime/events.ts";
 import { type AppSocket, type Realtime, userChannel } from "../realtime/server.ts";
+import type { PresencePolicy } from "./presence-policy.ts";
 import type { LeaveResult, RoomService } from "./room-service.ts";
 
 export const roomChannel = (roomId: string) => `room:${roomId}`;
@@ -26,6 +28,7 @@ export interface LobbyGatewayDeps {
   realtime: Realtime;
   sessions: SessionResolver;
   rooms: RoomService;
+  presence: PresencePolicy;
   bind: EventBinder;
   presenceQueue: KeyedQueue;
   buckets: TokenBuckets;
@@ -44,12 +47,13 @@ export class LobbyGateway {
     this.deps.realtime.onConnection((socket) => this.onConnection(socket));
   }
 
-  /** Boot tasks: fresh reconnect grace for everyone, then periodic cleanup. */
+  /** Boot tasks: record that nobody is connected, then run periodic cleanup. */
   async start(): Promise<void> {
+    this.deps.presence.markBoot();
     await this.deps.rooms.markAllDisconnected();
     this.sweepTimer = setInterval(() => {
       this.sweep().catch((error: unknown) => this.deps.log.error({ err: error }, "lobby sweep failed"));
-    }, this.deps.sweepIntervalMs ?? 15_000);
+    }, this.deps.sweepIntervalMs ?? 5_000);
     this.sweepTimer.unref();
   }
 
@@ -193,6 +197,10 @@ export class LobbyGateway {
       }),
     );
 
+    bind(socket, "room:closure", RoomClosureSchema, async ({ roomId }) =>
+      (await rooms.wasTimedOut(roomId, userId)) ? "timeout" : null,
+    );
+
     bind(socket, "lobby:subscribe", EmptyPayloadSchema, async () => {
       await socket.join(LOBBY_CHANNEL);
       return rooms.listPublic();
@@ -227,30 +235,34 @@ export class LobbyGateway {
   }
 
   /** Remove members whose reconnect grace expired and close abandoned rooms. Safe to run concurrently. */
-  async sweep(now: Date = new Date()): Promise<void> {
+  async sweep(): Promise<void> {
     if (this.sweeping) return;
     this.sweeping = true;
     try {
-      const { rooms, realtime, presenceQueue, env } = this.deps;
-      const graceCutoff = new Date(now.getTime() - env.ROOM_RECONNECT_GRACE_SEC * 1000);
-      for (const userId of await rooms.findExpiredMembers(graceCutoff)) {
-        await presenceQueue.run(userId, async () => {
-          if (realtime.isUserOnline(userId)) {
-            const changed = await rooms.setPresence(userId, true);
-            if (changed) await this.publishRoom(changed);
-            return;
-          }
-          const result = await rooms.expireMember(userId, graceCutoff);
-          if (result) await this.afterLeave(userId, result, "expired");
-        });
+      const { rooms, realtime, presenceQueue, presence, env } = this.deps;
+      const now = presence.now();
+
+      // A seat recorded as online with no socket (a lost disconnect) starts its grace now.
+      for (const userId of await rooms.findMembersMarkedOnline()) {
+        if (realtime.isUserOnline(userId)) continue;
+        await presenceQueue.run(userId, () => this.reconcilePresence(userId));
+      }
+
+      const graceCutoff = presence.expiredCutoff();
+      if (graceCutoff) {
+        await this.expireWaitingMembers(graceCutoff);
+        await this.closeTimedOutGames(graceCutoff);
       }
 
       const idleCutoff = new Date(now.getTime() - env.ROOM_IDLE_TIMEOUT_MIN * 60_000);
-      for (const roomId of await rooms.findIdleRooms(idleCutoff)) {
+      // The backstop never cuts a grace period short: it waits while any member is connected or still has time.
+      const idle = graceCutoff ? await rooms.findIdleRooms(idleCutoff) : [];
+      for (const roomId of idle) {
         const closed = await rooms.closeRoom(roomId, "idle", async (room, tx) => {
-          // Re-check under the room lock: still idle, and nobody connected.
+          // Re-check under the room lock: still idle, and nobody connected or within their grace.
           if (room.lastActivityAt >= idleCutoff) return false;
-          return (await tx.roomMember.count({ where: { roomId, disconnectedAt: null } })) === 0;
+          const holding = { OR: [{ disconnectedAt: null }, { disconnectedAt: { gt: graceCutoff as Date } }] };
+          return (await tx.roomMember.count({ where: { roomId, ...holding } })) === 0;
         });
         if (closed) {
           for (const userId of closed.userIds) this.leaveChannel(userId, roomId, "closed");
@@ -260,6 +272,41 @@ export class LobbyGateway {
       this.deps.buckets.prune(10 * 60_000);
     } finally {
       this.sweeping = false;
+    }
+  }
+
+  private async expireWaitingMembers(cutoff: Date): Promise<void> {
+    const { rooms, realtime, presenceQueue } = this.deps;
+    for (const userId of await rooms.findExpiredMembers(cutoff)) {
+      await presenceQueue.run(userId, async () => {
+        if (realtime.isUserOnline(userId)) return this.reconcilePresence(userId);
+        const result = await rooms.expireMember(userId, cutoff);
+        if (result) await this.afterLeave(userId, result, "expired");
+      });
+    }
+  }
+
+  /** A running game cannot continue without a player: abort it without a result and close the room. */
+  private async closeTimedOutGames(cutoff: Date): Promise<void> {
+    const { rooms, realtime, presenceQueue } = this.deps;
+    for (const roomId of await rooms.findTimedOutGames(cutoff)) {
+      const returned: string[] = [];
+      const closed = await rooms.closeRoom(roomId, "disconnect_timeout", async (room, tx) => {
+        if (room.status !== "IN_GAME") return false;
+        // Re-checked under the room lock, against the sockets that are live right now.
+        const expired = await tx.roomMember.findMany({
+          where: { roomId, disconnectedAt: { lte: cutoff } },
+          select: { userId: true },
+        });
+        returned.push(...expired.map((m) => m.userId).filter((userId) => realtime.isUserOnline(userId)));
+        return returned.length < expired.length;
+      });
+      if (closed) {
+        for (const userId of closed.userIds) this.leaveChannel(userId, roomId, "timeout");
+        this.scheduleLobbyBroadcast();
+      } else {
+        for (const userId of returned) await presenceQueue.run(userId, () => this.reconcilePresence(userId));
+      }
     }
   }
 }

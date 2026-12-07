@@ -23,6 +23,8 @@ export interface HandFanProps {
   size?: "md" | "lg";
   testId?: string;
   cardTestId?: string;
+  /** Reports the card selected but not yet played (two-step play), for the board's status line. */
+  onSelectionChange?: (card: CardCode | null) => void;
 }
 
 /**
@@ -42,6 +44,7 @@ export function HandFan({
   size = "md",
   testId,
   cardTestId,
+  onSelectionChange,
 }: HandFanProps) {
   const twoStep = useTwoStep();
   const listRef = useRef<HTMLUListElement>(null);
@@ -53,6 +56,10 @@ export function HandFan({
   useEffect(() => {
     if (selected !== null && (!canAct || !cards.includes(selected))) setSelected(null);
   }, [selected, canAct, cards]);
+
+  useEffect(() => {
+    onSelectionChange?.(selected);
+  }, [selected, onSelectionChange]);
 
   const isLegal = (card: CardCode) => legal === null || legal.has(card);
   const click = (card: CardCode) => {
@@ -69,7 +76,13 @@ export function HandFan({
   };
 
   return (
-    <div className="flex flex-col gap-1">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape deselects; "Vazgeç" is the control.
+    <div
+      className="flex flex-col gap-1"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setSelected(null);
+      }}
+    >
       <ul
         ref={listRef}
         aria-label={label}
@@ -111,11 +124,24 @@ export function HandFan({
         data-testid="hand-hint"
       >
         {twoStep && selected !== null ? (
-          <Button size="md" disabled={pending} onClick={confirm}>
-            Oyna: {cardLabel(selected)}
-          </Button>
+          <span className="flex gap-2">
+            <Button size="md" disabled={pending} onClick={confirm}>
+              Oyna: {cardLabel(selected)}
+            </Button>
+            <Button
+              size="md"
+              variant="ghost"
+              data-testid="hand-cancel"
+              onClick={() => {
+                listRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+                setSelected(null);
+              }}
+            >
+              Vazgeç
+            </Button>
+          </span>
         ) : canAct ? (
-          <span>{twoStep ? "Bir kart seç, sonra oyna." : "Oynamak için bir karta tıkla."}</span>
+          <span>{twoStep ? "Bir karta dokun, sonra onayla." : "Oynamak için bir karta tıkla."}</span>
         ) : null}
       </div>
     </div>

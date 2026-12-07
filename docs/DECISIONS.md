@@ -32,7 +32,7 @@ Players register with username, display name and password. Better Auth requires 
 
 ## D8 — Registration policy `open` by default (2026-12-05)
 
-`REGISTRATION_MODE=open|invite|closed`. Operator choice for Phase 1. `invite` compares a shared code in constant time.
+`REGISTRATION_MODE=open|invite|closed`. Operator choice for Phase 1. `invite` compares a shared code in constant time. Superseded by D16.
 
 ## D9 — Session storage (2026-12-05)
 
@@ -75,3 +75,21 @@ Six game packages (eight games) are merged on `feat/phase2-integration` (Pişti,
 - **İhaleli / Eşli Batak:** minimum bid 5 / 7, maximum 13; the last seat is forced to bid when everyone passes (no redeal); the bidder names trump and leads; must follow, beat and trump (under-trumping allowed when no trump can win); trump cannot be led until broken in the hand; failed contract scores −bid for the bidder and tricks for defenders; Eşli pools partners' tricks (failed: −bid to the bidder seat, 0 to the partner); random first dealer then rotation; 4/8/12 hands (default 8); ties share the win. Full list: `docs/games/batak.md`.
 - **Pişti seats:** 2 or 4 only (catalog `seatCounts`); a three-seat room is rejected.
 - **Okey / 101 Okey:** 12-13-1 allowed and 13-1-2 not; finish scoring −2 per other player with ×2 for an okey finish or seven pairs (stacking to ×4); stock exhaustion voids the hand; 101 rules are in `docs/games/okey.md`.
+
+## D15 — Tavla turns are drafts until confirmed (2026-12-07)
+
+The stored state keeps the committed turn start plus the list of provisional steps; the board fields hold the replayed result. `undo` and `reset` replay from the start, `confirm` commits. Each is an ordinary versioned action, so persistence, duplicate and stale checks, reconnect and restart need no new mechanism, and no migration. Rejected: a persisted snapshot stack (a second source of truth for at most four steps) and a client-side draft (the web cannot import the rules, and a refresh or second tab would lose it). Provisional moves are visible to the opponent: Tavla has no hidden information, and over the board you watch the checkers move. Rolling back to the previous release needs the confirm script in `docs/DEPLOYMENT.md`.
+
+## D16 — Open registration, no invitation codes (2026-12-07); supersedes D8
+
+`REGISTRATION_MODE=open|closed`, open by default; `closed` stays as an operator switch. Invitation codes are removed from the API, contract and UI. No database change: codes were never stored. A leftover `invite` value is read as `open` and logged at boot, because refusing to start would turn config drift into an outage and reading it as `closed` would silently block sign-ups. Per-IP registration limits, username uniqueness, password rules and sessions are unchanged. Private-room codes are unrelated and stay.
+
+## D17 — One 300 s disconnect grace for waiting rooms and games (2026-12-07)
+
+A seat survives 300 s without any authenticated socket of that user. After that a waiting member is removed, and a running game with such a player is aborted with no winner and its room closed. The deadline is computed from the persisted `disconnectedAt` with a 30 s floor after boot, so restarts neither extend abandoned rooms nor cut off players who are reconnecting. The cleanup worker re-checks under the room lock against live sockets. Single API instance assumed, as before. No schema change.
+
+Accepted by the product owner: cleanup may lag the deadline by up to one sweep (about 5 s), and a successful reconnect in that window wins. There is deliberately no strict cutoff that would abort a game after its player is back.
+
+## D18 — Unsent choices live in the browser (2026-12-07)
+
+Move confirmation (Satranç, Dama), Batak bid/pass/trump selection and the Okey rack undo are local presentation state: nothing is sent until the confirm button, and the server still validates every action. Move and auction choices are dropped on a new version, session or connection change. The Okey arrangement survives other players' turns; its history holds only tile order and unsent groups (at most 20 entries) per session and hand, and is pruned as soon as a tile leaves, so nothing committed can be undone. Boards stay disabled until the projection includes the last accepted action and, after a reconnect, until the game has been re-read. "Confirm moves" is a device preference, off by default. All boards share one status component with one live region. No protocol or server change.

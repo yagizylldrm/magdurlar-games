@@ -125,6 +125,31 @@ for (const [game, count] of GAMES) {
   });
 }
 
+test("tavla mid-turn: dice, turn controls and move list", async ({ browser }) => {
+  const ps = [await reg(browser, "ax_tvmid0", "Ayşe"), await reg(browser, "ax_tvmid1", "Burak")];
+  await createRoomAndStart(ps, "tavla");
+  const boards = ps.map((p) => p.page.getByTestId("tavla-board"));
+  // Opening rolls and the first roll of both dice, by whoever may roll.
+  for (let i = 0; i < 40 && (await boards[0]?.getAttribute("data-phase")) !== "move"; i++) {
+    for (const p of ps) {
+      const roll = p.page.getByTestId("tavla-roll");
+      if ((await roll.count()) > 0 && (await roll.isEnabled())) {
+        const version = await p.page.getByTestId("tavla-board").getAttribute("data-version");
+        await roll.click();
+        for (const b of boards) await expect(b).not.toHaveAttribute("data-version", version ?? "");
+        break;
+      }
+    }
+  }
+  const mover = (await ps[0]?.page.getByTestId("tavla-confirm").count()) ? ps[0] : ps[1];
+  if (!mover) throw new Error("no mover");
+  await mover.page.locator('[data-source="true"]').first().click();
+  await mover.page.locator('[data-target="true"]').first().click();
+  await expect(mover.page.getByTestId("tavla-turn-moves")).toBeVisible();
+  await mover.page.waitForTimeout(500);
+  for (const p of ps) await scan(p.page, `tavla mid-turn (${p.displayName})`);
+});
+
 test("legal-move highlighting: chess piece selected", async ({ browser }) => {
   const ps = [await reg(browser, "ax_s0", "Ayşe"), await reg(browser, "ax_s1", "Burak")];
   await createRoomAndStart(ps, "satranc");
