@@ -1,7 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import type { Prisma } from "@magdurlar/database";
 import { type Rng, SeededRng } from "@magdurlar/game-engine";
+import { initialPoints, type TavlaState, tavlaGame } from "@magdurlar/game-tavla";
 import type { GameStateMessage, RoomSnapshot } from "@magdurlar/shared";
 import type { TavlaAction, TavlaView } from "@magdurlar/shared/games/tavla";
+import { confirmPendingTavlaTurns } from "../../src/games/tavla-confirm-pending.ts";
 import { assertPrivateDelivery, type GameTable, startGame, until } from "../helpers/game-flow.ts";
 import { connectSocket, emitOk, errorCode, resetState, startTestServer, type TestContext } from "../helpers/server.ts";
 
@@ -52,6 +55,7 @@ function nextAction(table: GameTable<TavlaView>): { seat: number; action: TavlaA
     case "roll":
       return { seat: v.turn, action: { type: "roll" } };
     case "move": {
+      if (v.draft?.canConfirm) return { seat: v.turn, action: { type: "confirm" } };
       const steps = view(table, v.turn).legalSteps;
       const step = steps.find((s) => s.to === "off") ?? steps[0];
       if (!step) throw new Error("move phase without legal steps");
@@ -72,8 +76,9 @@ function assertSamePublicViews(table: GameTable<TavlaView>): void {
     expect(strip(m)).toBe(strip(other));
     // Legal-step hints go only to the seat that is moving.
     if (m.view.phase === "move") {
-      expect(m.view.legalSteps.length > 0).toBe(m.view.turn === 0);
-      expect(other.view.legalSteps.length > 0).toBe(other.view.turn === 1);
+      const open = !m.view.draft?.canConfirm;
+      expect(m.view.legalSteps.length > 0).toBe(open && m.view.turn === 0);
+      expect(other.view.legalSteps.length > 0).toBe(open && other.view.turn === 1);
     } else {
       expect(m.view.legalSteps).toEqual([]);
       expect(other.view.legalSteps).toEqual([]);
@@ -198,7 +203,8 @@ describe("tavla over the API", () => {
       const v = latest[0]?.view as TavlaView;
       const seat = v.phase === "opening" ? (v.openingRolls[0] !== null && v.openingRolls[1] === null ? 1 : 0) : v.turn;
       const step = latest[seat]?.view.legalSteps[0];
-      const action: TavlaAction = v.phase === "move" && step ? { type: "move", ...step } : { type: "roll" };
+      const action: TavlaAction =
+        v.phase !== "move" ? { type: "roll" } : step ? { type: "move", ...step } : { type: "confirm" };
       const res = await emitOk<{ version: number }>(sockets[seat] as (typeof sockets)[number], "game:action", {
         gameSessionId: latest[seat]?.gameSessionId,
         actionId: crypto.randomUUID(),
@@ -242,5 +248,184 @@ describe("tavla over the API", () => {
       for (const t of tables.splice(0)) t.close();
       await own.stop();
     }
+  });
+});
+
+/** Overwrites the stored game state; bumping the version makes the API reload it. */
+async function craft(table: GameTable<TavlaView>, patch: (state: TavlaState) => TavlaState): Promise<number> {
+  const row = await ctx.prisma.gameSession.findUniqueOrThrow({ where: { id: table.gameSessionId } });
+  const state = patch(structuredClone(row.state) as unknown as TavlaState);
+  const version = row.version + 1;
+  await ctx.prisma.gameSession.update({
+    where: { id: row.id },
+    data: { state: state as unknown as Prisma.InputJsonValue, version },
+  });
+  for (const s of table.seats) s.latest = await table.sync(s.seat);
+  return version;
+}
+
+/** Seat 0 to move from the opening position with a 3 and a 1. */
+const mover = (state: TavlaState): TavlaState => ({
+  ...state,
+  phase: "move",
+  turn: 0,
+  dice: [3, 1],
+  openingRolls: [3, 1],
+  lastRoll: { seat: 0, dice: [3, 1], blocked: false },
+  draft: undefined,
+});
+
+/** Seat 0 has one checker left on point 1. */
+const lastChecker = (state: TavlaState): TavlaState => {
+  const points = initialPoints().map(() => ({ owner: null as number | null, count: 0 }));
+  points[0] = { owner: 0, count: 1 };
+  points[19] = { owner: 1, count: 15 };
+  return { ...mover(state), points, bar: [0, 0], off: [14, 0] };
+};
+
+const first = { type: "move", from: 13, to: 10, die: 3 } as const;
+const second = { type: "move", from: 8, to: 7, die: 1 } as const;
+const board = (v: TavlaView) => ({ points: v.points, bar: v.bar, off: v.off, dice: v.dice });
+
+describe("tavla transactional turns over the API", () => {
+  test("undo, reset and confirm are versioned actions seen alike by both players", async () => {
+    const table = await start();
+    let version = await craft(table, mover);
+    const startBoard = board(view(table));
+    for (const action of [first, { type: "undo" }, first, second, { type: "reset" }, first, second]) {
+      expect(await table.actOk(0, action)).toBe(++version);
+    }
+    expect(view(table, 1).draft).toEqual(view(table, 0).draft as never);
+    expect(view(table, 1).turn).toBe(0);
+    expect(view(table, 1).draft?.canConfirm).toBe(true);
+    expect(view(table, 1).legalSteps).toEqual([]);
+    expect(errorCode(await table.act(1, { type: "roll" }))).toBe("NOT_YOUR_TURN");
+    await table.actOk(0, { type: "reset" });
+    expect(board(view(table, 1))).toEqual(startBoard);
+    await table.actOk(0, first);
+    await table.actOk(0, second);
+    await table.actOk(0, { type: "confirm" });
+    for (const seat of [0, 1]) expect(view(table, seat)).toMatchObject({ phase: "roll", turn: 1, draft: null });
+    assertPrivateDelivery(table);
+    assertSamePublicViews(table);
+  });
+
+  test("invalid, duplicate and stale turn actions change nothing", async () => {
+    const table = await start();
+    await craft(table, mover);
+    await table.actOk(0, first);
+    let before = table.version();
+    expect(errorCode(await table.act(0, { type: "confirm" }))).toBe("ILLEGAL_ACTION");
+    for (const type of ["undo", "reset", "confirm"]) {
+      expect(errorCode(await table.act(1, { type }))).toBe("NOT_YOUR_TURN");
+    }
+    expect(errorCode(await table.act(0, { type: "undo", board: [] }))).toBe("VALIDATION_ERROR");
+    expect(errorCode(await table.act(0, { type: "undo" }, { expectedVersion: before - 1 }))).toBe("STALE_VERSION");
+    expect(table.version()).toBe(before);
+
+    await table.actOk(0, second);
+    const actionId = crypto.randomUUID();
+    const sent = table.version();
+    expect((await table.act(0, { type: "undo" }, { actionId })).ok).toBe(true);
+    await table.waitForVersion(sent + 1);
+    expect(errorCode(await table.act(0, { type: "undo" }, { actionId }))).toBe("DUPLICATE_ACTION");
+    expect((await table.sync(0))?.version).toBe(sent + 1);
+
+    await table.actOk(0, second);
+    await table.actOk(0, { type: "confirm" });
+    before = table.version();
+    expect(errorCode(await table.act(0, { type: "undo" }))).toBe("NOT_YOUR_TURN");
+    expect(errorCode(await table.act(1, { type: "undo" }))).toBe("ILLEGAL_ACTION");
+    expect(table.version()).toBe(before);
+  });
+
+  test("the final checker completes the match only on confirm", async () => {
+    const table = await start({ matchPoints: 1 });
+    await craft(table, lastChecker);
+    await table.actOk(0, { type: "move", from: 1, to: "off", die: 3 });
+    expect(table.seats[1]?.latest).toMatchObject({ status: "ACTIVE", outcome: null });
+    const room = () => ctx.prisma.room.findUniqueOrThrow({ where: { id: table.room.id } });
+    expect((await room()).status).toBe("IN_GAME");
+    await table.actOk(0, { type: "confirm" });
+    for (const s of table.seats) {
+      expect(s.latest).toMatchObject({ status: "COMPLETED", outcome: { winnerSeats: [0], reason: "match" } });
+    }
+    expect((await room()).status).toBe("WAITING");
+  });
+
+  test("refresh, a second tab and a restart keep the unconfirmed turn", async () => {
+    const table = await start();
+    await craft(table, mover);
+    const startBoard = board(view(table));
+    const tab = await connectSocket(ctx, table.seats[0]?.user.cookie as string);
+    const tabPushes: GameStateMessage<TavlaView>[] = [];
+    tab.on("game:state", (m) => tabPushes.push(m as GameStateMessage<TavlaView>));
+    await table.actOk(0, first);
+    await until(() => tabPushes.some((m) => m.version === table.version()));
+    expect(tabPushes.at(-1)?.view).toEqual(view(table, 0));
+    tab.close();
+    const before = table.seats[0]?.latest as GameStateMessage<TavlaView>;
+    table.close();
+
+    const restarted = await startTestServer();
+    const socket = await connectSocket(restarted, table.seats[0]?.user.cookie as string);
+    try {
+      const synced = await emitOk<GameStateMessage<TavlaView>>(socket, "game:sync", {});
+      expect(synced.view).toEqual(before.view);
+      await emitOk(socket, "game:action", {
+        gameSessionId: synced.gameSessionId,
+        actionId: crypto.randomUUID(),
+        expectedVersion: synced.version,
+        action: { type: "undo" },
+      });
+      const after = await emitOk<GameStateMessage<TavlaView>>(socket, "game:sync", {});
+      expect(after.version).toBe(synced.version + 1);
+      expect(board(after.view)).toEqual(startBoard);
+    } finally {
+      socket.close();
+      await restarted.stop();
+    }
+  });
+
+  test("a game saved mid-turn before drafts existed can be continued and undone", async () => {
+    const table = await start();
+    await craft(table, (state) => {
+      const legacy = { ...mover(state), dice: [1] };
+      delete legacy.draft;
+      return legacy;
+    });
+    const startBoard = board(view(table));
+    expect(view(table).draft).toEqual({ moves: [], playable: 1, canConfirm: false });
+    expect(errorCode(await table.act(0, { type: "undo" }))).toBe("ILLEGAL_ACTION");
+    await table.actOk(0, second);
+    await table.actOk(0, { type: "undo" });
+    expect(board(view(table))).toEqual(startBoard);
+  });
+
+  test("rollback script confirms only completed turns", async () => {
+    const complete = await start();
+    await craft(complete, mover);
+    await complete.actOk(0, first);
+    await complete.actOk(0, second);
+    const open = await start();
+    await craft(open, mover);
+    await open.actOk(0, first);
+    const finishing = await start({ matchPoints: 1 });
+    await craft(finishing, lastChecker);
+    await finishing.actOk(0, { type: "move", from: 1, to: "off", die: 3 });
+
+    const row = (t: GameTable<TavlaView>) =>
+      ctx.prisma.gameSession.findUniqueOrThrow({ where: { id: t.gameSessionId } });
+    const versions = [(await row(complete)).version, (await row(open)).version, (await row(finishing)).version];
+    const confirmed = await confirmPendingTavlaTurns(ctx.prisma, tavlaGame);
+    expect(confirmed.sort()).toEqual([complete.gameSessionId, finishing.gameSessionId].sort());
+
+    expect(await row(complete)).toMatchObject({ version: (versions[0] as number) + 1, status: "ACTIVE" });
+    expect((await row(complete)).state).toMatchObject({ phase: "roll", turn: 1 });
+    expect((await row(open)).version).toBe(versions[1] as number);
+    expect(await row(finishing)).toMatchObject({ version: (versions[2] as number) + 1, status: "COMPLETED" });
+    const room = await ctx.prisma.room.findUniqueOrThrow({ where: { id: finishing.room.id } });
+    expect(room.status).toBe("WAITING");
+    expect(await confirmPendingTavlaTurns(ctx.prisma, tavlaGame)).toEqual([]);
   });
 });
