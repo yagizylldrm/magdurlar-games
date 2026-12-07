@@ -9,11 +9,12 @@ import {
   tavlaPlaceLabel,
 } from "@magdurlar/shared/games/tavla";
 import { RotateCcw, Undo2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { useFx, useFxToken } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
+import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import { TurnIndicator } from "../common/turn-indicator.tsx";
 import type { BoardProps } from "../common/types.ts";
 import { PlayerPlate } from "../satranc/player-plate.tsx";
@@ -217,7 +218,33 @@ function pips(view: TavlaView, seat: number): number {
   return total;
 }
 
-export default function TavlaBoard({ message, nameOf, onAction, pending }: BoardProps) {
+/** Tavla's own wording with the shared connection, absent-player and finished-turn notes beside it. */
+function TurnStatus({
+  board,
+  text,
+  needsMe,
+  activeSeat,
+  headlineRef,
+}: {
+  board: BoardProps;
+  text: string;
+  needsMe: boolean;
+  activeSeat: number | null;
+  headlineRef: Ref<HTMLParagraphElement>;
+}) {
+  const line = useGameStatus({ ...board, sending: false }, { kind: needsMe ? "mine" : "opponent", text }, activeSeat);
+  return (
+    <GameStatus
+      line={line}
+      headline={text}
+      headlineTestId="tavla-status"
+      headlineRef={headlineRef}
+      className="short-land:py-1"
+    />
+  );
+}
+
+export default function TavlaBoard({ message, nameOf, onAction, pending, sending, connected }: BoardProps) {
   const [selected, setSelected] = useState<TavlaFrom | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -526,20 +553,13 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 short-land:col-start-2 short-land:row-start-1 short-land:gap-y-1 lg:col-start-2 lg:row-start-1">
-          <p
-            ref={statusRegion}
-            tabIndex={-1}
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            data-testid="tavla-status"
-            className={cn(
-              "w-full rounded-lg border bg-surface px-3 py-2 text-center text-sm font-semibold sm:text-base short-land:py-1 short-land:text-sm",
-              needsMe ? "border-accent text-fg" : "border-line text-secondary",
-            )}
-          >
-            {tavlaStatus(view, me, live, nameOf)}
-          </p>
+          <TurnStatus
+            board={{ message, nameOf, onAction, pending, sending, connected }}
+            text={tavlaStatus(view, me, live, nameOf)}
+            needsMe={needsMe}
+            activeSeat={turnSeat}
+            headlineRef={statusRegion}
+          />
           {view.phase === "move" ? (
             <div
               className="flex min-h-16 flex-wrap items-center gap-2.5 rounded-lg bg-surface px-3 py-2 max-sm:min-h-12 max-sm:gap-1.5 max-sm:py-1 short-land:min-h-12 short-land:gap-1.5 short-land:py-1"
@@ -636,6 +656,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
           >
             <TurnIndicator message={message} activeSeat={turnSeat} nameOf={nameOf} announce={false} />
           </span>
+          {sending ? <span data-testid="tavla-sending">Gönderiliyor…</span> : null}
           {me !== null && live && selected !== null ? (
             <span>Seçili: {tavlaPlaceLabel(selected)}. Yeşil haneye dokunun.</span>
           ) : me !== null && live && myMove && view.legalSteps.length > 0 ? (

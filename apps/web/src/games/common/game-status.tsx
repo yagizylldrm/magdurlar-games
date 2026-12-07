@@ -45,8 +45,13 @@ export function GameStatus({
   className?: string;
 }) {
   const turnFx = useFx("turn");
-  const overlaid = headline !== undefined && (line.kind === "offline" || line.kind === "peerOffline");
-  const detail = headline === undefined ? line.detail : overlaid ? line.text : null;
+  const overlay =
+    line.kind === "offline" || line.kind === "peerOffline"
+      ? line.text
+      : line.kind === "completed"
+        ? "Turun tamamlandı."
+        : null;
+  const detail = headline === undefined ? line.detail : overlay;
   return (
     <div
       data-testid="game-status"
