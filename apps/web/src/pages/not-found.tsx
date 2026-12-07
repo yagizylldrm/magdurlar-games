@@ -1,14 +1,17 @@
 import { Link } from "react-router";
+import { EmptyTableArt } from "@/components/art/hero-art.tsx";
+import { buttonVariants } from "@/components/ui/button.tsx";
 import { usePageTitle } from "@/lib/page-title.ts";
 
 export function NotFoundPage() {
   usePageTitle("Sayfa bulunamadı");
   return (
-    <div className="flex flex-col items-start gap-4">
-      <p className="font-mono text-sm text-brass-300">404</p>
-      <h1 className="font-display text-3xl text-cream-50">Bu masa boş.</h1>
-      <p className="text-cream-300">Aradığın sayfa yok ya da taşınmış.</p>
-      <Link to="/" className="text-brass-300 underline underline-offset-4">
+    <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-8 text-center">
+      <EmptyTableArt className="w-56" />
+      <p className="tabular-nums text-sm font-medium text-accent">404</p>
+      <h1 className="text-4xl font-black tracking-tight">Bu masa boş.</h1>
+      <p className="text-secondary">Aradığın sayfa yok ya da taşınmış.</p>
+      <Link to="/" className={buttonVariants({ size: "lg", className: "mt-2" })}>
         Ana sayfaya dön
       </Link>
     </div>

@@ -1,0 +1,5 @@
+# Track B (Board) · requests to Integration
+
+1. **Seat strip.** The board games now draw their own player plates (name, colour, turn, captured pieces or pip count), so the room's `PlayerStrip` beside the board duplicates names and turn. The plates do **not** show connection state or `data-testid="seat"` (BoardProps carries only `nameOf`). Either pass presence into `BoardProps` (for example `online(seat): boolean`) so the boards can add a `PresenceDot` and the seat attributes, or keep a slim strip for presence only. Once the strip is gone the board column gains 288 px; the boards already cap their size by viewport height, so no board change is needed.
+2. **Shared plate.** `games/satranc/player-plate.tsx` (used by all three board games) is a local copy of the `PlayerSeat` idea for boards. Fold it into `PlayerSeat` (a `trailing` slot and a `swatch` slot) if you prefer one component.
+3. **e2e coupling.** `e2e/dama.e2e.ts` asserts the Tailwind class `bg-danger/20` on a captured square; the board keeps that class for it. Prefer asserting `data-captured`.

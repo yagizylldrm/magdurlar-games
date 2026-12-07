@@ -16,5 +16,11 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Chromium by default; `E2E_BROWSERS=chromium,firefox,webkit` adds the others (cross-browser check, docs/reviews/ui6.md).
+  projects: (process.env.E2E_BROWSERS ?? "chromium").split(",").map((name) => ({
+    name,
+    use: {
+      ...devices[name === "firefox" ? "Desktop Firefox" : name === "webkit" ? "Desktop Safari" : "Desktop Chrome"],
+    },
+  })),
 });

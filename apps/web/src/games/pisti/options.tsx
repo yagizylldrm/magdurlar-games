@@ -1,6 +1,6 @@
 import { PISTI_TARGET_SCORES, type PistiConfigInput, type PistiTargetScore } from "@magdurlar/shared/games/pisti";
 import { useId } from "react";
-import { inputClass } from "@/components/ui/field.tsx";
+import { Checkbox, selectClass } from "@/components/ui/field.tsx";
 import type { OptionsProps } from "../common/types.ts";
 
 function isTarget(value: unknown): value is PistiTargetScore {
@@ -21,14 +21,14 @@ export default function PistiOptions({ capacity, value, onChange, disabled }: Op
 
   return (
     <fieldset className="flex flex-col gap-3" disabled={disabled} data-testid="pisti-options">
-      <legend className="text-sm font-medium text-cream-100">Pişti ayarları</legend>
+      <legend className="text-sm font-medium text-fg">Pişti ayarları</legend>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-target`} className="text-sm text-cream-100">
+        <label htmlFor={`${id}-target`} className="text-sm text-fg">
           Bitiş puanı
         </label>
         <select
           id={`${id}-target`}
-          className={inputClass}
+          className={selectClass}
           value={targetScore}
           onChange={(e) => {
             const n = Number(e.target.value);
@@ -43,17 +43,13 @@ export default function PistiOptions({ capacity, value, onChange, disabled }: Op
         </select>
       </div>
       {capacity === 4 ? (
-        <label className="flex items-center gap-2 text-sm text-cream-100">
-          <input
-            type="checkbox"
-            className="size-4 accent-brass-400"
-            checked={partners}
-            onChange={(e) => emit({ partners: e.target.checked })}
-          />
-          Eşli oyna (karşılıklı oturanlar ortak)
-        </label>
+        <Checkbox
+          checked={partners}
+          onChange={(e) => emit({ partners: e.target.checked })}
+          label="Eşli oyna (karşılıklı oturanlar ortak)"
+        />
       ) : (
-        <p className="text-xs text-cream-500">Pişti 2 veya 4 kişiyle oynanır.</p>
+        <p className="text-xs text-muted">Pişti 2 veya 4 kişiyle oynanır.</p>
       )}
     </fieldset>
   );

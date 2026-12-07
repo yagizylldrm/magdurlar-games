@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { GameStateMessage } from "@magdurlar/shared";
-import { canAct, newerGame, tableMode } from "../src/lib/game-session.ts";
+import { canAct, isEarlyPush, newerGame, tableMode } from "../src/lib/game-session.ts";
 
 function msg(overrides: Partial<GameStateMessage> = {}): GameStateMessage {
   return {
@@ -77,5 +77,15 @@ describe("canAct", () => {
     expect(canAct(completed)).toBe(false);
     expect(canAct(msg({ status: "ABORTED" }))).toBe(false);
     expect(canAct(null)).toBe(false);
+  });
+});
+
+describe("isEarlyPush", () => {
+  test("a push is early while no table is shown and the room names no session", () => {
+    expect(isEarlyPush(null, null)).toBe(true);
+  });
+  test("a push is live once the room names a session or a table is already shown", () => {
+    expect(isEarlyPush(null, "s1")).toBe(false);
+    expect(isEarlyPush(msg({ gameSessionId: "s1" }), null)).toBe(false);
   });
 });

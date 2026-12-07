@@ -1,6 +1,7 @@
 import type { GameStateMessage } from "@magdurlar/shared";
 import {
   isSatrancView,
+  pieceColor,
   pieceLabel,
   promotionLabel,
   RESULT_LABELS,
@@ -12,20 +13,87 @@ import {
   squareIndex,
   squareName,
 } from "@magdurlar/shared/games/satranc";
-import { type JSX, useEffect, useId, useRef, useState } from "react";
+import { type JSX, useEffect, useState } from "react";
+import { PieceEffects } from "@/components/game/feedback.tsx";
+import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { Dialog } from "@/components/ui/dialog.tsx";
 import { cn } from "@/lib/cn.ts";
 import { TurnIndicator } from "../common/turn-indicator.tsx";
 import type { BoardProps } from "../common/types.ts";
-import { PieceIcon } from "./pieces.tsx";
+import { PieceDefs, PieceIcon } from "./pieces.tsx";
+import { PlayerPlate } from "./player-plate.tsx";
 
 export default function SatrancBoard(props: BoardProps): JSX.Element {
   const view = props.message.view;
-  if (!isSatrancView(view)) return <p className="text-cream-300">Satranç masası yüklenemedi.</p>;
+  if (!isSatrancView(view)) return <p className="text-secondary">Satranç masası yüklenemedi.</p>;
   return <ChessTable {...props} view={view} />;
 }
 
 type Confirm = "resign" | "draw" | null;
+
+/** Board artwork colours. Fixed (not theme tokens) so piece contrast never depends on the theme. */
+const BOARD_VARS = {
+  "--sq-light": "#e6d8bb",
+  "--sq-dark": "#5e7f9d",
+  "--sq-frame": "#2b3d50",
+} as React.CSSProperties;
+
+const START_COUNT: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+const CAPTURE_ORDER = ["q", "r", "b", "n", "p"] as const;
+
+/** Pieces of `color` that are off the board, derived from the position and the promotions in the history. */
+function capturedOf(view: SatrancPublicView, color: "w" | "b"): string[] {
+  const onBoard: Record<string, number> = {};
+  for (const piece of view.board) {
+    if (piece && pieceColor(piece) === color) {
+      const t = piece.toLowerCase();
+      onBoard[t] = (onBoard[t] ?? 0) + 1;
+    }
+  }
+  const promoted: Record<string, number> = {};
+  view.history.forEach((entry, i) => {
+    const mover = i % 2 === 0 ? "w" : "b";
+    const m = entry.san.match(/=([QRBN])/);
+    if (m && mover === color) {
+      const t = (m[1] ?? "").toLowerCase();
+      promoted[t] = (promoted[t] ?? 0) + 1;
+      // The pawn that promoted left the board without being captured.
+      promoted.p = (promoted.p ?? 0) - 1;
+    }
+  });
+  const out: string[] = [];
+  for (const t of CAPTURE_ORDER) {
+    const missing = (START_COUNT[t] ?? 0) + (promoted[t] ?? 0) - (onBoard[t] ?? 0);
+    for (let i = 0; i < missing; i++) out.push(t);
+  }
+  return out;
+}
+
+function Captured({ pieces, color, advantage }: { pieces: string[]; color: "w" | "b"; advantage: number }) {
+  if (pieces.length === 0) return null;
+  const groups = CAPTURE_ORDER.map((t) => [t, pieces.filter((p) => p === t).length] as const).filter(([, n]) => n > 0);
+  return (
+    <span className="flex shrink-0 items-center gap-1.5" data-testid="captured">
+      <span className="sr-only">
+        Alınan taşlar:{" "}
+        {groups.map(([t, n]) => `${n} ${pieceLabel((color === "w" ? t.toUpperCase() : t) as SatrancPiece)}`).join(", ")}
+      </span>
+      <span aria-hidden="true" className="flex items-center gap-1">
+        {groups.map(([t, n]) => (
+          <span key={t} className="flex items-center rounded-md bg-(--sq-dark) px-0.5" style={BOARD_VARS}>
+            <span className="inline-block size-5">
+              <PieceIcon piece={(color === "w" ? t.toUpperCase() : t) as SatrancPiece} />
+            </span>
+            {n > 1 ? <span className="pr-0.5 text-[0.65rem] font-bold tabular-nums text-paper">{n}</span> : null}
+          </span>
+        ))}
+      </span>
+      {advantage > 0 ? <span className="text-xs font-medium tabular-nums text-secondary">+{advantage}</span> : null}
+    </span>
+  );
+}
 
 function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & { view: SatrancPublicView }) {
   const mySeat = message.seat;
@@ -89,81 +157,143 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
   const top = flipped ? view.white : 1 - view.white;
   const bottom = 1 - top;
 
+  const material = (color: "w" | "b") =>
+    view.board.reduce(
+      (n, piece) => (piece && pieceColor(piece) === color ? n + (VALUE[piece.toLowerCase()] ?? 0) : n),
+      0,
+    );
+  const capturedBy = (seat: number) => {
+    // Pieces of the opponent's colour that this seat took; the badge compares material on the board, so promotions count.
+    const color = seat === view.white ? "b" : "w";
+    const own = color === "w" ? "b" : "w";
+    return { pieces: capturedOf(view, color), color, advantage: Math.max(0, material(own) - material(color)) } as const;
+  };
+
+  const plate = (seat: number, testId: string) => {
+    const taken = capturedBy(seat);
+    return (
+      <PlayerPlate
+        testId={testId}
+        name={nameOf(seat)}
+        seat={seat}
+        isSelf={seat === mySeat}
+        isTurn={activeSeat === seat}
+        swatch={
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "inline-block size-3 rounded-full border border-paper-edge",
+                seat === view.white ? "bg-paper" : "bg-ink",
+              )}
+            />
+            {seat === view.white ? "Beyaz" : "Siyah"}
+          </span>
+        }
+        trailing={<Captured pieces={taken.pieces} color={taken.color} advantage={taken.advantage} />}
+      />
+    );
+  };
+
   return (
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-start" data-testid="satranc-table">
-      <div className="flex w-full max-w-lg flex-col gap-2">
-        <div className="flex items-center justify-between text-sm text-cream-300">
-          <PlayerLabel seat={top} white={view.white} nameOf={nameOf} mySeat={mySeat} active={activeSeat === top} />
-          <TurnIndicator message={message} activeSeat={activeSeat} nameOf={nameOf} />
-        </div>
-        <section
-          className="grid aspect-square w-full grid-cols-8 overflow-hidden rounded-md border border-line"
-          data-testid="chess-board"
-          data-orientation={flipped ? "black" : "white"}
-          aria-label="Satranç tahtası"
+    <div
+      className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
+      data-testid="satranc-table"
+    >
+      <PieceDefs />
+      <div className="flex min-w-0 flex-col gap-2 short-land:contents">
+        <div className="short-land:col-start-2 short-land:row-start-1">{plate(top, "chess-player")}</div>
+        <div
+          className="short-land:col-start-1 short-land:row-span-6 short-land:row-start-1 short-land:max-w-[min(100%,calc(100svh-5rem))] mx-auto w-full max-w-[min(100%,calc(100svh-18rem))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--sq-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
+          style={BOARD_VARS}
         >
-          {order.map((index) => {
-            const piece = view.board[index] ?? null;
-            const name = squareName(index);
-            const dark = ((index & 7) + (index >> 3)) % 2 === 0;
-            const isTarget = targets.has(index);
-            const label = [
-              name,
-              piece ? pieceLabel(piece) : "boş",
-              selected === index ? "seçili" : "",
-              isTarget ? "hamle yapılabilir" : "",
-            ]
-              .filter(Boolean)
-              .join(", ");
-            return (
-              <button
-                key={name}
-                type="button"
-                data-testid="square"
-                data-square={name}
-                data-piece={piece ?? ""}
-                aria-label={label}
-                aria-pressed={selected === index}
-                disabled={!myTurn || pending || (!movable.has(index) && !isTarget)}
-                onClick={() => clickSquare(index)}
-                className={cn(
-                  "relative flex aspect-square items-center justify-center p-[6%] disabled:cursor-default motion-safe:transition-colors",
-                  dark ? "bg-felt-600" : "bg-cream-300",
-                  last.includes(index) && (dark ? "bg-brass-500" : "bg-brass-300"),
-                  index === checkedKing && "bg-danger-500",
-                  selected === index && "ring-4 ring-inset ring-brass-400",
-                )}
-              >
-                {piece ? <PieceIcon piece={piece} /> : null}
-                {isTarget ? (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "absolute rounded-full bg-felt-950/40",
-                      piece ? "inset-1 bg-transparent ring-4 ring-felt-950/40" : "size-1/4",
-                    )}
-                  />
-                ) : null}
-                <Coordinates index={index} flipped={flipped} dark={dark} />
-              </button>
-            );
-          })}
-        </section>
-        <div className="flex items-center justify-between text-sm text-cream-300">
-          <PlayerLabel
-            seat={bottom}
-            white={view.white}
-            nameOf={nameOf}
-            mySeat={mySeat}
-            active={activeSeat === bottom}
-          />
-          {view.check && live ? <span className="font-medium text-danger-300">Şah!</span> : null}
+          <section
+            className="grid aspect-square w-full grid-cols-8 overflow-hidden rounded-md"
+            data-testid="chess-board"
+            data-orientation={flipped ? "black" : "white"}
+            aria-label="Satranç tahtası"
+          >
+            <PieceEffects />
+            {order.map((index) => {
+              const piece = view.board[index] ?? null;
+              const name = squareName(index);
+              const dark = ((index & 7) + (index >> 3)) % 2 === 0;
+              const isTarget = targets.has(index);
+              const isLast = last.includes(index);
+              const label = [
+                name,
+                piece ? pieceLabel(piece) : "boş",
+                selected === index ? "seçili" : "",
+                isTarget ? "hamle yapılabilir" : "",
+              ]
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  data-testid="square"
+                  data-square={name}
+                  data-piece={piece ?? ""}
+                  data-legal={isTarget ? "true" : undefined}
+                  data-selected={selected === index ? "true" : undefined}
+                  data-last={isLast ? "true" : undefined}
+                  data-check={index === checkedKing ? "true" : undefined}
+                  aria-label={label}
+                  aria-pressed={selected === index}
+                  disabled={!myTurn || pending || (!movable.has(index) && !isTarget)}
+                  onClick={() => clickSquare(index)}
+                  className={cn(
+                    "relative flex aspect-square items-center justify-center p-[5%] disabled:cursor-default enabled:cursor-pointer focus-visible:z-10 focus-visible:outline-offset-[-3px]",
+                    dark ? "bg-(--sq-dark)" : "bg-(--sq-light)",
+                  )}
+                >
+                  {isLast ? <span aria-hidden="true" className="absolute inset-0 bg-accent/45" /> : null}
+                  {index === checkedKing ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-[radial-gradient(circle,var(--color-check)_0%,var(--color-check)_35%,transparent_75%)]"
+                    />
+                  ) : null}
+                  {selected === index ? (
+                    <span aria-hidden="true" className="absolute inset-0 bg-accent/60 ring-4 ring-inset ring-fg" />
+                  ) : null}
+                  {piece ? <PieceIcon piece={piece} className="relative" /> : null}
+                  {isTarget ? (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "absolute rounded-full",
+                        piece ? "inset-[3%] ring-[5px] ring-ink/55" : "size-[28%] bg-ink/50 ring-2 ring-paper/70",
+                      )}
+                    />
+                  ) : null}
+                  <Coordinates index={index} flipped={flipped} dark={dark} />
+                </button>
+              );
+            })}
+          </section>
         </div>
-        <ResultBanner message={message} view={view} nameOf={nameOf} />
+        <div className="short-land:col-start-2 short-land:row-start-2">{plate(bottom, "chess-player")}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-3">
+          <span
+            className={cn(
+              "rounded-full px-3 py-1 font-medium has-[[data-testid=turn-indicator]:empty]:hidden",
+              myTurn ? "bg-accent text-canvas" : "bg-surface text-secondary",
+            )}
+          >
+            <TurnIndicator message={message} activeSeat={activeSeat} nameOf={nameOf} />
+          </span>
+          {view.check && live ? (
+            <span className="rounded-md bg-check px-2 py-0.5 text-sm font-semibold text-paper">Şah!</span>
+          ) : null}
+        </div>
+        <div className="short-land:col-start-2 short-land:row-start-4 short-land:empty:hidden">
+          <ResultBanner message={message} view={view} nameOf={nameOf} />
+        </div>
       </div>
 
-      <div className="flex w-full flex-col gap-4 lg:max-w-xs">
-        <MoveList view={view} />
+      <div className="flex min-w-0 flex-col gap-3 short-land:col-start-2 short-land:row-start-5">
         {mySeat !== null && live ? (
           <Controls
             view={view}
@@ -175,6 +305,7 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
             onAction={onAction}
           />
         ) : null}
+        <MoveList view={view} />
       </div>
 
       {promotion ? (
@@ -192,42 +323,24 @@ function ChessTable({ message, nameOf, onAction, pending, view }: BoardProps & {
   );
 }
 
-function PlayerLabel({
-  seat,
-  white,
-  nameOf,
-  mySeat,
-  active,
-}: {
-  seat: number;
-  white: number;
-  nameOf: (seat: number) => string;
-  mySeat: number | null;
-  active: boolean;
-}) {
-  return (
-    <span className={active ? "font-medium text-brass-300" : "text-cream-100"} data-testid="chess-player">
-      {seat === white ? "Beyaz" : "Siyah"}: {nameOf(seat)}
-      {seat === mySeat ? " (sen)" : ""}
-    </span>
-  );
-}
-
 function Coordinates({ index, flipped, dark }: { index: number; flipped: boolean; dark: boolean }) {
   const file = index & 7;
   const rank = index >> 3;
   const showFile = rank === (flipped ? 7 : 0);
   const showRank = file === (flipped ? 7 : 0);
-  const tone = dark ? "text-cream-300" : "text-felt-700";
+  const tone = dark ? "text-paper" : "text-ink-soft";
   return (
     <>
       {showRank ? (
-        <span aria-hidden="true" className={cn("absolute top-0.5 left-1 text-[0.6rem] font-medium", tone)}>
+        <span aria-hidden="true" className={cn("absolute top-0.5 left-1 text-[0.65rem] font-bold leading-none", tone)}>
           {rank + 1}
         </span>
       ) : null}
       {showFile ? (
-        <span aria-hidden="true" className={cn("absolute right-1 bottom-0.5 text-[0.6rem] font-medium", tone)}>
+        <span
+          aria-hidden="true"
+          className={cn("absolute right-1 bottom-0.5 text-[0.65rem] font-bold leading-none", tone)}
+        >
           {"abcdefgh"[file]}
         </span>
       ) : null}
@@ -245,22 +358,25 @@ function MoveList({ view }: { view: SatrancPublicView }) {
       if (row) row.black = entry.san;
     }
   });
+  const lastSan = view.history.at(-1)?.san;
+  const wide = typeof window !== "undefined" && window.matchMedia?.("(min-width: 1280px)").matches === true;
   return (
-    <section className="rounded-lg border border-line bg-felt-950 p-3" aria-labelledby="satranc-hamleler">
-      <h3 id="satranc-hamleler" className="text-sm text-cream-500">
-        Hamleler
-      </h3>
-      <ol className="mt-2 max-h-64 overflow-y-auto font-mono text-sm" data-testid="move-list">
-        {rows.length === 0 ? <li className="text-cream-500">Henüz hamle yok.</li> : null}
+    <ScorePanel title="Hamleler" summary={lastSan ? `Son hamle: ${lastSan}` : undefined} defaultOpen={wide}>
+      <ol className="max-h-64 overflow-y-auto tabular-nums text-sm" data-testid="move-list">
+        {rows.length === 0 ? <li className="text-muted">Henüz hamle yok.</li> : null}
         {rows.map((row) => (
-          <li key={row.no} className="grid grid-cols-[2.5rem_1fr_1fr] gap-1 text-cream-100" data-testid="move-row">
-            <span className="text-cream-500">{row.no}.</span>
+          <li
+            key={row.no}
+            className="grid grid-cols-[2.5rem_1fr_1fr] gap-1 tabular-nums text-fg"
+            data-testid="move-row"
+          >
+            <span className="text-muted">{row.no}.</span>
             <span>{row.white}</span>
             <span>{row.black ?? ""}</span>
           </li>
         ))}
       </ol>
-    </section>
+    </ScorePanel>
   );
 }
 
@@ -289,56 +405,48 @@ function Controls({
   // A draw confirmation opened before an offer arrived is no longer valid once one is pending.
   const step: Confirm = confirm === "draw" && offerBy !== null ? null : confirm;
   return (
-    <section
-      className="flex flex-col gap-3 rounded-lg border border-line bg-felt-900 p-3"
-      aria-label="Oyun kontrolleri"
-    >
+    <section className="flex flex-col gap-3" aria-label="Oyun kontrolleri">
       {offerBy !== null && offerBy !== mySeat ? (
-        <div className="flex flex-col gap-2" data-testid="draw-offer">
-          <p className="text-sm text-cream-100">{nameOf(offerBy)} beraberlik teklif ediyor.</p>
+        <div className="flex flex-col gap-2 rounded-lg bg-surface p-3 ring-2 ring-accent" data-testid="draw-offer">
+          <p className="text-sm text-fg">{nameOf(offerBy)} beraberlik teklif ediyor.</p>
           <div className="flex gap-2">
-            <Button size="sm" disabled={pending} onClick={() => send({ type: "respondDraw", accept: true })}>
+            <Button disabled={pending} onClick={() => send({ type: "respondDraw", accept: true })}>
               Kabul et
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={pending}
-              onClick={() => send({ type: "respondDraw", accept: false })}
-            >
+            <Button variant="secondary" disabled={pending} onClick={() => send({ type: "respondDraw", accept: false })}>
               Reddet
             </Button>
           </div>
         </div>
       ) : null}
-      {offerBy === mySeat ? <p className="text-sm text-cream-300">Beraberlik teklifin yanıt bekliyor.</p> : null}
+      {offerBy === mySeat ? <p className="text-sm text-secondary">Beraberlik teklifin yanıt bekliyor.</p> : null}
 
       {step === null ? (
         <div className="flex flex-wrap gap-2">
           {offerBy === null ? (
-            <Button size="sm" variant="secondary" disabled={pending} onClick={() => setConfirm("draw")}>
+            <Button variant="secondary" disabled={pending} onClick={() => setConfirm("draw")}>
               Beraberlik teklif et
             </Button>
           ) : null}
-          <Button size="sm" variant="danger" disabled={pending} onClick={() => setConfirm("resign")}>
+          <Button variant="danger" disabled={pending} onClick={() => setConfirm("resign")}>
             Teslim ol
           </Button>
         </div>
       ) : (
-        <fieldset className="flex flex-col gap-2" data-testid="confirm">
-          <legend className="text-sm text-cream-100">
+        <fieldset className="flex flex-col gap-2 rounded-lg bg-surface p-3" data-testid="confirm">
+          <legend className="sr-only">Onay</legend>
+          <p className="text-sm text-fg">
             {step === "resign" ? "Teslim olmak istediğine emin misin?" : "Rakibine beraberlik teklif edilsin mi?"}
-          </legend>
+          </p>
           <div className="flex gap-2">
             <Button
-              size="sm"
               variant={step === "resign" ? "danger" : "primary"}
               disabled={pending}
               onClick={() => send(step === "resign" ? { type: "resign" } : { type: "offerDraw" })}
             >
               {step === "resign" ? "Evet, teslim ol" : "Teklif et"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
+            <Button variant="ghost" onClick={() => setConfirm(null)}>
               Vazgeç
             </Button>
           </div>
@@ -359,50 +467,40 @@ function PromotionDialog({
   onPick: (p: SatrancPromotion) => void;
   onCancel: () => void;
 }) {
-  const titleId = useId();
-  const first = useRef<HTMLButtonElement>(null);
+  // The shared native <dialog> traps focus and handles Escape; focus goes back to the square the move started from.
   useEffect(() => {
-    first.current?.focus();
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (opener?.isConnected) opener.focus();
+    };
   }, []);
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-felt-950/70 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        data-testid="promotion-dialog"
-        className="flex flex-col gap-3 rounded-lg border border-line bg-felt-800 p-4"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onCancel();
-        }}
-      >
-        <h3 id={titleId} className="text-cream-50">
-          Piyon hangi taşa terfi etsin?
-        </h3>
-        <div className="flex gap-2">
+    <Dialog open onClose={onCancel} title="Piyon hangi taşa terfi etsin?">
+      <div data-testid="promotion-dialog" className="flex flex-col gap-3">
+        <div className="grid grid-cols-4 gap-2" style={BOARD_VARS}>
           {SATRANC_PROMOTIONS.map((p, i) => {
             const piece = (color === "w" ? p.toUpperCase() : p) as SatrancPiece;
             return (
               <button
                 key={p}
-                ref={i === 0 ? first : undefined}
                 type="button"
+                data-autofocus={i === 0 ? "" : undefined}
                 disabled={pending}
                 aria-label={`${promotionLabel(p)} seç`}
                 data-testid={`promote-${p}`}
                 onClick={() => onPick(p)}
-                className="flex size-16 flex-col items-center justify-center rounded-md border border-line bg-cream-300 p-1 hover:bg-brass-300"
+                className="aspect-square min-h-16 rounded-lg bg-(--sq-light) p-1.5 hover:bg-accent focus-visible:outline-offset-2"
               >
                 <PieceIcon piece={piece} />
               </button>
             );
           })}
         </div>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel}>
           Vazgeç
         </Button>
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -428,7 +526,7 @@ function ResultBanner({
       role="status"
       data-testid="chess-result"
       data-reason={reason}
-      className="rounded-md border border-brass-500/60 bg-felt-800 px-3 py-2 text-cream-50"
+      className="rounded-md border border-accent/60 bg-surface px-3 py-2 text-fg"
     >
       {text}
     </p>

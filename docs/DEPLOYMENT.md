@@ -4,7 +4,7 @@
 
 ## Before deploying
 
-- [ ] PR from `feat/phase2-integration` reviewed and merged to `main` by a human; CI green.
+- [ ] The Phase 4 release (`feat/phase4-ui-1b`, which contains Phase 2) reviewed and merged to `main` by a human; CI green. Phase 4 adds no migrations but does add two fields to the room snapshot (`teams`, `turnOrder`), so web and API are deployed and rolled back together; see `docs/phase4/RELEASE.md` for the release summary, beta checklist and rollback steps.
 - [ ] Production `.env` (never committed): `NODE_ENV=production`, `ENABLE_TEST_GAMES=false`, `PUBLIC_ORIGIN=https://<public host>`, strong unique `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `BETTER_AUTH_SECRET` (`openssl rand -hex 32`), `REGISTRATION_MODE` chosen deliberately, `HTTP_PORT` for the loopback listener.
 - [ ] The `REGISTER_RATE_LIMIT_MAX` override stays unset (the API refuses to raise it in production).
 - [ ] Back up the Postgres volume before the first migration run.
@@ -27,4 +27,4 @@
 - [ ] `GET /api/games` lists exactly eight available games and no `fixture` (the smoke test asserts this on the production-configured stack).
 - [ ] Register two accounts, play one hand of one game, check each browser sees only its own cards.
 - [ ] Restart the api container once while a room is open: players keep their seats and the open tab reconnects.
-- [ ] Rollback plan: previous image tag plus the database backup.
+- [ ] Rollback plan: the previous release commit/image tag (Phase 4 changes no data; roll back web and API together, because the Phase 4 API adds `teams`/`turnOrder` to the room snapshot and the Phase 4 web tolerates, but is not designed for, an older API), plus the database backup for data issues.

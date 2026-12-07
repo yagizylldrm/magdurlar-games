@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { GameCard } from "@/components/game-card.tsx";
+import { buttonVariants } from "@/components/ui/button.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
 import { useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
@@ -8,18 +9,15 @@ export function GamesPage() {
   usePageTitle("Oyunlar");
   const games = useGames();
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-2">
-        <h1 className="font-display text-3xl text-cream-50">Oyunlar</h1>
-        <p className="max-w-2xl text-cream-300">
-          “Yakında” işaretli oyunlar için oda kurup arkadaşlarını toplayabilirsin; kurallar tamamlandığında aynı odadan
-          başlatabileceksin.
-        </p>
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-3xl">Oyunlar</h1>
+        <p className="max-w-2xl text-secondary">Bir oyun seç, masayı kur, kodu arkadaşlarınla paylaş.</p>
       </div>
       {games.isPending ? <Spinner /> : null}
       {games.isError ? <Notice tone="error">Oyun listesi yüklenemedi.</Notice> : null}
       {games.data ? (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4">
           {games.data.map((game) => (
             <li key={game.id}>
               <GameCard
@@ -27,9 +25,10 @@ export function GamesPage() {
                 action={
                   <Link
                     to={`/lobi?oyun=${encodeURIComponent(game.id)}`}
-                    className="inline-flex h-9 items-center justify-center rounded-md border border-line bg-felt-700 px-3 text-sm font-medium text-cream-50 hover:bg-felt-600"
+                    aria-label={`${game.name} için oda kur`}
+                    className={buttonVariants({ variant: "secondary", size: "sm", className: "w-full" })}
                   >
-                    {game.name} için oda kur
+                    Oda kur
                   </Link>
                 }
               />

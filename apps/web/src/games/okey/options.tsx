@@ -1,6 +1,6 @@
 import { OKEY_STARTING_POINTS, OKEY101_HANDS } from "@magdurlar/shared/games/okey";
 import { useId } from "react";
-import { inputClass } from "@/components/ui/field.tsx";
+import { Checkbox, selectClass } from "@/components/ui/field.tsx";
 import type { OptionsProps } from "../common/types.ts";
 
 const DEFAULT_STARTING_POINTS = 20;
@@ -17,12 +17,12 @@ export default function OkeyOptions({ gameId, value, onChange, disabled }: Optio
     const startingPoints = pick(OKEY_STARTING_POINTS, value.startingPoints, DEFAULT_STARTING_POINTS);
     return (
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${id}-points`} className="text-sm font-medium text-cream-100">
+        <label htmlFor={`${id}-points`} className="text-sm font-medium text-fg">
           Başlangıç puanı
         </label>
         <select
           id={`${id}-points`}
-          className={inputClass}
+          className={selectClass}
           value={startingPoints}
           disabled={disabled}
           onChange={(e) => onChange({ startingPoints: Number(e.target.value) })}
@@ -41,24 +41,19 @@ export default function OkeyOptions({ gameId, value, onChange, disabled }: Optio
     const hands = pick(OKEY101_HANDS, value.hands, DEFAULT_HANDS);
     return (
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-2.5 text-sm">
-          <input
-            id={`${id}-pairs`}
-            type="checkbox"
-            checked={pairs}
-            disabled={disabled}
-            onChange={(e) => onChange({ pairs: e.target.checked, hands })}
-            className="accent-brass-400"
-          />
-          <label htmlFor={`${id}-pairs`}>Eşli (karşılıklı ortak)</label>
-        </div>
+        <Checkbox
+          checked={pairs}
+          disabled={disabled}
+          onChange={(e) => onChange({ pairs: e.target.checked, hands })}
+          label="Eşli (karşılıklı ortak)"
+        />
         <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-hands`} className="text-sm font-medium text-cream-100">
+          <label htmlFor={`${id}-hands`} className="text-sm font-medium text-fg">
             El sayısı
           </label>
           <select
             id={`${id}-hands`}
-            className={inputClass}
+            className={selectClass}
             value={hands}
             disabled={disabled}
             onChange={(e) => onChange({ pairs, hands: Number(e.target.value) })}

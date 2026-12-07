@@ -78,6 +78,13 @@ export class RoomService {
       status: room.status,
       version: room.version,
       gameSessionId: room.games[0]?.id ?? null,
+      teams: this.games.teamPlan(
+        room.gameId,
+        room.config,
+        room.members.map((m) => m.seat),
+        room.capacity,
+      ),
+      turnOrder: room.members.map((m) => m.seat),
       members: room.members.map((m) => ({
         userId: m.userId,
         username: m.user.username ?? "",

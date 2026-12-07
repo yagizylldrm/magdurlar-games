@@ -87,6 +87,13 @@ export interface RoomSnapshot {
   version: number;
   members: RoomMemberView[];
   gameSessionId: string | null;
+  /**
+   * Public team of every room seat (index = room seat, length = capacity), exactly as the game would assign
+   * teams if it started now; null where the game has no teams or the seat is empty. Seat numbers only, no game state.
+   */
+  teams: (number | null)[];
+  /** Room seats of the current members in the order turns pass (the game numbers its seats in this order). */
+  turnOrder: number[];
 }
 
 export interface RoomListItem {

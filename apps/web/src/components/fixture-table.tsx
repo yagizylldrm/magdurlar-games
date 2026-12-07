@@ -6,7 +6,7 @@ import { Button } from "./ui/button.tsx";
  * Client-side shape of the test fixture game's player view. Declared here on purpose:
  * apps/web never imports game packages.
  */
-interface FixtureView {
+export interface FixtureView {
   phase: "bidding" | "playing" | "complete";
   round: number;
   rounds: number;
@@ -23,12 +23,6 @@ interface FixtureView {
   } | null;
   contract: { seat: number; bid: number } | null;
   hand?: number[];
-}
-
-export function isFixtureView(view: unknown): view is FixtureView {
-  if (typeof view !== "object" || view === null) return false;
-  const v = view as Record<string, unknown>;
-  return typeof v.phase === "string" && Array.isArray(v.handCounts) && Array.isArray(v.scores);
 }
 
 export function FixtureTable({
@@ -54,7 +48,7 @@ export function FixtureTable({
 
   return (
     <div className="flex flex-col gap-5" data-testid="fixture-table">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-cream-300">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
         <span>
           El {view.round}/{view.rounds} ·{" "}
           {view.phase === "bidding" ? "İhale" : view.phase === "playing" ? "Oyun" : "Bitti"}
@@ -67,32 +61,32 @@ export function FixtureTable({
           <li
             // biome-ignore lint/suspicious/noArrayIndexKey: seats are positional and stable
             key={seat}
-            className="flex items-center justify-between rounded-md border border-line bg-felt-900 px-3 py-2 text-sm"
+            className="flex items-center justify-between rounded-md border border-line bg-canvas px-3 py-2 text-sm"
             aria-current={activeSeat === seat ? "true" : undefined}
           >
-            <span className={activeSeat === seat ? "font-medium text-brass-300" : "text-cream-100"}>
+            <span className={activeSeat === seat ? "font-medium text-accent" : "text-fg"}>
               {nameOf(seat)}
               {seat === mySeat ? " (sen)" : ""}
             </span>
-            <span className="text-cream-500">
+            <span className="text-muted">
               {count} kart · {view.tricksWon[seat] ?? 0} el · {view.scores[seat] ?? 0} puan
             </span>
           </li>
         ))}
       </ul>
 
-      <div className="rounded-lg border border-line bg-felt-950 p-4">
-        <h3 className="text-sm text-cream-500">Ortadaki kartlar</h3>
+      <div className="rounded-lg border border-line bg-canvas p-4">
+        <h3 className="text-sm text-muted">Ortadaki kartlar</h3>
         <ul className="mt-2 flex min-h-12 flex-wrap gap-2">
           {view.trick.map((t) => (
-            <li key={`${t.seat}-${t.card}`} className="rounded border border-line bg-felt-800 px-3 py-2 text-sm">
-              <span className="font-mono text-cream-50">{t.card}</span>
-              <span className="ml-2 text-cream-500">{nameOf(t.seat)}</span>
+            <li key={`${t.seat}-${t.card}`} className="rounded border border-line bg-surface px-3 py-2 text-sm">
+              <span className="tabular-nums text-fg">{t.card}</span>
+              <span className="ml-2 text-muted">{nameOf(t.seat)}</span>
             </li>
           ))}
         </ul>
         {view.contract ? (
-          <p className="mt-2 text-xs text-cream-500">
+          <p className="mt-2 text-xs text-muted">
             Kontrat: {nameOf(view.contract.seat)} · {view.contract.bid}
           </p>
         ) : null}
@@ -100,13 +94,13 @@ export function FixtureTable({
 
       {mySeat !== null ? (
         <div className="flex flex-col gap-3">
-          <h3 className="text-sm text-cream-500">Elindeki kartlar</h3>
+          <h3 className="text-sm text-muted">Elindeki kartlar</h3>
           <ul className="flex flex-wrap gap-2" data-testid="my-hand">
             {hand.map((card) => (
               <li key={card}>
                 <Button
                   variant="secondary"
-                  className="h-14 w-12 font-mono text-base"
+                  className="h-14 w-12 tabular-nums text-base"
                   disabled={!myTurn || view.phase !== "playing" || pending}
                   onClick={() => onAction({ type: "play", card })}
                   aria-label={`Kart ${card} oyna`}

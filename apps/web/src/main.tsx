@@ -37,6 +37,10 @@ const router = createBrowserRouter([
       },
     ],
   },
+  // Local-only design-system showcase; stripped from production builds.
+  ...(import.meta.env.DEV
+    ? [{ path: "tasarim", lazy: async () => ({ Component: (await import("./pages/design.tsx")).DesignPage }) }]
+    : []),
   { Component: PublicLayout, children: [{ path: "*", Component: NotFoundPage }] },
 ]);
 

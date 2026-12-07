@@ -1,4 +1,5 @@
 {
   "extends": "@magdurlar/config/tsconfig.node.json",
+  "compilerOptions": { "lib": ["ES2024", "DOM"] },
   "include": ["./**/*.ts", "../src/lib/game-session.ts"]
 }

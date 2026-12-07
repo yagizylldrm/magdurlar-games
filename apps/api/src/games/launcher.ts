@@ -24,6 +24,11 @@ export interface GameLauncher {
   /** True when a server implementation is registered and the game can be started. */
   isAvailable(gameId: string): boolean;
   listGames(): GameListItem[];
+  /**
+   * Public team of each room seat (index = seat, length = capacity) as the game would assign them if started
+   * now; null for no team or an empty seat. Never reads game state.
+   */
+  teamPlan(gameId: string, config: unknown, memberSeats: readonly number[], capacity: number): (number | null)[];
   /** Validate and normalize rule options for storage on the room; throws VALIDATION_ERROR. */
   normalizeConfig(gameId: string, raw: Record<string, unknown> | undefined): Prisma.InputJsonValue;
   start(

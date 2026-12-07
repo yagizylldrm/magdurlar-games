@@ -1,6 +1,6 @@
 import { BATAK_DEFAULT_HANDS, BATAK_HAND_OPTIONS } from "@magdurlar/shared/games/batak";
 import { useId } from "react";
-import { inputClass } from "@/components/ui/field.tsx";
+import { selectClass } from "@/components/ui/field.tsx";
 import type { OptionsProps } from "../common/types.ts";
 
 /** Room options for İhaleli and Eşli Batak: how many hands the game lasts. Emits only `hands`. */
@@ -14,7 +14,7 @@ export default function BatakOptions({ value, onChange, disabled }: OptionsProps
       </label>
       <select
         id={id}
-        className={inputClass}
+        className={selectClass}
         value={current}
         disabled={disabled}
         onChange={(e) => onChange({ hands: Number(e.target.value) })}

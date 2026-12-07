@@ -63,13 +63,32 @@ export async function register(browser: Browser, base: string, displayName: stri
   const page = await context.newPage();
   const capture = captureRealtime(page);
   const username = `${base}_${suffix}`;
-  await page.goto("/kayit");
-  await page.getByLabel("Kullanıcı adı").fill(username);
-  await page.getByLabel("Görünen ad").fill(displayName);
-  await page.getByLabel("Şifre").fill(PASSWORD);
-  await page.getByRole("button", { name: "Hesap oluştur" }).click();
-  await expect(page).toHaveURL(/\/lobi$/);
-  const me = await page.request.get("/api/me");
+  // The API enforces a per-IP request budget (300/min); a long suite from one machine can brush against it, so
+  // a refused sign-up or session lookup is retried after the window has moved on instead of failing the test.
+  for (let attempt = 0; ; attempt++) {
+    await page.goto("/kayit");
+    await page.getByLabel("Kullanıcı adı").fill(username);
+    await page.getByLabel("Görünen ad").fill(displayName);
+    await page.getByLabel("Şifre").fill(PASSWORD);
+    await page.getByRole("button", { name: "Hesap oluştur" }).click();
+    try {
+      await expect(page).toHaveURL(/\/lobi$/, { timeout: 20_000 });
+      break;
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      // A slow browser may have signed up already: only retry the sign-up when there is no session yet.
+      if ((await page.request.get("/api/me")).ok()) {
+        await page.goto("/lobi");
+        break;
+      }
+      await page.waitForTimeout(15_000);
+    }
+  }
+  let me = await page.request.get("/api/me");
+  for (let attempt = 0; me.status() === 429 && attempt < 4; attempt++) {
+    await page.waitForTimeout(10_000);
+    me = await page.request.get("/api/me");
+  }
   expect(me.ok()).toBe(true);
   const userId = ((await me.json()) as { user: { id: string } }).user.id;
   return { context, page, username, displayName, userId, capture };
@@ -92,6 +111,7 @@ export async function createRoomAndStart(
   const [owner, ...guests] = players;
   if (!owner) throw new Error("no players");
   await owner.page.goto("/lobi");
+  await owner.page.getByRole("button", { name: "Masa kur", exact: true }).click();
   await owner.page.getByLabel("Oyun").selectOption(gameId);
   await owner.page.getByLabel("Masa adı").fill(options.roomName ?? `${gameId} masası`);
   await owner.page.getByLabel("Özel").check();
@@ -103,6 +123,7 @@ export async function createRoomAndStart(
   const code = (await owner.page.getByTestId("room-code").textContent())?.trim() ?? "";
   for (const guest of guests) {
     await guest.page.goto("/lobi");
+    await guest.page.getByRole("button", { name: "Kodla katıl" }).click();
     await guest.page.getByLabel("Oda kodu").fill(code);
     await guest.page.getByRole("button", { name: "Masaya otur" }).click();
     await expect(guest.page).toHaveURL(new RegExp(`/oda/${code}$`));

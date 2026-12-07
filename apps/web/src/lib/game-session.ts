@@ -17,6 +17,16 @@ export function newerGame(
 }
 
 /**
+ * A live push that would be a room page's first projection while the room names no session yet. It is held back
+ * (see `useGame`) instead of shown: pushes carry no room id, so one that belongs to the room the player just left
+ * must not become the table of a fresh room, while the opening projection of a game that is just starting may
+ * arrive before the room snapshot that names its session and is applied as soon as that snapshot confirms it.
+ */
+export function isEarlyPush(prev: GameStateMessage | null, activeSessionId: string | null): boolean {
+  return prev === null && activeSessionId === null;
+}
+
+/**
  * How the room page shows the game table:
  * - "live": the current game is running; the board accepts actions.
  * - "finished": the last game this player took part in has ended (completed or aborted) and no new game
@@ -41,4 +51,16 @@ export function tableMode(
 /** Actions may only be sent for a running game. */
 export function canAct(message: GameStateMessage | null): message is GameStateMessage {
   return message !== null && message.status === "ACTIVE";
+}
+
+const synced = new WeakSet<object>();
+
+/** Marks a projection that arrived through a sync reply (not a live push): it may skip versions, so it must not play effects. */
+export function markSynced<T extends object>(message: T): T {
+  synced.add(message);
+  return message;
+}
+
+export function isSynced(message: object | null): boolean {
+  return message !== null && synced.has(message);
 }

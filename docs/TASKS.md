@@ -75,3 +75,40 @@
 - [x] F merge (6e57a70); all eight games available
 - [x] CP3 full suite, final Codex review (6 findings fixed in 106a400, `docs/reviews/cp3.md`), D14 record, README/ARCHITECTURE/SECURITY/DEPLOYMENT docs
 - [ ] PR to `main` open; human review and merge; deployment (see `docs/DEPLOYMENT.md`)
+
+## Phase 4 UI/UX overhaul
+
+- [x] UI-0 audit, UI-1a tokens, UI-1b brand and design system, UI-2 public pages, UI-3 navigation/lobby/waiting rooms (all approved)
+- [x] UI-3 refinements: table previews per game family, lobby filters/empty state/occupancy, select chevron
+- [x] Room contract: public `teams` and `turnOrder` (integration-tested)
+- [x] UI-4 shared gameplay foundations (header, seats, score panel, result, stage, play states)
+- [x] Three track worktrees prepared (A cards, B boards, C tiles); specs in `docs/phase4/TRACKS.md`
+- [ ] Launch tracks A, B, C (not started); each: implementation → verification → report
+- [ ] Integration: merge tracks, drop `PlayerStrip` where boards draw their own seats, full suite, Codex review at the milestone, human review
+
+## Phase 4 — UI-4 integration
+
+- [x] Merge tracks A (cards), B (boards), C (tiles) with separate merge commits
+- [x] Seat presence context, drop redundant player strip, unified result/rematch block, one resignation wording
+- [x] Safe-area viewport, scrollable dialogs, mobile Okey/101 and card-table compaction, landscape layout for Tavla/Satranç/Dama
+- [x] Real 101 Okey E2E and phone card-confirm E2E
+- [x] Verification (unit, integration, typecheck, build + leak, e2e 22/22, smoke) and one Codex High review (2 high, fixed)
+- [x] Approval of UI-4 (conditional, 4142c4d)
+
+## Phase 4 — UI-5 gameplay feel
+
+- [x] Motion tokens, prefs (sound, volume, turn sound, motion, vibration), synthesized audio, confirmed-transition events
+- [x] Effects for cards, boards and tiles; phone 101 meld disclosure; 101 opening cue
+- [x] Profile panel and in-game mute control
+- [x] Unit tests, E2E (feedback, 390×520 gameplay), Codex High review (4 findings fixed)
+- [x] Approval of UI-5 (123fa8e)
+
+## Phase 4 — UI-6 release gate
+
+- [x] Axe accessibility gate (14 real states, WCAG 2.2 AA) and fixes (dialog focus restore in WebKit, scroll-padding, promotion dialog)
+- [x] Responsive sweep (6 viewports × 8 games), Firefox/WebKit runs, lab performance, security and production-surface audit
+- [x] Codex High release review (5 medium) and one follow-up (1 high), all fixed
+- [x] Final verification, release docs (`docs/reviews/ui6.md`, `docs/phase4/RELEASE.md`)
+- [x] Approval of UI-6
+- [x] Final verification on the final revision, fixture chunk inspection, review-base correction, final Codex High review (1 high, fixed)
+- [ ] Human decision: push, PR, merge, deploy (not done)
