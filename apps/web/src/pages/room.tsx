@@ -17,6 +17,7 @@ import { GameResult } from "@/components/game/game-result.tsx";
 import { GameStage } from "@/components/game/game-stage.tsx";
 import { PlayerStrip } from "@/components/game/player-seat.tsx";
 import { PresenceProvider } from "@/components/game/presence.tsx";
+import { ReconnectNotice } from "@/components/room/reconnect-notice.tsx";
 import { WaitingTable } from "@/components/room/waiting-table.tsx";
 import { useImmersive } from "@/components/shell-context.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -50,6 +51,7 @@ const CLOSED_TEXT: Record<string, string> = {
   closed: "Masa kapandı.",
   expired: "Bağlantın uzun süre koptuğu için masadan çıkarıldın.",
   removed: "Masadan çıkarıldın.",
+  timeout: "Bağlantı süresi dolduğu için masa kapatıldı.",
 };
 
 const LOST_TEXT = {
@@ -75,6 +77,8 @@ export function RoomPage() {
   const [synced, setSynced] = useState(false);
   const [rejoinBusy, setRejoinBusy] = useState(false);
   const hadSeat = useRef(false);
+  /** The seat was last seen in a running game. */
+  const wasInGame = useRef(false);
   /** Set when this account leaves a room (e.g. in another tab) while this page is still attaching. */
   const leftWhileAttaching = useRef(false);
   /** Newest push for this room received while still attaching; applied when the sync ack lands. */
@@ -92,8 +96,10 @@ export function RoomPage() {
   usePageTitle(room ? room.name : "Masa");
 
   useEffect(() => {
-    if (load.kind === "room") hadSeat.current = true;
-  }, [load.kind]);
+    if (load.kind !== "room") return;
+    hadSeat.current = true;
+    wasInGame.current = load.room.status === "IN_GAME";
+  }, [load]);
 
   // (Re)attach to the room whenever the connection is (re)established.
   useEffect(() => {
@@ -107,6 +113,10 @@ export function RoomPage() {
         if (current && current.code === code) return attach(current);
         if (current) return setLoad({ kind: "elsewhere", room: current });
         // Joining from a link happens once; a seat lost later (left elsewhere, grace expired) needs an explicit rejoin.
+        // Only a timeout removes an absent player from a running game, and it closes that room.
+        if (wasInGame.current && !leftWhileAttaching.current) {
+          return setLoad({ kind: "closed", message: CLOSED_TEXT.timeout as string });
+        }
         if (hadSeat.current || leftWhileAttaching.current) return setLoad({ kind: "lost", message: LOST_TEXT.default });
         const joined = await emitAck(socket, "room:join", { code });
         if (active) attach(joined);
@@ -220,6 +230,8 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
           {announcement}
         </p>
         {playing ? <GameHeader room={room} game={game} /> : <RoomHeader room={room} game={game} />}
+        {/* While this browser is offline its snapshot is stale, so no countdown is shown. */}
+        {live ? <ReconnectNotice room={room} /> : null}
         {showResult && message ? (
           <GameResult message={message} nameOf={nameOf} room={room}>
             <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />
