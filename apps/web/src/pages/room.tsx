@@ -253,6 +253,8 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
                     nameOf={nameOf}
                     onAction={act}
                     pending={pending || !live || mode !== "live"}
+                    sending={pending}
+                    connected={live}
                   />
                   {actionError ? (
                     <Notice tone="error" className="mt-4">

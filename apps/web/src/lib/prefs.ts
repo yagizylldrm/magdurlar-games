@@ -10,6 +10,8 @@ export interface Prefs {
   /** "system" follows prefers-reduced-motion; "on" always animates; "off" disables nonessential motion. */
   motion: "system" | "on" | "off";
   vibration: boolean;
+  /** Chess and Dama: preview a move and send it only after "Gönder". */
+  confirmMoves: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -18,6 +20,7 @@ export const DEFAULT_PREFS: Prefs = {
   turnSound: true,
   motion: "system",
   vibration: false,
+  confirmMoves: false,
 };
 export const PREFS_KEY = "mg.prefs.v1";
 
@@ -46,6 +49,7 @@ export function parsePrefs(raw: string | null): Prefs {
     turnSound: bool("turnSound", DEFAULT_PREFS.turnSound),
     motion,
     vibration: bool("vibration", DEFAULT_PREFS.vibration),
+    confirmMoves: bool("confirmMoves", DEFAULT_PREFS.confirmMoves),
   };
 }
 
