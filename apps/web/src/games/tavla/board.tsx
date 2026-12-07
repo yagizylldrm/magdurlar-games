@@ -265,12 +265,12 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
     const undo = undoButton.current?.disabled ? null : undoButton.current;
     (step ?? undo ?? statusRegion.current)?.focus();
   }, [message.version]);
-  // A new projection invalidates any half-made selection.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the version changes
+  // A new projection or a lost connection invalidates any half-made selection.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only on a new version or connection change
   useEffect(() => {
     setSelected(null);
     setConfirmResign(false);
-  }, [message.version, message.gameSessionId]);
+  }, [message.version, message.gameSessionId, connected]);
 
   // Effects follow confirmed transitions only: points whose count or owner changed between the previous
   // and the current projection pulse once; hits and bear-offs flash the bar and the tray.

@@ -141,7 +141,7 @@ export default function OkeyBoard(props: BoardProps) {
 }
 
 function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
-  const { message, view, nameOf, onAction, pending } = props;
+  const { message, view, nameOf, onAction, pending, connected = true } = props;
   const online = usePresence();
   const drawFx = useFx("draw");
   const discardFx = useFx("discard");
@@ -196,6 +196,19 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
     setGroups((saved) => saved.filter((g) => g.every(usable)));
     setOrder((saved) => saved.filter((id) => rackSet.has(id)));
   });
+  // After a gap in the connection the rack may look unchanged although tiles left and came back (another tab
+  // can play this seat), so unsent groups and their history are dropped. The tile order stays.
+  const [awayAt, setAwayAt] = useState<number | null>(null);
+  if (!connected && awayAt === null) setAwayAt(message.version);
+  if (connected && awayAt !== null) {
+    setAwayAt(null);
+    if (message.version !== awayAt) {
+      setHistory([]);
+      setGroups([]);
+      setSelected([]);
+      setIncludedTile(null);
+    }
+  }
   const groups = groupsRaw.filter((g) => g.length > 0 && g.every(usable));
   const grouped = new Set(groups.flat());
   const selected = selectedRaw.filter((id) => rackSet.has(id) && !grouped.has(id));

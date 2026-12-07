@@ -115,14 +115,17 @@ export function RoomPage() {
         if (current) return setLoad({ kind: "elsewhere", room: current });
         // Joining from a link happens once; a seat lost later (left elsewhere, grace expired) needs an explicit rejoin.
         const held = lastRoom.current?.code === code ? lastRoom.current.id : null;
-        if (held && !leftWhileAttaching.current) {
+        // Asked even when a notice arrived during this attach: that notice may be the timeout closure itself.
+        if (held) {
           // Asked whatever phase this tab last saw: the game may have started while it was offline.
           // An unanswered question falls back to the lost-seat view below.
           const why = await emitAck(socket, "room:closure", { roomId: held }).catch(() => null);
           if (!active) return;
           if (why === "timeout") return setLoad({ kind: "closed", message: CLOSED_TEXT.timeout as string });
         }
-        if (hadSeat.current || leftWhileAttaching.current) return setLoad({ kind: "lost", message: LOST_TEXT.default });
+        // A closed table named by that notice stays closed; there is no seat to offer.
+        if (hadSeat.current || leftWhileAttaching.current)
+          return setLoad((prev) => (prev.kind === "closed" ? prev : { kind: "lost", message: LOST_TEXT.default }));
         const joined = await emitAck(socket, "room:join", { code });
         if (active) attach(joined);
       } catch (e) {
