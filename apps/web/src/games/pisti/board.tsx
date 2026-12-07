@@ -1,6 +1,7 @@
 import { type CardCode, cardLabel } from "@magdurlar/shared/games/cards";
 import { isPistiPlayerView, isPistiView, type PistiHandBreakdown, type PistiView } from "@magdurlar/shared/games/pisti";
-import { useFx, useFxAny } from "@/components/game/feedback.tsx";
+import { useState } from "react";
+import { useConfirmedEvents, useFx, useFxAny } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { cn } from "@/lib/cn.ts";
@@ -8,8 +9,9 @@ import { FaceDownRow } from "../cards/card-row.tsx";
 import { HandFan } from "../cards/hand-fan.tsx";
 import { PlayingCard } from "../cards/playing-card.tsx";
 import { Chip, Felt, TableSeat } from "../cards/table-seat.tsx";
-import { TurnIndicator } from "../common/turn-indicator.tsx";
+import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import type { BoardProps } from "../common/types.ts";
+import { captureText, pistiStatus } from "./status.ts";
 
 /** Seats of one side, e.g. [0, 2] with partners. */
 function sideSeats(view: PistiView, side: number): number[] {
@@ -18,12 +20,6 @@ function sideSeats(view: PistiView, side: number): number[] {
 
 function sideName(view: PistiView, side: number, nameOf: (seat: number) => string): string {
   return sideSeats(view, side).map(nameOf).join(" & ");
-}
-
-function announcement(view: PistiView, nameOf: (seat: number) => string): string {
-  const capture = view.lastCapture;
-  if (!capture || capture.pisti === 0) return "";
-  return capture.pisti === 20 ? `Vale piştisi! ${nameOf(capture.seat)} +20` : `Pişti! ${nameOf(capture.seat)} +10`;
 }
 
 /**
@@ -92,9 +88,9 @@ function Pile({ view, said }: { view: PistiView; said: string }) {
   const under = Math.min(3, Math.max(0, view.tableCount - 1));
   return (
     <div className="relative flex flex-col items-center gap-2">
+      {/* Read out by the status line; this is the visual celebration only. */}
       <p
-        role="status"
-        aria-live="polite"
+        aria-hidden="true"
         className="pointer-events-none absolute -top-8 left-1/2 z-20 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 justify-center text-center text-base font-semibold text-accent sm:text-lg"
         data-testid="pisti-announcement"
       >
@@ -176,15 +172,30 @@ function Breakdown({ row }: { row: PistiHandBreakdown }) {
   );
 }
 
-export default function PistiBoard({ message, nameOf, onAction, pending }: BoardProps) {
-  const scoreFx = useFxAny(["collect", "pisti"]);
-  const view = message.view;
+export default function PistiBoard(props: BoardProps) {
+  const view = props.message.view;
   if (!isPistiView(view)) return <p className="text-secondary">Masa yükleniyor…</p>;
+  return <PistiTable {...props} view={view} />;
+}
+
+function PistiTable(props: BoardProps & { view: PistiView }) {
+  const { message, nameOf, onAction, pending, view } = props;
+  const scoreFx = useFxAny(["collect", "pisti"]);
+  const [selectedCard, setSelectedCard] = useState<CardCode | null>(null);
+  const { events } = useConfirmedEvents(message);
   const mine = isPistiPlayerView(view) ? view : null;
   const mySeat = mine ? mine.seat : null;
   const myTurn = mySeat !== null && view.turn === mySeat && message.status === "ACTIVE";
   const sides = view.scores.map((_, side) => side);
-  const said = announcement(view, nameOf);
+  const said = view.lastCapture && view.lastCapture.pisti > 0 ? (captureText(view.lastCapture, nameOf) ?? "") : "";
+  const status = useGameStatus(
+    props,
+    pistiStatus(view, mySeat, nameOf, {
+      card: myTurn && selectedCard ? cardLabel(selectedCard) : null,
+      dealt: events.some((e) => e.type === "deal"),
+    }),
+    message.status === "ACTIVE" ? view.turn : null,
+  );
   const mySide = mySeat !== null ? (view.sideOfSeat[mySeat] ?? null) : null;
 
   const play = (card: CardCode) => onAction({ type: "play", card });
@@ -198,7 +209,6 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
             <Chip>Hedef {view.targetScore}</Chip>
             {view.seatCount === 4 ? <Chip>{view.partners ? "Eşli" : "Tekli"}</Chip> : null}
           </span>
-          <TurnIndicator message={message} activeSeat={view.turn} nameOf={nameOf} />
         </div>
 
         <section aria-label="Puan durumu" data-testid="scores">
@@ -265,7 +275,9 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
             <ul aria-label="Sen" className="flex justify-center">
               <Seat view={view} seat={mine.seat} nameOf={nameOf} mySeat={mySeat} wide />
             </ul>
+            <GameStatus line={status} turn={{ message, activeSeat: view.turn, nameOf }} />
             <HandFan
+              onSelectionChange={setSelectedCard}
               cards={mine.hand}
               label="Elindeki kartlar"
               size="lg"
@@ -278,7 +290,9 @@ export default function PistiBoard({ message, nameOf, onAction, pending }: Board
               cardTestId="hand-card"
             />
           </>
-        ) : null}
+        ) : (
+          <GameStatus line={status} turn={{ message, activeSeat: view.turn, nameOf }} />
+        )}
       </Felt>
 
       <ScorePanel
