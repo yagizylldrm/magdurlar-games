@@ -412,17 +412,17 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
 
   return (
     <div
-      className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-x-3 short-land:gap-y-2 xl:grid-cols-[minmax(0,1fr)_15rem] xl:items-start"
+      className="grid min-w-0 gap-3 short-land:grid-cols-[minmax(0,1fr)_17rem] short-land:items-start short-land:gap-x-3 short-land:gap-y-2 lg:grid-cols-[minmax(0,1fr)_17rem] lg:grid-rows-[auto_auto_auto_auto_1fr] lg:items-start lg:gap-x-4 lg:gap-y-2"
       data-testid="tavla-board"
       data-phase={view.phase}
       data-version={message.version}
       data-turn={view.turn}
     >
-      <div className="flex min-w-0 flex-col gap-2 short-land:contents">
-        <div className="short-land:col-start-2 short-land:row-start-1">{plate(opponent)}</div>
+      <div className="flex min-w-0 flex-col gap-2 short-land:contents lg:contents">
+        <div className="short-land:col-start-2 short-land:row-start-2 lg:col-start-2 lg:row-start-2">{plate(opponent)}</div>
 
         <fieldset
-          className="mx-auto w-full min-w-0 max-w-[min(100%,calc((100svh-17rem)*1.7))] short-land:col-start-1 short-land:row-span-6 short-land:row-start-1 short-land:max-w-[min(100%,calc((100svh-5rem)*1.7))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--tv-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
+          className="mx-auto w-full min-w-0 max-w-[min(100%,calc((100svh-17rem)*1.7))] short-land:col-start-1 short-land:row-span-6 short-land:row-start-1 lg:col-start-1 lg:row-span-5 lg:row-start-1 short-land:max-w-[min(100%,calc((100svh-5rem)*1.7))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--tv-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
           style={TAVLA_VARS}
         >
           <legend className="sr-only">Tavla tahtası</legend>
@@ -505,9 +505,9 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
           </div>
         </fieldset>
 
-        <div className="short-land:col-start-2 short-land:row-start-2">{plate(viewerSeat)}</div>
+        <div className="short-land:col-start-2 short-land:row-start-3 lg:col-start-2 lg:row-start-3">{plate(viewerSeat)}</div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 short-land:col-start-2 short-land:row-start-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 short-land:col-start-2 short-land:row-start-1 short-land:gap-y-1 lg:col-start-2 lg:row-start-1">
           <p
             role="status"
             aria-live="polite"
@@ -522,13 +522,13 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
           </p>
           {view.phase === "move" ? (
             <div
-              className="flex min-h-16 flex-wrap items-center gap-2.5 rounded-lg bg-surface px-3 py-2 short-land:min-h-12 short-land:gap-1.5 short-land:py-1"
+              className="flex min-h-16 flex-wrap items-center gap-2.5 rounded-lg bg-surface px-3 py-2 max-sm:min-h-12 max-sm:gap-1.5 max-sm:py-1 short-land:min-h-12 short-land:gap-1.5 short-land:py-1"
               data-testid="tavla-dice"
             >
               <span className="sr-only">Bu turun zarları:</span>
               {diceDisplay(view).map((d, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: dice with equal values are interchangeable
-                <Die key={i} value={d.value} used={d.used} className="short-land:size-9" />
+                <Die key={i} value={d.value} used={d.used} className="max-sm:size-10 short-land:size-9" />
               ))}
             </div>
           ) : null}
@@ -563,7 +563,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
             </p>
           ) : null}
           {controls.turn ? (
-            <fieldset className="flex w-full min-w-0 flex-wrap items-center gap-2">
+            <fieldset className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:gap-1 lg:[&_button]:px-2.5 lg:[&_svg]:hidden max-sm:gap-1 max-sm:[&_button]:px-2.5 max-sm:[&_button]:text-sm max-sm:[&_svg]:hidden short-land:gap-1 short-land:[&_button]:px-2.5 short-land:[&_button]:text-sm short-land:[&_svg]:hidden">
               <legend className="sr-only">Tur kontrolleri</legend>
               <Button
                 ref={undoButton}
@@ -586,7 +586,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
               </Button>
               <Button
                 size="lg"
-                className="ml-auto min-w-32"
+                className="ml-auto min-w-32 max-sm:min-w-0 short-land:min-w-0 lg:min-w-0"
                 onClick={() => onAction({ type: "confirm" })}
                 disabled={!controls.confirm}
                 data-testid="tavla-confirm"
@@ -607,7 +607,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
             </Button>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary short-land:col-start-2 short-land:row-start-4 lg:col-start-2 lg:row-start-4">
           <span
             className={cn(
               "rounded-full px-3 py-1 font-medium has-[[data-testid=turn-indicator]:empty]:hidden",
@@ -624,7 +624,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3 short-land:col-start-2 short-land:row-start-5">
+      <div className="flex min-w-0 flex-col gap-3 short-land:col-start-2 short-land:row-start-5 lg:col-start-2 lg:row-start-5">
         {draftMoves.length > 0 ? (
           <section className="rounded-lg bg-surface px-3 py-2" data-testid="tavla-turn-moves">
             <h3 className="text-sm text-secondary">
