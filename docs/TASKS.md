@@ -112,3 +112,11 @@
 - [x] Approval of UI-6
 - [x] Final verification on the final revision, fixture chunk inspection, review-base correction, final Codex High review (1 high, fixed)
 - [ ] Human decision: push, PR, merge, deploy (not done)
+
+## Phase 5 — gameplay UX
+
+- [x] 5A Tavla transactional turns: engine, API tests, web, E2E, docs, Codex review
+- [x] 5B interaction audit (proposal only, not implemented)
+- [ ] 5C open registration without invitation codes
+- [ ] 5D five-minute disconnect grace and abandoned-room cleanup
+- [ ] Human decision: push, PR, merge, deploy
