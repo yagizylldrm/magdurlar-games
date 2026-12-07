@@ -89,10 +89,13 @@ async function press(p: Player, testId: string, players: Player[]): Promise<void
   await waitForVersionAbove(players, before);
 }
 
+/** Safari reaches buttons with Tab only when Option is held. */
+const tabKey = (page: Page) => (page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
+
 /** Presses Tab until the focused element matches `selector` (keyboard-only navigation). */
 async function tabTo(page: Page, selector: string, max = 120): Promise<void> {
   for (let i = 0; i < max; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     if (await page.evaluate((s) => document.activeElement?.matches(s) ?? false, selector)) return;
   }
   throw new Error(`could not reach ${selector} with Tab`);
@@ -102,7 +105,7 @@ async function tabTo(page: Page, selector: string, max = 120): Promise<void> {
 async function tabReachable(page: Page, selector: string, presses = 120): Promise<Set<string>> {
   const seen = new Set<string>();
   for (let i = 0; i < presses; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey(page));
     const id = await page.evaluate(
       (s) =>
         document.activeElement?.matches(s)
@@ -186,7 +189,10 @@ test("two players start Tavla and see each other's moves", async ({ browser }) =
   // Take it back: both boards return to the start, silently.
   await watcher.page.waitForTimeout(1100);
   const quiet = await sounds(watcher.page);
-  await press(mover, "tavla-undo", [a, b]);
+  const atUndo = await version(mover);
+  // By keyboard: Safari does not focus a button that is clicked with the mouse.
+  await mover.page.getByTestId("tavla-undo").press("Enter");
+  await waitForVersionAbove([a, b], atUndo);
   for (const p of [a, b]) expect(await renderedPoints(p.page)).toEqual(before);
   await expect(mover.page.locator('[data-testid="tavla-die"][data-used="true"]')).toHaveCount(0);
   await expect(mover.page.getByTestId("tavla-undo")).toBeDisabled();
