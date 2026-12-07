@@ -283,6 +283,19 @@ describe("tavla turn transitions", () => {
     expect(deriveGameEvents(entered, msg("tavla", 2, v({ ...none, bar: [1, 0] })), 0)).toEqual([]);
     expect(deriveGameEvents(entered, msg("tavla", 2, v({ ...none, bar: [1, 0] })), 1)).toEqual([]);
   });
+  test("a confirmed game win that does not end the match is announced", () => {
+    const done = msg("tavla", 1, v({ dice: [], off: [15, 0] }));
+    const over = msg("tavla", 2, v({ phase: "gameOver", dice: [], off: [15, 0], draft: null }));
+    expect(deriveGameEvents(done, over, 1).map((e) => e.type)).toEqual(["round"]);
+  });
+  test("resigning with a checker taken back to the bar is not a hit", () => {
+    const entered = msg("tavla", 1, v({ resignedBy: null }));
+    const resigned = msg("tavla", 2, v({ phase: "matchOver", dice: [], bar: [1, 0], draft: null, resignedBy: 0 }), {
+      status: "COMPLETED",
+      outcome: { winnerSeats: [1], scores: { 0: 0, 1: 0 } } as never,
+    });
+    expect(deriveGameEvents(entered, resigned, 1).map((e) => e.type)).toEqual(["end"]);
+  });
   test("a confirmed turn gives the opponent exactly one turn notification", () => {
     const done = msg("tavla", 1, v({ dice: [] }));
     const next = msg("tavla", 2, v({ phase: "roll", turn: 1, dice: [], draft: null }));

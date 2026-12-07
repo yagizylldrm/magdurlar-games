@@ -190,6 +190,8 @@ test("two players start Tavla and see each other's moves", async ({ browser }) =
   for (const p of [a, b]) expect(await renderedPoints(p.page)).toEqual(before);
   await expect(mover.page.locator('[data-testid="tavla-die"][data-used="true"]')).toHaveCount(0);
   await expect(mover.page.getByTestId("tavla-undo")).toBeDisabled();
+  // Keyboard focus is not dropped when the pressed button disables itself.
+  await expect(status(mover)).toBeFocused();
 
   // Two moves, then start the turn over.
   await moveOnce(mover, [a, b]);

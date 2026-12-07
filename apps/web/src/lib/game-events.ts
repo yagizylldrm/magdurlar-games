@@ -107,6 +107,9 @@ function tavla(p: Rec, n: Rec, out: GameEvent[]): void {
   // Taking a provisional step back is silent: a checker returning to the bar is not a hit.
   const steps = (v: Rec) => len(rec(v.draft).moves);
   if (p.phase === "move" && n.phase === "move" && p.turn === n.turn && steps(n) < steps(p)) return;
+  // Resigning discards unconfirmed moves; the checkers going back are not game events.
+  if (typeof n.resignedBy === "number" && typeof p.resignedBy !== "number") return;
+  if (p.phase === "move" && n.phase === "gameOver") out.push({ type: "round" });
   const roll = rec(n.lastRoll);
   if (n.lastRoll !== null && JSON.stringify(n.lastRoll) !== JSON.stringify(p.lastRoll)) {
     out.push({ type: "dice", seat: typeof roll.seat === "number" ? roll.seat : null });

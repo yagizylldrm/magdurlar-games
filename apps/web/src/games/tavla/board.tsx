@@ -161,7 +161,18 @@ const PIPS: Record<number, [number, number][]> = {
   ],
 };
 
-function Die({ value, used = false, className }: { value: number; used?: boolean; className?: string }) {
+/** `used` marks a die already played; `past` only dims the dice of an earlier roll. */
+function Die({
+  value,
+  used = false,
+  past = false,
+  className,
+}: {
+  value: number;
+  used?: boolean;
+  past?: boolean;
+  className?: string;
+}) {
   // The faces always come from the server projection; the roll only plays while the real values settle.
   const rolling = useFx("dice");
   return (
@@ -172,8 +183,8 @@ function Die({ value, used = false, className }: { value: number; used?: boolean
       data-used={used ? "true" : undefined}
       className={cn(
         "size-12 shrink-0 drop-shadow-[0_3px_3px_rgba(0,0,0,0.5)] sm:size-14",
-        used && "opacity-45",
-        !used && rolling && "fx-roll",
+        (used || past) && "opacity-45",
+        !used && !past && rolling && "fx-roll",
         className,
       )}
       data-testid="tavla-die"
@@ -212,6 +223,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
   const [listOpen, setListOpen] = useState(false);
   const stepList = useRef<HTMLDivElement>(null);
   const undoButton = useRef<HTMLButtonElement>(null);
+  const statusRegion = useRef<HTMLParagraphElement>(null);
   const tookBack = useRef(false);
   // After a move from the list, keep keyboard users in the list: focus its first step once the new projection arrives.
   // biome-ignore lint/correctness/useExhaustiveDependencies: run once per projection
@@ -220,9 +232,11 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
     const wasTakingBack = tookBack.current;
     tookBack.current = false;
     if (!lost || !(listOpen || wasTakingBack)) return;
-    // With no step left to list, focus goes to "Geri al", never to the irreversible "Turu bitir".
+    // With no step left to list, focus goes to "Geri al" (or the status line when that is disabled), never to
+    // the irreversible "Turu bitir".
     const step = wasTakingBack ? null : stepList.current?.querySelector<HTMLElement>('[data-testid="tavla-step"]');
-    (step ?? undoButton.current)?.focus();
+    const undo = undoButton.current?.disabled ? null : undoButton.current;
+    (step ?? undo ?? statusRegion.current)?.focus();
   }, [message.version]);
   // A new projection invalidates any half-made selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the version changes
@@ -419,7 +433,9 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
       data-turn={view.turn}
     >
       <div className="flex min-w-0 flex-col gap-2 short-land:contents lg:contents">
-        <div className="short-land:col-start-2 short-land:row-start-2 lg:col-start-2 lg:row-start-2">{plate(opponent)}</div>
+        <div className="short-land:col-start-2 short-land:row-start-2 lg:col-start-2 lg:row-start-2">
+          {plate(opponent)}
+        </div>
 
         <fieldset
           className="mx-auto w-full min-w-0 max-w-[min(100%,calc((100svh-17rem)*1.7))] short-land:col-start-1 short-land:row-span-6 short-land:row-start-1 lg:col-start-1 lg:row-span-5 lg:row-start-1 short-land:max-w-[min(100%,calc((100svh-5rem)*1.7))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--tv-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
@@ -505,10 +521,14 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
           </div>
         </fieldset>
 
-        <div className="short-land:col-start-2 short-land:row-start-3 lg:col-start-2 lg:row-start-3">{plate(viewerSeat)}</div>
+        <div className="short-land:col-start-2 short-land:row-start-3 lg:col-start-2 lg:row-start-3">
+          {plate(viewerSeat)}
+        </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 short-land:col-start-2 short-land:row-start-1 short-land:gap-y-1 lg:col-start-2 lg:row-start-1">
           <p
+            ref={statusRegion}
+            tabIndex={-1}
             role="status"
             aria-live="polite"
             aria-atomic="true"
@@ -543,8 +563,8 @@ export default function TavlaBoard({ message, nameOf, onAction, pending }: Board
             <p className="flex flex-wrap items-center gap-2 text-sm text-secondary" data-testid="tavla-last-roll">
               {nameOf(view.lastRoll.seat)} attı:{" "}
               <span className="flex gap-1.5">
-                <Die value={view.lastRoll.dice[0]} used className="size-9 sm:size-10" />
-                <Die value={view.lastRoll.dice[1]} used className="size-9 sm:size-10" />
+                <Die value={view.lastRoll.dice[0]} past className="size-9 sm:size-10" />
+                <Die value={view.lastRoll.dice[1]} past className="size-9 sm:size-10" />
               </span>
               {view.lastRoll.blocked ? <span>Oynanacak hamle kalmadı; sıra geçti.</span> : null}
             </p>

@@ -422,7 +422,9 @@ describe("tavla transactional turns over the API", () => {
 
     expect(await row(complete)).toMatchObject({ version: (versions[0] as number) + 1, status: "ACTIVE" });
     expect((await row(complete)).state).toMatchObject({ phase: "roll", turn: 1 });
-    expect((await row(open)).version).toBe(versions[1] as number);
+    // The unfinished turn keeps its board but loses its draft, which the older release would leave to go stale.
+    expect((await row(open)).version).toBe((versions[1] as number) + 1);
+    expect((await row(open)).state).toMatchObject({ phase: "move", turn: 0, dice: [1], draft: null });
     expect(await row(finishing)).toMatchObject({ version: (versions[2] as number) + 1, status: "COMPLETED" });
     const room = await ctx.prisma.room.findUniqueOrThrow({ where: { id: finishing.room.id } });
     expect(room.status).toBe("WAITING");

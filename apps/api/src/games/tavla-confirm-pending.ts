@@ -1,7 +1,8 @@
 /**
  * Rollback helper (docs/DEPLOYMENT.md). The release before transactional turns cannot advance a Tavla turn
- * that is complete but not yet confirmed, so this commits those turns. Incomplete turns are left alone: the
- * older rules can continue them. Run with the API stopped:
+ * that is complete but not yet confirmed, so this commits those turns. Incomplete turns keep their board (the
+ * older rules can continue them) but lose their draft: the older release would carry it along untouched, and
+ * a later position could match it again and make committed moves undoable. Run with the API stopped:
  *   bun apps/api/src/games/tavla-confirm-pending.ts
  */
 import { createPrismaClient, type Prisma, type PrismaClient } from "@magdurlar/database";
@@ -31,7 +32,20 @@ export async function confirmPendingTavlaTurns(prisma: PrismaClient, game: typeo
       const state = structuredClone(session.state) as unknown as Parameters<typeof game.validate>[0];
       if (state.phase !== "move") return false;
       const seat = state.turn;
-      if (!def.validate(state, seat, CONFIRM).ok) return false;
+      if (!def.validate(state, seat, CONFIRM).ok) {
+        if (!state.draft) return false;
+        await tx.gameSession.update({
+          where: { id },
+          data: {
+            version: session.version + 1,
+            state: { ...state, draft: null } as unknown as Prisma.InputJsonValue,
+          },
+        });
+        await tx.gameEvent.create({
+          data: { gameSessionId: id, version: session.version + 1, type: "system_draft_cleared", payload: { seat } },
+        });
+        return false;
+      }
       const result = def.apply(state, seat, CONFIRM, { rng: NO_RNG });
       const outcome = def.outcome(result.state);
       const version = session.version + 1;
