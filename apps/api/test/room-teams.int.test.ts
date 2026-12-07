@@ -125,6 +125,7 @@ describe("room team metadata", () => {
         "members",
         "name",
         "ownerId",
+        "serverNow",
         "status",
         "teams",
         "turnOrder",
@@ -134,7 +135,15 @@ describe("room team metadata", () => {
     );
     expect(JSON.stringify(room)).not.toMatch(/targetScore|partners|seed|hand|deck/i);
     for (const m of room.members)
-      expect(Object.keys(m).sort()).toEqual(["displayName", "online", "ready", "seat", "userId", "username"]);
+      expect(Object.keys(m).sort()).toEqual([
+        "displayName",
+        "online",
+        "ready",
+        "reconnectDeadline",
+        "seat",
+        "userId",
+        "username",
+      ]);
   });
 
   test("public room list items carry no team metadata", async () => {

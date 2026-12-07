@@ -36,7 +36,7 @@ export const EnvSchema = z
       .default("open")
       .transform((mode) => (mode === "closed" ? "closed" : "open")),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-    ROOM_RECONNECT_GRACE_SEC: z.coerce.number().int().min(1).max(3600).default(60),
+    ROOM_RECONNECT_GRACE_SEC: z.coerce.number().int().min(1).max(3600).default(300),
     ROOM_IDLE_TIMEOUT_MIN: z.coerce.number().int().min(1).max(1440).default(30),
     ENABLE_TEST_GAMES: booleanString,
     /**

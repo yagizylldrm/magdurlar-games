@@ -310,7 +310,10 @@ describe("presence and reconnection", () => {
     b.close();
     await waitForRoomState(a.socket, (s) => s.members.some((m) => !m.online));
     const removed = waitForRoomState(a.socket, (s) => s.members.length === 1);
-    await ctx.server.lobby.sweep(new Date(Date.now() + 1_500));
+    // This server's grace is one second; age the disconnect instead of waiting for it.
+    await ctx.prisma.roomMember.update({ where: { userId: bUser.id }, data: { disconnectedAt: new Date(0) } });
+    await Bun.sleep(1_100);
+    await ctx.server.lobby.sweep();
     expect((await removed).members[0]?.userId).toBe(a.user.id);
     expect(await ctx.prisma.roomMember.findUnique({ where: { userId: bUser.id } })).toBeNull();
   });
@@ -398,19 +401,21 @@ describe("presence and reconnection", () => {
     }
   });
 
-  test("a server restart starts a fresh grace period and members reconnect to their seats", async () => {
+  test("a server restart keeps absent members' timestamps and members reconnect to their seats", async () => {
     const a = await player("ra");
     const room = await emitOk<RoomSnapshot>(a.socket, "room:create", okeyRoom());
     const b = await player("rb");
     await emitOk(b.socket, "room:join", { code: room.code });
-    // b was already offline long before the restart: the restart must still grant a full grace period.
+    // b was already offline long before the restart: the restart must not extend that absence.
+    b.socket.close();
+    await Bun.sleep(100);
     await ctx.prisma.roomMember.update({ where: { userId: b.user.id }, data: { disconnectedAt: new Date(0) } });
     const restarted = await startTestServer();
     try {
       const member = await restarted.prisma.roomMember.findUniqueOrThrow({ where: { userId: a.user.id } });
       expect(member.disconnectedAt).not.toBeNull();
       const stale = await restarted.prisma.roomMember.findUniqueOrThrow({ where: { userId: b.user.id } });
-      expect(stale.disconnectedAt?.getTime()).toBeGreaterThan(Date.now() - 10_000);
+      expect(stale.disconnectedAt?.getTime()).toBe(0);
       const socket = await connect(a.user, restarted);
       const synced = await emitOk<RoomSnapshot>(socket, "room:sync", {});
       expect(synced.id).toBe(room.id);
