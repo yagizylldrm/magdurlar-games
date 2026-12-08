@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { PrismaClient } from "@magdurlar/database";
 import {
   ChangePasswordSchema,
   LoginSchema,
@@ -13,11 +14,13 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Env } from "../env.ts";
 import { DomainError, parseOrThrow } from "../errors.ts";
 import { createSameOriginGuard } from "../http/origin.ts";
+import type { KeyedQueue } from "../infra/keyed-queue.ts";
 import type { AttemptLimiter } from "../infra/limiter.ts";
 import type { ActivityTracker } from "../privacy/activity.ts";
 import type { Auth } from "./auth.ts";
 import type { Reauthenticator } from "./reauth.ts";
 import { getAuthContext, type SessionResolver, toMe } from "./session.ts";
+import { endSessionRows, isAccountHeld } from "./session-rows.ts";
 
 export interface AuthRouteDeps {
   env: Env;
@@ -27,12 +30,13 @@ export interface AuthRouteDeps {
   activity: ActivityTracker;
   /** Called after sign-out / password change so realtime can drop affected sockets. */
   onSessionEnded: (sessionId: string) => void;
-  /** The current session was replaced by a new one: end the others, move this browser's sockets over. */
-  onPasswordChanged: (
-    userId: string,
-    oldSessionId: string,
-    whenAnswered: (rotate: () => void) => void,
-  ) => Promise<void>;
+  /** Tells realtime the session is about to be replaced; call the result with whether it was. */
+  beginRotation: (sessionId: string) => (rotated: boolean) => void;
+  /** End the sockets of sessions that no longer authenticate. */
+  onOtherSessionsEnded: (userId: string, currentSessionId: string) => Promise<void>;
+  /** Per account: sign-in, password change and revocation never interleave. */
+  credentials: KeyedQueue;
+  prisma: PrismaClient;
   reauth: Reauthenticator;
   onProfileUpdated: (userId: string) => Promise<void>;
 }
@@ -105,11 +109,15 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         throw new DomainError("RATE_LIMITED", "Çok fazla deneme. Daha sonra tekrar deneyin.");
       }
       try {
-        const result = await auth.api.signInUsername({
-          body: { username: input.username, password: input.password },
-          headers: authHeaders(request),
-          returnHeaders: true,
-        });
+        const signIn = () =>
+          auth.api.signInUsername({
+            body: { username: input.username, password: input.password },
+            headers: authHeaders(request),
+            returnHeaders: true,
+          });
+        // Otherwise a sign-in that checked the old password could create its session after a password change.
+        const known = await deps.prisma.user.findUnique({ where: { username: input.username }, select: { id: true } });
+        const result = known ? await deps.credentials.run(known.id, signIn) : await signIn();
         if (!result.response) throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
         await loginAttempts.reset(input.username);
         await deps.activity.touch(result.response.user.id);
@@ -127,6 +135,12 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   app.post("/api/logout", { preHandler: [sameOrigin] }, async (request, reply) => {
     const resolved = await sessions.resolve(request.headers, { refresh: false });
     if (resolved) {
+      const { userId, sessionId } = resolved.ctx;
+      await deps.credentials.run(userId, () =>
+        deps.prisma.$transaction((tx) => endSessionRows(tx, userId, { id: sessionId }), {
+          isolationLevel: "ReadCommitted",
+        }),
+      );
       const result = await auth.api.signOut({ headers: authHeaders(request), returnHeaders: true });
       forwardCookies(result.headers, reply);
       deps.onSessionEnded(resolved.ctx.sessionId);
@@ -155,15 +169,42 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       if (input.newPassword === input.currentPassword) {
         throw new DomainError("VALIDATION_ERROR", "Yeni şifre mevcut şifreden farklı olmalı.");
       }
-      const result = await deps.reauth.guard(ctx.userId, () =>
-        auth.api.changePassword({
-          body: { currentPassword: input.currentPassword, newPassword: input.newPassword, revokeOtherSessions: true },
-          headers: authHeaders(request),
-          returnHeaders: true,
-        }),
-      );
-      forwardCookies(result.headers, reply);
-      await deps.onPasswordChanged(ctx.userId, ctx.sessionId, (rotate) => reply.raw.once("finish", rotate));
+      await deps.credentials.run(ctx.userId, async () => {
+        if (!(await sessions.currentExpiry(ctx.sessionId))) {
+          throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
+        }
+        // Better Auth would delete every session row; a held account keeps them (and this session) instead.
+        const held = await isAccountHeld(deps.prisma, ctx.userId);
+        const rotation = held ? null : deps.beginRotation(ctx.sessionId);
+        let result: { headers: Headers };
+        try {
+          result = await deps.reauth.guard(ctx.sessionId, () =>
+            auth.api.changePassword({
+              body: {
+                currentPassword: input.currentPassword,
+                newPassword: input.newPassword,
+                revokeOtherSessions: !held,
+              },
+              headers: authHeaders(request),
+              returnHeaders: true,
+            }),
+          );
+        } catch (error) {
+          rotation?.(false);
+          throw error;
+        }
+        if (rotation) {
+          forwardCookies(result.headers, reply);
+          // The browser has the new cookie once the response is out; only then may its sockets reconnect.
+          const rotate = () => rotation(true);
+          reply.raw.once("finish", rotate).once("close", rotate);
+        } else {
+          await deps.prisma.$transaction((tx) => endSessionRows(tx, ctx.userId, { except: ctx.sessionId }), {
+            isolationLevel: "ReadCommitted",
+          });
+        }
+        await deps.onOtherSessionsEnded(ctx.userId, ctx.sessionId);
+      });
       return reply.status(204).send();
     },
   );

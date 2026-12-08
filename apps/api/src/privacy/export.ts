@@ -8,6 +8,8 @@ import { type AccountExport, AccountExportSchema, PRIVACY_CONTACT } from "@magdu
 const PAGE = 1_000;
 /** Bounds memory and response size. A game row here is a few hundred bytes. */
 export const EXPORT_GAME_LIMIT = 20_000;
+const SESSION_LIMIT = 500;
+const ROOM_LIMIT = 5_000;
 
 interface StoredOutcome {
   winnerSeats?: number[];
@@ -75,11 +77,13 @@ export async function buildAccountExport(
       accounts: { where: { providerId: "credential" }, select: { updatedAt: true } },
       membership: { select: { seat: true, joinedAt: true, room: { select: { name: true, gameId: true } } } },
       sessions: {
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
+        take: SESSION_LIMIT + 1,
         select: { id: true, createdAt: true, updatedAt: true, expiresAt: true, ipAddress: true, userAgent: true },
       },
       ownedRooms: {
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
+        take: ROOM_LIMIT + 1,
         select: { name: true, gameId: true, visibility: true, createdAt: true, closedAt: true },
       },
     },
@@ -89,7 +93,7 @@ export async function buildAccountExport(
   return AccountExportSchema.parse({
     version: 1,
     exportedAt: new Date().toISOString(),
-    complete,
+    complete: complete && user.sessions.length <= SESSION_LIMIT && user.ownedRooms.length <= ROOM_LIMIT,
     contact: PRIVACY_CONTACT,
     profile: {
       id: user.id,
@@ -108,7 +112,7 @@ export async function buildAccountExport(
           joinedAt: user.membership.joinedAt.toISOString(),
         }
       : null,
-    sessions: user.sessions.map((s) => ({
+    sessions: user.sessions.slice(0, SESSION_LIMIT).map((s) => ({
       createdAt: s.createdAt.toISOString(),
       updatedAt: s.updatedAt.toISOString(),
       expiresAt: s.expiresAt.toISOString(),
@@ -116,7 +120,7 @@ export async function buildAccountExport(
       userAgent: s.userAgent,
       current: s.id === currentSessionId,
     })),
-    ownedRooms: user.ownedRooms.map((r) => ({
+    ownedRooms: user.ownedRooms.slice(0, ROOM_LIMIT).map((r) => ({
       name: r.name,
       gameId: r.gameId,
       visibility: r.visibility,

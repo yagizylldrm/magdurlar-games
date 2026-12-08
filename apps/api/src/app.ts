@@ -159,6 +159,9 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   };
 
   const loginAttempts = new AttemptLimiter(redis, "rl:login:", 10, 15 * 60);
+  const reauthAttempts = new AttemptLimiter(redis, "rl:reauth:", 5, 15 * 60);
+  const exportAttempts = new AttemptLimiter(redis, "rl:export:", 3, 60 * 60);
+  const usernameChanges = new AttemptLimiter(redis, "rl:username:", 5, 24 * 60 * 60);
   const accounts = new AccountLifecycle({
     prisma,
     rooms,
@@ -166,12 +169,14 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     lobby,
     realtime,
     loginAttempts,
+    userCounters: [exportAttempts, usernameChanges],
     ledgerKey: env.DELETION_LEDGER_KEY,
     log: app.log,
   });
   const retention = new RetentionScheduler(prisma, env, app.log);
 
-  const reauth = new Reauthenticator(auth, new AttemptLimiter(redis, "rl:reauth:", 5, 15 * 60));
+  const reauth = new Reauthenticator(auth, reauthAttempts);
+  const credentials = new KeyedQueue();
   registerAuthRoutes(app, {
     env,
     auth,
@@ -179,12 +184,11 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     activity,
     loginAttempts,
     onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
-    onPasswordChanged: async (userId, oldSessionId, whenAnswered) => {
-      // The browser has the new cookie once the response is out; only then may its sockets reconnect.
-      whenAnswered(() => realtime.rotateSession(oldSessionId));
-      await realtime.revalidateUser(userId, { except: oldSessionId });
-    },
+    beginRotation: (sessionId) => realtime.beginRotation(sessionId),
+    onOtherSessionsEnded: (userId, currentSessionId) => realtime.revalidateUser(userId, { except: currentSessionId }),
     reauth,
+    credentials,
+    prisma,
     onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
   });
   registerAccountRoutes(app, {
@@ -193,10 +197,11 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     prisma,
     sessions,
     reauth,
+    credentials,
     realtime,
     accounts,
-    exportAttempts: new AttemptLimiter(redis, "rl:export:", 3, 60 * 60),
-    usernameChanges: new AttemptLimiter(redis, "rl:username:", 5, 24 * 60 * 60),
+    exportAttempts,
+    usernameChanges,
     onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
   });
   registerLobbyRoutes(app, { sessions, rooms, games });

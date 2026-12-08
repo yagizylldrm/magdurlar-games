@@ -89,3 +89,19 @@ describe("isEarlyPush", () => {
     expect(isEarlyPush(msg({ gameSessionId: "s1" }), null)).toBe(false);
   });
 });
+
+describe("a participant erased at the same version", () => {
+  const before = msg({ status: "ABORTED" });
+  const after = msg({
+    status: "ABORTED",
+    players: [
+      { seat: 0, userId: "u0" },
+      { seat: 1, userId: "deleted:3f1c" },
+    ],
+  });
+
+  test("the refreshed list replaces the old one, and a late older reply does not bring the id back", () => {
+    expect(newerGame(before, after, null)).toBe(after);
+    expect(newerGame(after, before, null)).toBe(after);
+  });
+});

@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { AccountExportSchema, type DeletionPreview, type SessionListItem } from "@magdurlar/shared";
 import type { TavlaView } from "@magdurlar/shared/games/tavla";
 import { createAppServer } from "../../src/app.ts";
+import { ledgerHash } from "../../src/privacy/account-lifecycle.ts";
 import { buildAccountExport } from "../../src/privacy/export.ts";
+import { exportLedger, LedgerFileSchema, replayLedger } from "../../src/privacy/ledger.ts";
 import { type GameTable, startGame, until } from "../helpers/game-flow.ts";
 import {
   connectSocket,
@@ -156,14 +158,18 @@ describe("sensitive requests", () => {
     expect(await dumpDatabase(ctx.prisma)).toEqual(before);
   });
 
-  test("password guesses are limited per account across routes and addresses", async () => {
+  test("password guesses are limited per session, and cannot lock out another device", async () => {
     const user = await createUser(ctx, "guess");
+    const owner = await login(user);
     for (let i = 0; i < 5; i++) {
       expect((await post(user, "/api/me/export", { password: "wrong-password-x" })).status).toBe(401);
     }
     for (const [path, body] of sensitive(user, PASSWORD)) {
       expect([path, (await post(user, path, body)).status]).toEqual([path, 429]);
     }
+    const [path, body] = sensitive(user, PASSWORD)[3];
+    expect((await post({ cookie: owner }, path, body)).status).toBe(204);
+    expect(await me(user.cookie)).toBe(401);
   });
 
   test("API responses are never cacheable", async () => {
@@ -323,8 +329,11 @@ describe("deletion", () => {
     const otherCookie = await login(user);
     const sockets = [await connectSocket(ctx, user.cookie), await connectSocket(ctx, otherCookie)];
     const gone = sockets.map((s) => waitForDisconnect(s));
+    expect((await post(user, "/api/me/export", { password: PASSWORD })).status).toBe(200);
     const res = await remove(user);
     expect(res.status).toBe(200);
+    await Bun.sleep(100);
+    expect(await ctx.redis.keys(`*${user.id}*`)).toEqual([]);
     expect(res.body).toEqual({ status: "deleted" });
     expect(res.cookies.join(";")).toContain("session_token=;");
     await Promise.all(gone);
@@ -470,5 +479,101 @@ describe("with registration closed", () => {
     } finally {
       await closed.stop();
     }
+  });
+});
+
+describe("review fixes", () => {
+  const hold = (userId: string) =>
+    ctx.prisma.legalHold.create({ data: { subjectType: "USER", subjectId: userId, reference: "r" } });
+
+  test("a session revoked before the erasure runs cannot delete the account", async () => {
+    const user = await createUser(ctx, "late");
+    const [session] = await listSessions(user.cookie);
+    await ctx.prisma.session.delete({ where: { id: session?.id as string } });
+    expect(await ctx.server.accounts.deleteAccount(user.id, { sessionId: session?.id as string })).toBe("revoked");
+    expect(await ctx.prisma.user.count({ where: { id: user.id } })).toBe(1);
+  });
+
+  test.each(["revoke one", "revoke others", "sign out", "password change"])(
+    "held account, %s: the session stops working but its record is kept",
+    async (how) => {
+      const user = await createUser(ctx, "kept");
+      const other = await login(user, "Evidence/1.0");
+      await hold(user.id);
+      const target = (await listSessions(user.cookie)).find((s) => !s.current) as SessionListItem;
+      const socket = await connectSocket(ctx, other);
+      const gone = waitForDisconnect(socket);
+      if (how === "revoke one") await http(ctx, "DELETE", `/api/me/sessions/${target.id}`, { cookie: user.cookie });
+      if (how === "revoke others") await post(user, "/api/me/sessions/revoke-others", undefined);
+      if (how === "sign out") await http(ctx, "POST", "/api/logout", { cookie: other });
+      if (how === "password change") {
+        const res = await post(user, "/api/me/password", {
+          currentPassword: PASSWORD,
+          newPassword: "another-long-password",
+        });
+        expect(res.status).toBe(204);
+      }
+      await gone;
+      expect(await me(other)).toBe(401);
+      expect(await me(user.cookie)).toBe(200);
+      const row = await ctx.prisma.session.findUniqueOrThrow({ where: { id: target.id } });
+      expect(row.userAgent).toBe("Evidence/1.0");
+      expect(row.expiresAt.getTime()).toBeLessThan(Date.now());
+      expect(await listSessions(user.cookie)).toHaveLength(1);
+    },
+  );
+
+  test("no sign-in with the old password survives a concurrent password change", async () => {
+    const user = await createUser(ctx, "rotate");
+    const signIn = () => http(ctx, "POST", "/api/login", { body: { username: user.username, password: PASSWORD } });
+    const [first, change, ...rest] = await Promise.all([
+      signIn(),
+      post(user, "/api/me/password", { currentPassword: PASSWORD, newPassword: "another-long-password" }),
+      signIn(),
+      signIn(),
+      signIn(),
+    ]);
+    expect(change?.status).toBe(204);
+    for (const attempt of [first, ...rest]) {
+      if (attempt?.status === 200) expect(await me(cookieHeader(attempt.cookies))).toBe(401);
+    }
+    expect(await ctx.prisma.session.count({ where: { userId: user.id } })).toBe(1);
+  });
+
+  test("nothing ends the rotating session's sockets before the new cookie is out", async () => {
+    const user = await createUser(ctx, "sweep");
+    const socket = await connectSocket(ctx, user.cookie);
+    const ended: unknown[] = [];
+    const dropped: string[] = [];
+    socket.on("session:ended", (e) => ended.push(e));
+    socket.on("disconnect", (reason) => dropped.push(reason));
+    const row = await ctx.prisma.session.findFirstOrThrow({ where: { userId: user.id } });
+    const done = ctx.server.realtime.beginRotation(row.id);
+    await ctx.prisma.session.delete({ where: { id: row.id } });
+    await ctx.server.realtime.revalidateAll();
+    await Bun.sleep(100);
+    expect([ended, dropped]).toEqual([[], []]);
+    done(true);
+    await until(() => dropped.length === 1);
+    expect([ended, dropped]).toEqual([[], ["transport close"]]);
+    socket.close();
+  });
+
+  test("a restore cannot lose a legal hold placed after the backup", async () => {
+    const gone = await createUser(ctx, "ledger");
+    expect((await remove(gone)).status).toBe(200);
+    const kept = await createUser(ctx, "heldlater");
+    await hold(kept.id);
+    const file = LedgerFileSchema.parse(await exportLedger(ctx.prisma, ctx.env.DELETION_LEDGER_KEY));
+    // As after restoring an older backup: no hold, and the held user's later deletion is in the ledger.
+    await ctx.prisma.legalHold.deleteMany();
+    file.entries.push({
+      userIdHmac: ledgerHash(ctx.env.DELETION_LEDGER_KEY, kept.id),
+      deletedAt: new Date().toISOString(),
+    });
+    const result = await replayLedger(ctx.prisma, ctx.server.accounts, ctx.env.DELETION_LEDGER_KEY, file);
+    expect(result).toMatchObject({ deleted: 0, held: 1 });
+    expect(await ctx.prisma.legalHold.count()).toBe(1);
+    expect(await ctx.prisma.user.count({ where: { id: kept.id } })).toBe(1);
   });
 });

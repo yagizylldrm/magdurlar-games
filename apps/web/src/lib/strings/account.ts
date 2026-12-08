@@ -43,7 +43,7 @@ export const accountTr = {
     scope: `Bu dosya, yasal erişim hakkının tamamı yerine geçmez. Daha fazlası için ${PRIVACY_CONTACT} adresine yaz.`,
     submit: "Verilerimi indir",
     done: "Dosya indirildi.",
-    partial: `Oyun listen çok uzun olduğu için kısaltıldı. Tamamı için ${PRIVACY_CONTACT} adresine yaz.`,
+    partial: `Listelerin çok uzun olduğu için dosya kısaltıldı. Tamamı için ${PRIVACY_CONTACT} adresine yaz.`,
     needPassword: "Şifreni gir.",
   },
   remove: {

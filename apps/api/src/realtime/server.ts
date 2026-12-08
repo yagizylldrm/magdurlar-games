@@ -40,10 +40,11 @@ export interface Realtime {
   /** Re-check the sessions of one user's sockets (after password change), optionally leaving one session alone. */
   revalidateUser(userId: string, options?: { except?: string }): Promise<void>;
   /**
-   * Drop the transport of a replaced session's sockets without ending them for the client, which reconnects
-   * with the new cookie.
+   * A session about to be replaced: until the returned function is called, nothing ends its sockets for the
+   * client (its data and actions are still refused). Called with true, their transport is dropped and the
+   * client reconnects with the new cookie.
    */
-  rotateSession(sessionId: string): void;
+  beginRotation(sessionId: string): (rotated: boolean) => void;
   /** Re-check all connected sockets' sessions. */
   revalidateAll(): Promise<void>;
   isUserOnline(userId: string): boolean;
@@ -112,7 +113,10 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
       .catch((error: unknown) => log.error({ err: error }, "socket session check failed"));
   });
 
+  const rotating = new Set<string>();
+
   function endSession(sessionId: string, reason: "signed_out" | "expired"): void {
+    if (rotating.has(sessionId)) return;
     const channel = sessionChannel(sessionId);
     io.to(channel).emit("session:ended", { reason });
     io.in(channel).disconnectSockets();
@@ -162,10 +166,14 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
         [...io.of("/").sockets.values()].filter((s) => ids.has(s.id) && s.data.sessionId !== options.except),
       );
     },
-    rotateSession(sessionId) {
-      for (const socket of io.of("/").sockets.values()) {
-        if (socket.data.sessionId === sessionId) socket.conn.close();
-      }
+    beginRotation(sessionId) {
+      rotating.add(sessionId);
+      return (rotated) => {
+        if (!rotating.delete(sessionId) || !rotated) return;
+        for (const socket of io.of("/").sockets.values()) {
+          if (socket.data.sessionId === sessionId) socket.conn.close();
+        }
+      };
     },
     revalidateAll: () => revalidate(io.of("/").sockets.values()),
     isUserOnline(userId) {

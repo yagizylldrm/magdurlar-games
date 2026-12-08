@@ -22,7 +22,8 @@ type Tx = Prisma.TransactionClient;
 const TX_OPTIONS = { isolationLevel: "ReadCommitted", maxWait: 5_000, timeout: 30_000 } as const;
 const ATTEMPTS = 3;
 
-export type DeletionStatus = "deleted" | "not_found" | "held";
+export type DeletionStatus = "deleted" | "not_found" | "held" | "revoked";
+type Refused = Exclude<DeletionStatus, "deleted">;
 
 interface Erased {
   status: "deleted";
@@ -43,6 +44,11 @@ export function ledgerHash(key: string, userId: string): string {
 /** Hash of a fixed label: identifies a key without revealing it. */
 export function ledgerKeyCheck(key: string): string {
   return ledgerHash(key, "magdurlar:deletion-ledger");
+}
+
+/** Held while checking the key and adding entries, so two writers cannot bind the ledger to two keys. */
+export async function lockLedger(tx: Tx): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('magdurlar:deletion-ledger'))`;
 }
 
 /** One key for the whole ledger: entries made with another could never be replayed together. */
@@ -106,6 +112,8 @@ export interface AccountLifecycleDeps {
   lobby: LobbyGateway;
   realtime: Realtime;
   loginAttempts: AttemptLimiter;
+  /** Redis counters keyed by user id; dropped with the account. */
+  userCounters: readonly AttemptLimiter[];
   ledgerKey: string;
   log: FastifyBaseLogger;
 }
@@ -113,28 +121,31 @@ export interface AccountLifecycleDeps {
 export class AccountLifecycle {
   constructor(private readonly deps: AccountLifecycleDeps) {}
 
-  /** Erase one account. Safe to call twice; the second call reports `not_found`. */
-  deleteAccount(userId: string): Promise<DeletionStatus> {
+  /**
+   * Erase one account. Safe to call twice; the second call reports `not_found`. With `sessionId` (a user's
+   * own request) the session must still be valid when the erasure commits, else `revoked`.
+   */
+  deleteAccount(userId: string, requester: { sessionId?: string } = {}): Promise<DeletionStatus> {
     if (!this.deps.ledgerKey) throw new Error("DELETION_LEDGER_KEY is required to delete accounts");
     return this.deps.lobby.serialForUser(userId, async () => {
-      const result = await this.eraseWithRetry(userId);
-      if (result === "not_found" || result === "held") return result;
+      const result = await this.eraseWithRetry(userId, requester.sessionId);
+      if (typeof result === "string") return result;
       await this.afterCommit(userId, result);
       return "deleted";
     });
   }
 
-  private async eraseWithRetry(userId: string): Promise<Erased | "not_found" | "held"> {
+  private async eraseWithRetry(userId: string, sessionId?: string): Promise<Erased | Refused> {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.deps.prisma.$transaction((tx) => this.erase(tx, userId), TX_OPTIONS);
+        return await this.deps.prisma.$transaction((tx) => this.erase(tx, userId, sessionId), TX_OPTIONS);
       } catch (error) {
         if (!(error instanceof MembershipMoved) || attempt >= ATTEMPTS) throw error;
       }
     }
   }
 
-  private async erase(tx: Tx, userId: string): Promise<Erased | "not_found" | "held"> {
+  private async erase(tx: Tx, userId: string, sessionId?: string): Promise<Erased | Refused> {
     await lockHolds(tx);
     // Lock order: room, then account. Holding the account row blocks new rooms or seats for this user.
     const seat = await tx.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
@@ -144,6 +155,13 @@ export class AccountLifecycle {
     if (!user) return "not_found";
     const now = await tx.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
     if ((now?.roomId ?? null) !== (seat?.roomId ?? null)) throw new MembershipMoved();
+    if (sessionId) {
+      // Locked until commit, so a revocation or password change is ordered strictly before or after.
+      const [valid] = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM session WHERE id = ${sessionId} AND "userId" = ${userId}
+          AND "expiresAt" > (now() AT TIME ZONE 'utc') FOR UPDATE`;
+      if (!valid) return "revoked";
+    }
     if (await isHeld(tx, userId)) return "held";
 
     const leave = room ? await this.deps.rooms.leaveLocked(tx, room, userId) : null;
@@ -155,6 +173,7 @@ export class AccountLifecycle {
     // Only closed rooms can still name this owner; their name is the user's own free text.
     await tx.room.updateMany({ where: { ownerId: userId, status: "CLOSED" }, data: { ownerId: null, name: "" } });
     const detached = await detachFromHistory(tx, userId);
+    await lockLedger(tx);
     await assertLedgerKey(tx, this.deps.ledgerKey);
     const userIdHmac = ledgerHash(this.deps.ledgerKey, userId);
     const keyCheck = ledgerKeyCheck(this.deps.ledgerKey);
@@ -165,7 +184,7 @@ export class AccountLifecycle {
 
   /** The account is already gone: each step is attempted on its own and a failure is only logged. */
   private async afterCommit(userId: string, erased: Erased): Promise<void> {
-    const { games, lobby, realtime, loginAttempts, log } = this.deps;
+    const { games, lobby, realtime, loginAttempts, userCounters, log } = this.deps;
     const steps: (() => unknown)[] = [
       () => {
         for (const sessionId of erased.sessionIds) realtime.endSession(sessionId, "signed_out");
@@ -177,6 +196,7 @@ export class AccountLifecycle {
       () => lobby.scheduleLobbyBroadcast(),
       // The counter also expires on its own.
       () => erased.username && loginAttempts.reset(erased.username),
+      () => Promise.all(userCounters.map((counter) => counter.reset(userId))),
     ];
     for (const step of steps) {
       try {

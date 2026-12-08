@@ -2,7 +2,7 @@
  * The signed-in user's own account: sessions, username, export and deletion. Every query is scoped to the
  * session's user id; no route accepts another user's id.
  */
-import type { Prisma, PrismaClient } from "@magdurlar/database";
+import type { PrismaClient } from "@magdurlar/database";
 import {
   ChangeUsernameSchema,
   DeleteAccountSchema,
@@ -20,9 +20,11 @@ import { z } from "zod";
 import type { Auth } from "../auth/auth.ts";
 import type { Reauthenticator } from "../auth/reauth.ts";
 import { getAuthContext, type SessionResolver } from "../auth/session.ts";
+import { endSessionRows } from "../auth/session-rows.ts";
 import type { Env } from "../env.ts";
 import { DomainError, parseOrThrow } from "../errors.ts";
 import { createSameOriginGuard } from "../http/origin.ts";
+import type { KeyedQueue } from "../infra/keyed-queue.ts";
 import type { AttemptLimiter } from "../infra/limiter.ts";
 import type { AccountLifecycle } from "../privacy/account-lifecycle.ts";
 import { buildAccountExport } from "../privacy/export.ts";
@@ -34,6 +36,7 @@ export interface AccountRouteDeps {
   prisma: PrismaClient;
   sessions: SessionResolver;
   reauth: Reauthenticator;
+  credentials: KeyedQueue;
   realtime: Realtime;
   accounts: AccountLifecycle;
   exportAttempts: AttemptLimiter;
@@ -51,24 +54,19 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   const mutation = [sameOrigin, sessions.requireSession];
 
   /**
-   * Revocations of one account run one at a time, and only on behalf of a session that still exists, so two
-   * devices cannot sign each other out.
+   * Runs in the account's credential queue (with sign-in and password change), and only on behalf of a session
+   * that is still valid, so two devices cannot sign each other out.
    */
-  async function revoke(
-    userId: string,
-    currentSessionId: string,
-    remove: (tx: Prisma.TransactionClient) => Promise<{ id: string }[]>,
-  ): Promise<void> {
-    const removed = await prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`magdurlar:sessions:${userId}`}))`;
-        const mine = await tx.session.findUnique({ where: { id: currentSessionId }, select: { id: true } });
-        if (!mine) throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
-        return remove(tx);
-      },
-      { isolationLevel: "ReadCommitted" },
-    );
-    for (const { id } of removed) realtime.endSession(id, "signed_out");
+  function revoke(userId: string, currentSessionId: string, which: { id: string } | { except: string }) {
+    return deps.credentials.run(userId, async () => {
+      if (!(await sessions.currentExpiry(currentSessionId))) {
+        throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
+      }
+      const ended = await prisma.$transaction((tx) => endSessionRows(tx, userId, which), {
+        isolationLevel: "ReadCommitted",
+      });
+      for (const id of ended) realtime.endSession(id, "signed_out");
+    });
   }
 
   app.get("/api/me/sessions", { preHandler: authed }, async (request): Promise<{ sessions: SessionListItem[] }> => {
@@ -98,21 +96,13 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     const { id } = parseOrThrow(SessionParams, request.params);
     if (id === ctx.sessionId) throw new DomainError("VALIDATION_ERROR", "Bu oturum için çıkış yapın.");
     // Same answer whether or not the id exists or belongs to somebody else.
-    await revoke(
-      ctx.userId,
-      ctx.sessionId,
-      (tx) => tx.$queryRaw`DELETE FROM session WHERE id = ${id} AND "userId" = ${ctx.userId} RETURNING id`,
-    );
+    await revoke(ctx.userId, ctx.sessionId, { id });
     return reply.status(204).send();
   });
 
   app.post("/api/me/sessions/revoke-others", { preHandler: mutation }, async (request, reply) => {
     const ctx = getAuthContext(request);
-    await revoke(
-      ctx.userId,
-      ctx.sessionId,
-      (tx) => tx.$queryRaw`DELETE FROM session WHERE "userId" = ${ctx.userId} AND id <> ${ctx.sessionId} RETURNING id`,
-    );
+    await revoke(ctx.userId, ctx.sessionId, { except: ctx.sessionId });
     return reply.status(204).send();
   });
 
@@ -122,7 +112,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     async (request): Promise<{ user: MeResponse }> => {
       const ctx = getAuthContext(request);
       const input = parseOrThrow(ChangeUsernameSchema, request.body);
-      await reauth.verify(request, ctx.userId, input.password);
+      await reauth.verify(request, ctx.sessionId, input.password);
       if (input.username === ctx.user.username) return { user: ctx.user };
       // Counted after the password check: "taken" reveals that a name exists, so tries are scarce.
       if (!(await deps.usernameChanges.reserve(ctx.userId))) {
@@ -147,11 +137,15 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   app.post("/api/me/export", { preHandler: mutation, config: limit(10) }, async (request, reply) => {
     const ctx = getAuthContext(request);
     const input = parseOrThrow(ReauthSchema, request.body);
-    await reauth.verify(request, ctx.userId, input.password);
+    await reauth.verify(request, ctx.sessionId, input.password);
     if (!(await deps.exportAttempts.reserve(ctx.userId))) {
       throw new DomainError("RATE_LIMITED", "Saatte en fazla 3 kez indirebilirsin. Daha sonra tekrar dene.");
     }
     const data = await buildAccountExport(prisma, ctx.userId, ctx.sessionId);
+    // Revoked (or the password changed) while the file was being built: release nothing.
+    if (!(await sessions.currentExpiry(ctx.sessionId))) {
+      throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
+    }
     // Built in memory for this response only: no file and no download link exist afterwards.
     reply.header("content-disposition", 'attachment; filename="magdurlar-verilerim.json"');
     return data;
@@ -183,7 +177,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     if (normalizeUsername(input.confirmation) !== ctx.user.username) {
       throw new DomainError("VALIDATION_ERROR", "Onay için kullanıcı adını aynen yaz.");
     }
-    await reauth.verify(request, ctx.userId, input.password);
+    await reauth.verify(request, ctx.sessionId, input.password);
     // Taken now: afterwards the session it identifies no longer exists.
     const cleared = await auth.api
       .signOut({ headers: new Headers(), returnHeaders: true })
@@ -191,7 +185,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
 
     let status: Awaited<ReturnType<AccountLifecycle["deleteAccount"]>>;
     try {
-      status = await accounts.deleteAccount(ctx.userId);
+      status = await accounts.deleteAccount(ctx.userId, { sessionId: ctx.sessionId });
     } catch (error) {
       request.log.error({ err: error }, "account deletion failed");
       // The commit may have happened even though an error came back: ask the database before answering.
@@ -201,17 +195,18 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
           "DELETION_FAILED",
           still === "?"
             ? `Silme sonucu doğrulanamadı. Tekrar giriş yapmayı dene; sorun sürerse ${PRIVACY_CONTACT} adresine yaz.`
-            : "Hesabın silinemedi; hiçbir verin değiştirilmedi. Biraz sonra tekrar dene.",
+            : "Hesabın silinemedi; hiçbir verin silinmedi. Biraz sonra tekrar dene.",
         );
       }
       realtime.io.in(userChannel(ctx.userId)).disconnectSockets();
       status = "deleted";
     }
+    if (status === "revoked") throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
     if (status === "held") {
       // Deliberately silent about the reason: it can concern somebody else.
       throw new DomainError(
         "DELETION_RESTRICTED",
-        `Hesabın şu anda otomatik olarak silinemiyor; hiçbir verin değiştirilmedi. Talebini ${PRIVACY_CONTACT} adresine ilet.`,
+        `Hesabın şu anda otomatik olarak silinemiyor; hiçbir verin silinmedi. Talebini ${PRIVACY_CONTACT} adresine ilet.`,
       );
     }
     if (cleared.length > 0) reply.header("set-cookie", cleared);
