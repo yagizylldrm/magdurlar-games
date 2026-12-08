@@ -15,6 +15,21 @@ Product decisions approved by the owner on 2026-12-08. They are product policy *
 | P6-9  | Free to play; no real-money wagering; no advertising, analytics or tracking                          | O-9          |
 | P6-10 | No mandatory email or real name; no identity-document collection; no chat or public profiles for now | —            |
 
+## Owner decisions and statements, 2026-12-08 (before Phase 6C)
+
+Recorded as given; not legal certification.
+
+| ID    | Statement or decision                                                                                                | Verification state                                     |
+| ----- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| P6-11 | `privacy@magdurlar.dev` was created by the operator                                                                  | End-to-end mail delivery not yet verified              |
+| P6-12 | Registration on production was set to closed by the operator                                                         | Runtime config and direct rejection not verified by us |
+| P6-13 | 1 h expired-session cleanup, 24 h closed-room and 7 day raw-event retention are accepted as product-policy proposals | Legal review open                                      |
+| P6-14 | 12 month history and 24 month inactive-account retention remain accepted                                             | Legal review open                                      |
+| P6-15 | Destructive automatic retention stays disabled pending legal and operational approval                                | —                                                      |
+| P6-16 | Legal-hold scope is unresolved                                                                                       | —                                                      |
+| P6-17 | Account deletion uses the existing leave and game-termination rules                                                  | Implemented in 6C                                      |
+| P6-18 | No identity documents, mandatory email, analytics, advertising or tracking                                           | —                                                      |
+
 ## Still unresolved (launch blockers)
 
 - Legal identity and responsibilities of each team member, a postal contact, and any joint-controller arrangement. "The team" is not a legally sufficient controller identity.
