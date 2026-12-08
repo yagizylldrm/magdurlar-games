@@ -32,7 +32,8 @@ export interface RoomRow {
   lastActivityAt: Date;
   status: "WAITING" | "IN_GAME" | "CLOSED";
   capacity: number;
-  ownerId: string;
+  /** Null only for closed rooms. */
+  ownerId: string | null;
   gameId: string;
   config: Prisma.JsonValue;
 }
@@ -68,7 +69,7 @@ export class RoomService {
         games: { where: { status: "ACTIVE" }, select: { id: true }, take: 1 },
       },
     });
-    if (!room || room.status === "CLOSED" || !room.code) return null;
+    if (!room || room.status === "CLOSED" || !room.code || !room.ownerId) return null;
     return {
       id: room.id,
       code: room.code,
@@ -126,7 +127,7 @@ export class RoomService {
         gameId: r.gameId,
         capacity: r.capacity,
         memberCount: r._count.members,
-        ownerName: r.owner.name,
+        ownerName: r.owner?.name ?? "",
         status: r.status,
       }));
   }
@@ -206,6 +207,14 @@ export class RoomService {
     }, TX_OPTIONS);
     if (result.abortedGameId) await this.games.afterAbort(result.abortedGameId);
     return result;
+  }
+
+  /**
+   * Account deletion: the ordinary leave rules (abort a running game, pass ownership, close an empty room),
+   * run inside the caller's transaction with the room already locked.
+   */
+  leaveLocked(tx: Tx, room: RoomRow, userId: string): Promise<LeaveResult> {
+    return this.removeMemberLocked(tx, room, userId, "player_left");
   }
 
   async setReady(userId: string, ready: boolean, expectedRoomId?: string): Promise<RoomSnapshot> {

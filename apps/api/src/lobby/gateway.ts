@@ -79,6 +79,16 @@ export class LobbyGateway {
     }, 200);
   }
 
+  /** Run work in order with this user's room and presence changes. */
+  serialForUser<T>(userId: string, task: () => Promise<T>): Promise<T> {
+    return this.deps.presenceQueue.run(userId, task);
+  }
+
+  /** Tell the room and the user's tabs about a departure made outside a socket event. */
+  announceDeparture(userId: string, result: LeaveResult): Promise<void> {
+    return this.afterLeave(userId, result, "left");
+  }
+
   async onProfileUpdated(userId: string): Promise<void> {
     const member = await this.deps.rooms.membership(userId);
     if (member) await this.publishRoom(member.roomId);
