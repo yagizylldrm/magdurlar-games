@@ -48,8 +48,20 @@ Recorded as given; not legal certification.
 | E6-6 | A legal hold protects the whole record, including other people named in it; erasure is refused when anything it would change is held (needs legal confirmation) |
 | E6-7 | The deletion ledger is bound to one `DELETION_LEDGER_KEY`; it has no expiry until backup retention is decided                                                   |
 
-## Phase 6C prerequisites
+## Engineering decisions (Phase 6C)
 
-- Owner: controller identity and a working privacy contact; approval of the periods; a notice strategy before any inactive account is deleted.
-- Counsel: L-6, L-8, L-20; confirm the hold rule (E6-6).
-- Engineering: reauthentication, confirmation and rate limit for deletion and export; refresh of finished-game screens already open for other players; an export built only through `AccountExportSchema`; set `DELETION_LEDGER_KEY` and a routine for exporting the ledger with each backup.
+| ID    | Decision                                                                                                                   |
+| ----- | -------------------------------------------------------------------------------------------------------------------------- |
+| E6-8  | Reauthentication is the password inside each sensitive request; no stored "fresh session" state                            |
+| E6-9  | Revoking sessions needs no password                                                                                        |
+| E6-10 | Username change is self-service; the old name is released at once (O-16 still open)                                        |
+| E6-11 | The export carries no individual moves: they are stored with data that can reveal hidden information                       |
+| E6-12 | Legal-hold rule unchanged (E6-6); the open cases are listed in ACCOUNT-DELETION.md                                         |
+| E6-13 | Tables showing a rewritten game get their normal view again; a surviving table owned by the deleted user is renamed "Masa" |
+
+## Phase 6D prerequisites
+
+- Owner: controller identity and postal contact; verify mail delivery to and from `privacy@magdurlar.dev`; approve periods; verify closed registration on production (runtime config and a direct `POST /api/register` rejection).
+- Counsel: L-6, L-8, L-18, L-20; the hold questions in ACCOUNT-DELETION.md; whether own moves belong in an access answer; response deadlines.
+- Deployment: set `DELETION_LEDGER_KEY` and export the ledger with each backup.
+- Engineering: legal pages and acceptance records (6D); English strings and localised API errors (6E).

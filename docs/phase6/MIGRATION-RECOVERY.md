@@ -40,15 +40,15 @@ Restoring `backup-phase5.dump` also rolls the schema back, and loses everything 
 
 ## Restoring a backup
 
-A restore brings back deleted accounts, signed-out sessions and an older ledger.
+A restore brings back deleted accounts, signed-out sessions and an older ledger, and drops legal holds placed after the backup.
 
-1. Before touching the live database, export the ledger. Also export it after each backup and keep it with them, so a lost database does not lose it. Write to a new file first so a failed export cannot destroy the last good one:
+1. Stop the API (`docker compose stop api`), so no deletion can happen after the next step. Then, before touching the live database, export the ledger; it holds the deletion hashes **and every legal hold** (user ids and case references, so protect it like a dump). Also export it after each backup and after placing or lifting a hold, and keep it with them, so a lost database does not lose it. Write to a new file first so a failed export cannot destroy the last good one:
 
    ```bash
    (umask 077 && tmp=$(mktemp ledger.XXXXXX) && docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts export > "$tmp" && test -s "$tmp" && mv "$tmp" ledger.json)
    ```
 
-2. Stop the API. Restore the dump into an empty database. Run the `migrate` service if the dump is older than the schema.
+2. Restore the dump into an empty database. Run the `migrate` service if the dump is older than the schema.
 3. Expire every restored session, so a sign-out made after the backup still holds (everybody signs in again; no row is removed, so holds are unaffected):
 
    ```bash
@@ -61,9 +61,9 @@ A restore brings back deleted accounts, signed-out sessions and an older ledger.
    docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts replay - < ledger.json
    ```
 
-5. Exit status 3 means held accounts came back and were not erased: decide about them before opening the site. Then start the API.
+5. Replay puts the holds back before erasing anything. Exit status 3 means held accounts came back and were not erased: decide about them before opening the site. Then start the API.
 
-A deletion made after the last ledger export is lost with the database. Data that retention had removed returns too, and is removed again only if those policies are enabled for execution; check with a dry run until their counts are zero. Passwords changed after the backup revert.
+A deletion or a hold made after the last ledger export is lost with the database. If the database was lost rather than rolled back, check the holds against the written case register before replaying, and keep the site closed until that is done. Data that retention had removed returns too, and is removed again only if those policies are enabled for execution; check with a dry run until their counts are zero. Passwords changed after the backup revert.
 
 The compose forms of these commands were not rehearsed; the ledger program and the session expiry were, outside Docker.
 

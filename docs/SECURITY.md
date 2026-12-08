@@ -21,6 +21,14 @@ Every change must keep these true. Tests named in parentheses enforce them.
 - Sessions live only in Postgres, so revocation is immediate for HTTP and checked before every socket event (D11).
 - Rate limits (Redis): a global HTTP limit, per-IP limits on register/login/password change, and per-username login attempts reserved atomically before verification. Sockets get a per-user in-memory token bucket.
 
+## Account area (Phase 6C)
+
+- Sensitive requests (password, username, export, deletion) carry the password; wrong guesses are limited per session (5 per 15 min) across all of them. Sign-in, password change and revocation are serialized per account. All require the session and `Origin == PUBLIC_ORIGIN`.
+- No account route takes a user id. Session revocation matches id and owner in one statement and answers the same for foreign ids. Session listings never select the token.
+- Every `/api/` response is `Cache-Control: no-store`. Request bodies are not logged.
+- The export is a column allowlist validated against a strict schema; it never reads game state or events.
+- Details: `docs/phase6/PRIVACY-CENTER.md`.
+
 ## Authorization and identity
 
 - User identity comes only from the server session (`socket.data.userId` or the request session). Payload schemas are strict, so unknown keys such as `userId`, `ownerId` or `seat` are rejected.

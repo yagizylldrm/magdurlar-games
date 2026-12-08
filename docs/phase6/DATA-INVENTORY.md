@@ -10,6 +10,19 @@ Ground rules used in this inventory:
 - The game record of a user is personal data as long as it can be linked to a user id, including through `game_session.players` JSON or `game_event.actorUserId`.
 - "Access" means who can read the data in practice, not who is supposed to.
 
+## Update after Phase 6B and 6C
+
+The entries below describe `main` at `dd47a9c` and are kept as the audit record. On `feat/phase6-privacy-compliance` (not deployed):
+
+| Item       | Change                                                                                                                                  |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| D1         | `lastActiveAt` added; username changeable; self-service deletion                                                                        |
+| D3         | The user sees their own sessions with IP and user agent (never the token) and can revoke them                                           |
+| D5, D7, D8 | Deletion removes the owner's room text and replaces the id in game records; retention exists but is dry-run by default                  |
+| D9         | New counters: `rl:reauth:` by session id (15 min); `rl:export:` (1 h) and `rl:username:` (24 h) by user id, removed on account deletion |
+| New        | `account_deletion` (keyed hash and date, no expiry yet) and `legal_hold` (subject id and case reference)                                |
+| Section 5  | Access/copy, correction, erasure and session control are self-service; a contact page exists; there is still no privacy notice          |
+
 ## 1. Summary table
 
 | #   | Category                              | Where                                      | Retention today                                           | Deleted when                                                 |

@@ -66,6 +66,8 @@ Companion documents:
 
 ## 4. Account privacy architecture
 
+> **Implemented in 6C**, with differences: reauthentication is per request (no `reauthAt`), revocation needs no password, username change is self-service, the export omits individual moves. Current behaviour: PRIVACY-CENTER.md and DATA-EXPORT.md. §4.7 (acceptance) is not implemented.
+
 All new routes follow the existing invariants: identity only from the session; strict Zod schemas; `Origin == PUBLIC_ORIGIN` on mutations; rate limits in Redis; Turkish/English error codes, not messages, as the contract.
 
 ### 4.1 Reauthentication
@@ -107,6 +109,8 @@ All new routes follow the existing invariants: identity only from the session; s
 - Existing users see the gate on their next visit after the effective date (O-19). A new Terms version with `requiresAcceptance` repeats the gate; a Privacy Policy change only shows a dismissible notice.
 
 ## 5. Account deletion design
+
+> **Implemented in 6B (workflow) and 6C (API and UI).** Current behaviour: ACCOUNT-DELETION.md.
 
 ### 5.1 API
 

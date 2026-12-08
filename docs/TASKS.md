@@ -128,4 +128,5 @@
 - [x] 6A audit and plan
 - [x] 6B schema, retention (dry-run), erasure foundations, registration gate, migration and recovery rehearsal, Codex review
 - [ ] Human: freeze registration on production; owner and counsel questions; push, merge, deploy
-- [ ] 6C account privacy features (not started)
+- [x] 6C Account and Privacy Center (`docs/reviews/phase6c.md`)
+- [ ] 6D legal pages, 6E translation (not started)
