@@ -207,6 +207,44 @@ describe("retention runs", () => {
     if (type === "USER") expect(await ctx.prisma.session.count()).toBe(1);
   });
 
+  test("a hold being written while a run starts is respected", async () => {
+    const user = await seedUser("u-late-hold");
+    const { gameSessionId } = await seedRoom(user, before("closed_rooms"), { endedAt: before("game_history") });
+    const written = Promise.withResolvers<void>();
+    const commit = Promise.withResolvers<void>();
+    const operator = ctx.prisma.$transaction(async (tx) => {
+      await tx.legalHold.create({
+        data: { subjectType: "GAME_SESSION", subjectId: gameSessionId as string, reference: "case-4" },
+      });
+      written.resolve();
+      await commit.promise;
+    });
+    await written.promise;
+    let finished = false;
+    const run = runRetention(ctx.prisma, { now: clock, execute: ["game_history"] }).then((r) => {
+      finished = true;
+      return r;
+    });
+    await Bun.sleep(300);
+    expect(finished).toBe(false);
+    commit.resolve();
+    await operator;
+    expect(report(await run, "game_history").affected).toBe(0);
+    expect(await ctx.prisma.gameSession.count()).toBe(1);
+  });
+
+  test("history removal leaves a game another transaction holds", async () => {
+    const user = await seedUser("u-busy");
+    const busy = await seedRoom(user, NOW, { endedAt: before("game_history") });
+    await seedRoom(user, NOW, { endedAt: before("game_history") });
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS held FROM game_session WHERE id = ${busy.gameSessionId}::uuid FOR UPDATE`;
+      const reports = await runRetention(ctx.prisma, { now: clock, execute: ["game_history"] });
+      expect(report(reports, "game_history").affected).toBe(1);
+    });
+    expect((await ctx.prisma.gameSession.findMany()).map((g) => g.id)).toEqual([busy.gameSessionId as string]);
+  });
+
   test.each(ALL_GAMES)("$gameId: a running game survives every policy, however old it looks", async (game) => {
     const t = await startGame(ctx, game.gameId, game.players);
     tables.push(t);

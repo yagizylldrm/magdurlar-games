@@ -211,6 +211,76 @@ describe("account erasure", () => {
     expect(await ctx.server.accounts.deleteAccount(target.user.id)).toBe("deleted");
   });
 
+  test("a hold on anything erasure would change blocks it: a seat, another player's account", async () => {
+    const t = await table("pisti", 2);
+    const [first, second] = [player(t, 0), player(t, 1)];
+    const hold = (subjectType: "USER" | "ROOM", subjectId: string) =>
+      ctx.prisma.legalHold.create({ data: { subjectType, subjectId, reference: "case-3" } });
+    // The opponent's records in the shared game would be rewritten.
+    const opponent = await hold("USER", second.user.id);
+    expect(await ctx.server.accounts.deleteAccount(first.user.id)).toBe("held");
+    await ctx.prisma.legalHold.update({ where: { id: opponent.id }, data: { releasedAt: new Date() } });
+
+    // A non-owner seated in a held room that has no game yet.
+    const guest = await createUser(ctx, "guest");
+    const host = await createUser(ctx, "host");
+    const sockets = await Promise.all([connectSocket(ctx, host.cookie), connectSocket(ctx, guest.cookie)]);
+    const room = await emitOk<{ code: string; id: string }>(sockets[0], "room:create", {
+      name: "Tutulan",
+      gameId: "pisti",
+      visibility: "PRIVATE",
+      capacity: 2,
+      gameConfig: {},
+    });
+    await emitOk(sockets[1], "room:join", { code: room.code });
+    await hold("ROOM", room.id);
+    const before = await dumpDatabase(ctx.prisma);
+    expect(await ctx.server.accounts.deleteAccount(guest.id)).toBe("held");
+    expect(await dumpDatabase(ctx.prisma)).toEqual(before);
+    for (const socket of sockets) socket.close();
+  });
+
+  test("a failing notification after commit still reports the account as deleted", async () => {
+    const t = await table("pisti", 2);
+    const lobby = ctx.server.accounts as unknown as { deps: { lobby: { announceDeparture: () => Promise<void> } } };
+    const original = lobby.deps.lobby.announceDeparture;
+    lobby.deps.lobby.announceDeparture = () => Promise.reject(new Error("boom"));
+    try {
+      expect(await ctx.server.accounts.deleteAccount(player(t, 0).user.id)).toBe("deleted");
+    } finally {
+      lobby.deps.lobby.announceDeparture = original;
+    }
+  });
+
+  test("a game load that overlaps the abort does not stay cached", async () => {
+    const t = await table("pisti", 2);
+    const games = ctx.server.games as unknown as {
+      runtimes: Map<string, unknown>;
+      load(id: string): Promise<unknown>;
+    };
+    games.runtimes.delete(t.gameSessionId);
+    const events = ctx.prisma.gameEvent;
+    const findMany = events.findMany;
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    events.findMany = (async (...args: Parameters<typeof findMany>) => {
+      reached.resolve();
+      await gate.promise;
+      return findMany(...args);
+    }) as unknown as typeof findMany;
+    try {
+      const loading = games.load(t.gameSessionId);
+      await reached.promise;
+      await ctx.server.accounts.deleteAccount(player(t, 0).user.id);
+      gate.resolve();
+      await loading;
+      await Bun.sleep(0);
+      expect(games.runtimes.has(t.gameSessionId)).toBe(false);
+    } finally {
+      events.findMany = findMany;
+    }
+  });
+
   test("erasure refuses to run without a ledger key", async () => {
     const user = await createUser(ctx, "keyless");
     const accounts = new AccountLifecycle({ ledgerKey: "" } as ConstructorParameters<typeof AccountLifecycle>[0]);
@@ -236,13 +306,18 @@ describe("account erasure", () => {
     const kept = await createUser(ctx, "kept");
     const row = await ctx.prisma.user.findUniqueOrThrow({ where: { id: gone.id } });
     await ctx.server.accounts.deleteAccount(gone.id);
-    const file = LedgerFileSchema.parse(JSON.parse(JSON.stringify(await exportLedger(ctx.prisma))));
+    const file = LedgerFileSchema.parse(JSON.parse(JSON.stringify(await exportLedger(ctx.prisma, KEY))));
     expect(JSON.stringify(file)).not.toContain(gone.id);
 
     // What restoring an older backup does: the account returns and the ledger is older than the deletion.
     await ctx.prisma.user.create({ data: row });
     await ctx.prisma.accountDeletion.deleteMany();
 
+    for (const wrong of ["", "another-ledger-key-0123456789abcdefghij"]) {
+      await expect(replayLedger(ctx.prisma, ctx.server.accounts, wrong, file)).rejects.toThrow(/DELETION_LEDGER_KEY/);
+    }
+    expect(await ctx.prisma.accountDeletion.count()).toBe(0);
+    expect(await ctx.prisma.user.count()).toBe(2);
     expect(await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file)).toEqual({ listed: 1, deleted: 1, held: 0 });
     expect((await ctx.prisma.user.findMany()).map((u) => u.id)).toEqual([kept.id]);
     expect(await ctx.prisma.accountDeletion.count()).toBe(1);
