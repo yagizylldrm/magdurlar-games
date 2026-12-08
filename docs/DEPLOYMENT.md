@@ -15,6 +15,10 @@
 - [ ] `docker compose ps`: postgres, redis, migrate (exited 0), api and nginx healthy.
 - [ ] nginx listens only on `127.0.0.1:${HTTP_PORT}`; postgres and redis publish no ports.
 
+## Phase 6B (not released)
+
+Upgrade, rollback and restore: `phase6/MIGRATION-RECOVERY.md`. Closing registration on the deployed Phase 5: `phase6/REGISTRATION-FREEZE.md`. Production registration stays closed without `COMPLIANCE_LAUNCH_APPROVED=true`.
+
 ## Phase 5: upgrade and rollback
 
 Previous release: `d13b1ad` (Phase 4). No database migration. Rehearsed locally on a production-mode stack (`reviews/phase5e.md`); never run against production.

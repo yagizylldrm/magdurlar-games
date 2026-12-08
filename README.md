@@ -19,7 +19,7 @@ All eight games are implemented and available (server registry, `GET /api/games`
 
 A `fixture` test game exists only when `ENABLE_TEST_GAMES=true` (refused in production). Rule variants: [docs/DECISIONS.md](docs/DECISIONS.md) D14 and `docs/games/*.md`.
 
-Start locally: `cp .env.example .env`, `bun install`, `bun run dev`, open <http://localhost:8080>, register two or more accounts in separate browsers, create a room and start a game.
+Start locally: `cp .env.example .env`, set `REGISTRATION_MODE=open` (the default is closed), `bun install`, `bun run dev`, open <http://localhost:8080>, register two or more accounts in separate browsers, create a room and start a game.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ Bun 1.4+, Docker with Compose v2+.
 ## Quick start (Docker, hot reload)
 
 ```sh
-cp .env.example .env    # set NODE_ENV=development, PUBLIC_ORIGIN=http://localhost:8080, replace change-me values
+cp .env.example .env    # set NODE_ENV=development, PUBLIC_ORIGIN=http://localhost:8080, replace change-me values, REGISTRATION_MODE=open
 bun install
 bun run dev             # http://localhost:8080
 ```
