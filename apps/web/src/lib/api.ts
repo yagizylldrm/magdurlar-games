@@ -1,5 +1,9 @@
 import type {
+  AccountExport,
   ChangePasswordInput,
+  ChangeUsernameInput,
+  DeleteAccountInput,
+  DeletionPreview,
   ErrorCode,
   GameListItem,
   LoginInput,
@@ -7,6 +11,7 @@ import type {
   PublicConfig,
   RegisterInput,
   RoomListItem,
+  SessionListItem,
   UpdateProfileInput,
 } from "@magdurlar/shared";
 import { AppError } from "./errors.ts";
@@ -15,7 +20,7 @@ interface ErrorBody {
   error?: { code?: ErrorCode; message?: string; details?: Record<string, unknown> };
 }
 
-async function request<T>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<T> {
+async function request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
     credentials: "same-origin",
@@ -47,6 +52,13 @@ export const api = {
   logout: () => request<void>("POST", "/api/logout"),
   updateProfile: (input: UpdateProfileInput) => request<{ user: MeResponse }>("PATCH", "/api/me", input),
   changePassword: (input: ChangePasswordInput) => request<void>("POST", "/api/me/password", input),
+  changeUsername: (input: ChangeUsernameInput) => request<{ user: MeResponse }>("POST", "/api/me/username", input),
+  sessions: () => request<{ sessions: SessionListItem[] }>("GET", "/api/me/sessions"),
+  revokeSession: (id: string) => request<void>("DELETE", `/api/me/sessions/${encodeURIComponent(id)}`),
+  revokeOtherSessions: () => request<void>("POST", "/api/me/sessions/revoke-others"),
+  exportData: (password: string) => request<AccountExport>("POST", "/api/me/export", { password }),
+  deletionPreview: () => request<DeletionPreview>("GET", "/api/me/deletion-preview"),
+  deleteAccount: (input: DeleteAccountInput) => request<{ status: "deleted" }>("POST", "/api/me/delete", input),
   games: () => request<{ games: GameListItem[] }>("GET", "/api/games"),
   rooms: () => request<{ rooms: RoomListItem[] }>("GET", "/api/rooms"),
 };

@@ -587,6 +587,12 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
       messages.push(room.status === "IN_GAME" ? "Oyun başladı." : "Masa bekleme durumunda.");
     if (messages.length > 0) setText(messages.join(" "));
   }, [room, myId]);
+  // Spoken once, then dropped: names must not linger in the page after someone has left.
+  useEffect(() => {
+    if (!text) return;
+    const timer = setTimeout(() => setText(""), 5_000);
+    return () => clearTimeout(timer);
+  }, [text]);
   return text;
 }
 

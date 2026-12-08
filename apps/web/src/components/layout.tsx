@@ -1,12 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
-import { useState } from "react";
-import { Link, Outlet, useNavigate } from "react-router";
-import { api } from "@/lib/api.ts";
-import { ME_KEY, useMe } from "@/lib/auth.ts";
+import { Link, Outlet } from "react-router";
+import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
-import { AppError, describeError } from "@/lib/errors.ts";
+import { useSignOut } from "@/lib/sign-out.ts";
 import { type ConnectionStatus, useSocket } from "@/lib/socket.tsx";
+import { accountStrings } from "@/lib/strings/account.ts";
 import { Brand } from "./brand.tsx";
 import { ShellProvider, useImmersiveState } from "./shell-context.tsx";
 import { Avatar } from "./ui/avatar.tsx";
@@ -55,6 +53,9 @@ export function PublicLayout() {
       </main>
       <footer className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-6 text-xs text-muted sm:px-6">
         <span>Mağdurlar Games</span>
+        <Link to="/veri-talepleri" className="rounded-sm underline underline-offset-4 hover:text-fg">
+          {accountStrings.contact.link}
+        </Link>
         <a
           href="https://github.com/yagizylldrm/magdurlar-games"
           rel="noreferrer noopener"
@@ -103,26 +104,9 @@ export function AppLayout() {
 
 function AppShell() {
   const me = useMe();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const { status, reconnect } = useSocket();
   const immersive = useImmersiveState();
-  const [logoutError, setLogoutError] = useState<string | null>(null);
-  const signedOut = () => {
-    queryClient.clear();
-    queryClient.setQueryData(ME_KEY, null);
-    void navigate("/", { replace: true });
-  };
-  const logout = useMutation({
-    mutationFn: api.logout,
-    onMutate: () => setLogoutError(null),
-    onSuccess: signedOut,
-    onError: (error) => {
-      // Already signed out on the server: same outcome as success. Otherwise keep the session and say so.
-      if (error instanceof AppError && error.status === 401) signedOut();
-      else setLogoutError(`Çıkış yapılamadı: ${describeError(error)}`);
-    },
-  });
+  const signOut = useSignOut();
   const name = me.data?.displayName ?? "";
 
   return (
@@ -136,7 +120,7 @@ function AppShell() {
             <ConnectionDot />
             <Avatar name={name || "?"} size="sm" />
             <span className="hidden max-w-40 truncate text-sm text-secondary md:inline">{name}</span>
-            <Button variant="ghost" size="sm" onClick={() => logout.mutate()} busy={logout.isPending}>
+            <Button variant="ghost" size="sm" onClick={signOut.run} busy={signOut.pending}>
               <LogOut aria-hidden="true" />
               <span className="max-sm:sr-only">Çıkış</span>
             </Button>
@@ -167,9 +151,9 @@ function AppShell() {
             </div>
           </Notice>
         ) : null}
-        {logoutError ? (
+        {signOut.error ? (
           <Notice tone="error" className="mb-6">
-            {logoutError}
+            {signOut.error}
           </Notice>
         ) : null}
         <Outlet />

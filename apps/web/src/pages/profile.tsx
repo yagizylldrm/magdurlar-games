@@ -1,6 +1,11 @@
 import { ChangePasswordSchema, type MeResponse, PASSWORD_MIN, UpdateProfileSchema } from "@magdurlar/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { ContactDetails } from "@/components/account/contact.tsx";
+import { DeletePanel } from "@/components/account/delete-panel.tsx";
+import { ExportPanel } from "@/components/account/export-panel.tsx";
+import { SessionsPanel } from "@/components/account/sessions.tsx";
+import { UsernameForm } from "@/components/account/username-form.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox, Field, SelectField } from "@/components/ui/field.tsx";
 import { Notice } from "@/components/ui/notice.tsx";
@@ -11,6 +16,7 @@ import { ME_KEY, useMe } from "@/lib/auth.ts";
 import { describeError } from "@/lib/errors.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { type Prefs, prefsStore, usePrefs } from "@/lib/prefs.ts";
+import { accountStrings as t } from "@/lib/strings/account.ts";
 
 const dateFormat = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long" });
 
@@ -35,11 +41,36 @@ export function ProfilePage() {
           </div>
         </dl>
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <Group id="hesap" title={t.sections.account}>
         <DisplayNameForm current={user.displayName} />
+        <UsernameForm key={user.username} current={user.username} />
         <PasswordForm />
+      </Group>
+      <Group id="oturumlar" title={t.sections.sessions}>
+        <SessionsPanel />
+      </Group>
+      <Group id="veriler" title={t.sections.data}>
+        <ExportPanel />
+        <Panel aria-labelledby="iletisim-baslik">
+          <PanelTitle id="iletisim-baslik">{t.contact.title}</PanelTitle>
+          <div className="mt-3">
+            <ContactDetails />
+          </div>
+        </Panel>
+        <DeletePanel username={user.username} />
+      </Group>
+      <Group id="cihaz" title={t.sections.prefs}>
         <GameplayPrefs />
-      </div>
+      </Group>
+    </div>
+  );
+}
+
+function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <div id={id} className="flex flex-col gap-3">
+      <p className="border-b border-line pb-2 text-sm font-medium text-muted">{title}</p>
+      <div className="grid items-start gap-6 lg:grid-cols-2">{children}</div>
     </div>
   );
 }

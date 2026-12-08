@@ -21,6 +21,10 @@ const router = createBrowserRouter([
       { index: true, Component: LandingPage },
       { path: "giris", Component: LoginPage },
       { path: "kayit", Component: RegisterPage },
+      {
+        path: "veri-talepleri",
+        lazy: async () => ({ Component: (await import("./pages/data-requests.tsx")).DataRequestsPage }),
+      },
     ],
   },
   {

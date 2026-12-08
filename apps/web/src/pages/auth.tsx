@@ -10,6 +10,7 @@ import { api } from "@/lib/api.ts";
 import { ME_KEY, safeNextPath, useMe } from "@/lib/auth.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
+import { accountStrings } from "@/lib/strings/account.ts";
 
 const USERNAME_HINT = `${USERNAME_MIN}–${USERNAME_MAX} karakter: küçük harf (a–z), rakam, alt çizgi ve nokta.`;
 
@@ -30,6 +31,7 @@ function AuthCard({ title, intro, children }: { title: string; intro: ReactNode;
 const REASON_TEXT: Record<string, string> = {
   sure: "Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.",
   cikis: "Oturumunuz kapatıldı. Lütfen yeniden giriş yapın.",
+  silindi: accountStrings.deletedNotice,
 };
 
 export function LoginPage() {

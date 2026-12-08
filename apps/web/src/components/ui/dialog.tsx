@@ -71,7 +71,10 @@ export function Dialog({ open, onClose, title, description, children, variant = 
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
-      onClose={onClose}
+      // Chromium delivers this a frame late: ignore it if the dialog has been opened again meanwhile.
+      onClose={() => {
+        if (!ref.current?.open) onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
