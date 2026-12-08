@@ -1,5 +1,7 @@
 # Handoff
 
+**Phase 6B (2026-12-08): data model, retention and lifecycle foundations on `feat/phase6-privacy-compliance`; stopped at the checkpoint. Nothing pushed, merged or deployed.** One migration; retention defaults to dry-run; account erasure and the export schema are internal only; production registration is closed without `COMPLIANCE_LAUNCH_APPROVED=true` (D19). Docs in `docs/phase6/` (start with `DECISIONS.md`), review in `docs/reviews/phase6b.md`. Next: human decisions, including whether to run `phase6/REGISTRATION-FREEZE.md` on the deployed Phase 5. Do not start 6C without approval. Local development now needs `REGISTRATION_MODE=open`.
+
 **Phase 5E (2026-12-07): final release checkpoint on `feat/phase5-gameplay-ux`. Nothing pushed, merged, tagged or deployed.** Product code `6572c67`; results, rehearsal and open limitations in `docs/reviews/phase5e.md`; PR text in `docs/phase5/PR.md`; upgrade and rollback in DEPLOYMENT. Next: the human decision. Test containers are stopped, volumes kept.
 
 **Phase 5B (2026-12-07): implemented and verified on `feat/phase5-gameplay-ux`; stopped at the checkpoint. Nothing pushed, merged or deployed.** Web only (D18, `docs/phase5/PLAN-5B.md`). Verified on `2ff5f99`: lint, typecheck, unit 591/0, integration 137/0, build + engine-leak, E2E 59/59, smoke. Codex High: six medium, fixed, not re-reviewed (`docs/reviews/phase5b.md`). 5A, 5C, 5D were approved by the user. Next: the human decision to push, merge and deploy.

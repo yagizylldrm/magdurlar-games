@@ -122,3 +122,10 @@
 - [x] 5D five-minute disconnect grace and abandoned-room cleanup
 - [x] 5E release verification: Codex review, upgrade/rollback rehearsal, cross-browser subset, PR description
 - [ ] Human decision: push, PR, merge, deploy
+
+## Phase 6 — privacy and compliance
+
+- [x] 6A audit and plan
+- [x] 6B schema, retention (dry-run), erasure foundations, registration gate, migration and recovery rehearsal, Codex review
+- [ ] Human: freeze registration on production; owner and counsel questions; push, merge, deploy
+- [ ] 6C account privacy features (not started)

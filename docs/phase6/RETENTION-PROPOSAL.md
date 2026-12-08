@@ -1,5 +1,7 @@
 # Phase 6A — Retention and security proposal
 
+Implemented part and its current state: `RETENTION-IMPLEMENTATION.md` (nothing is removed by default).
+
 Status: **proposal for owner approval and legal review.** The periods below are engineering proposals derived from purpose. None is presented as a legal requirement unless the row says so, and the legally driven ones (Law 5651 traffic data, limitation periods) are open questions for counsel.
 
 Principle: keep data only while its purpose needs it (KVKK Art. 4(2)(d); GDPR Art. 5(1)(e)); prefer deletion over anonymisation unless the anonymised data has a use; make every period a single config value so counsel's answer changes a number, not the design.

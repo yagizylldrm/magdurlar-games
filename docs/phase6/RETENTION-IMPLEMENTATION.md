@@ -8,7 +8,7 @@ Nothing is removed by default. `RETENTION_MODE=dry-run` counts and logs; the sch
 | ------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------ |
 | `expired_sessions`  | Expired more than 1 h ago                                          | Row deleted                                                                               | Proposed (within 24 h of expiry)            | Dry-run; can be enabled              |
 | `closed_rooms`      | Closed more than 24 h ago, no members                              | Room without games deleted; room with games keeps its row, name, owner and config cleared | Proposed                                    | Dry-run; can be enabled              |
-| `game_events`       | Game ended more than 7 days ago, not active                        | Its events deleted                                                                        | Proposed; check L-6 and dispute needs first | Dry-run; can be enabled              |
+| `game_events`       | Game ended more than 7 days ago, not active                        | Its events deleted                                                                        | Proposed; check L-8 and dispute needs first | Dry-run; can be enabled              |
 | `game_history`      | Game ended more than 12 months ago, room closed                    | Game and events deleted                                                                   | Owner decision, legal review open           | Dry-run; can be enabled              |
 | `inactive_accounts` | No authenticated activity for 24 months, no valid session, no seat | Counted only                                                                              | Owner decision, legal review open           | **Cannot be executed**: no code path |
 
@@ -48,6 +48,6 @@ COMMIT;
 ## Before enabling anything
 
 1. Owner approves the policy and its period in writing.
-2. Resolve L-6 (traffic records) and L-8 where the policy touches them.
+2. Resolve L-8 (Law 5651 traffic records) where the policy touches them.
 3. Take and verify a backup; read at least one dry-run report from production.
 4. Enable one policy at a time, cheapest first (`expired_sessions`).

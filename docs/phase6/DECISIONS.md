@@ -23,10 +23,18 @@ Product decisions approved by the owner on 2026-12-08. They are product policy *
 
 ## Engineering decisions (Phase 6B)
 
-| ID   | Decision                                                                                                                                                |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| E6-1 | No cascade may reach another person's history: room owner is nullable (`SET NULL`), game→room and membership→user are `RESTRICT`. See SCHEMA-CHANGES.md |
-| E6-2 | Deleted participants get a random per-game tombstone, never a shared placeholder account                                                                |
-| E6-3 | Retention runs inside the API, guarded by a Postgres advisory lock; dry-run by default; execution needs an explicit policy list                         |
-| E6-4 | Production treats `REGISTRATION_MODE=open` as closed unless `COMPLIANCE_LAUNCH_APPROVED=true`                                                           |
-| E6-5 | The session cleanup keeps full rows until expiry; IP truncation (O-12) is still open and not implemented                                                |
+| ID   | Decision                                                                                                                                                        |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E6-1 | No cascade may reach another person's history: room owner is nullable (`SET NULL`), game→room and membership→user are `RESTRICT`. See SCHEMA-CHANGES.md         |
+| E6-2 | Deleted participants get a random per-game tombstone, never a shared placeholder account                                                                        |
+| E6-3 | Retention runs inside the API, guarded by a Postgres advisory lock; dry-run by default; execution needs an explicit policy list                                 |
+| E6-4 | Production treats `REGISTRATION_MODE=open` as closed unless `COMPLIANCE_LAUNCH_APPROVED=true`                                                                   |
+| E6-5 | The session cleanup keeps full rows until expiry; IP truncation (O-12) is still open and not implemented                                                        |
+| E6-6 | A legal hold protects the whole record, including other people named in it; erasure is refused when anything it would change is held (needs legal confirmation) |
+| E6-7 | The deletion ledger is bound to one `DELETION_LEDGER_KEY`; it has no expiry until backup retention is decided                                                   |
+
+## Phase 6C prerequisites
+
+- Owner: controller identity and a working privacy contact; approval of the periods; a notice strategy before any inactive account is deleted.
+- Counsel: L-6, L-8, L-20; confirm the hold rule (E6-6).
+- Engineering: reauthentication, confirmation and rate limit for deletion and export; refresh of finished-game screens already open for other players; an export built only through `AccountExportSchema`; set `DELETION_LEDGER_KEY` and a routine for exporting the ledger with each backup.
