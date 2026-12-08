@@ -1,15 +1,47 @@
 /**
- * Allowlist for the Phase 6C data export (no endpoint exists yet). Every object is strict: a field that is not
+ * Allowlist for the self-service data export (`POST /api/me/export`). Every object is strict: a field that is not
  * listed here cannot be exported by accident. Raw game state, game events, other players' ids or names,
  * session tokens, password hashes and the internal placeholder email are deliberately absent.
  */
 import { z } from "zod";
+import { PASSWORD_MAX, UsernameSchema } from "./auth.ts";
+
+export const PRIVACY_CONTACT = "privacy@magdurlar.dev";
+
+const password = z.string().min(1).max(PASSWORD_MAX);
+
+/** Sensitive actions carry the password themselves, so reauthentication is never older than the request. */
+export const ReauthSchema = z.strictObject({ password });
+export const ChangeUsernameSchema = z.strictObject({ username: UsernameSchema, password });
+export type ChangeUsernameInput = z.input<typeof ChangeUsernameSchema>;
+export const DeleteAccountSchema = z.strictObject({ password, confirmation: z.string().max(64) });
+export type DeleteAccountInput = z.input<typeof DeleteAccountSchema>;
+
+export interface SessionListItem {
+  /** Row id, not the session token. */
+  id: string;
+  current: boolean;
+  createdAt: string;
+  lastRefreshedAt: string;
+  expiresAt: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+}
+
+/** What deleting the account would do to the table the requester sits at right now. */
+export interface DeletionPreview {
+  room: { name: string; inGame: boolean; isOwner: boolean; otherPlayers: number } | null;
+}
 
 const timestamp = z.iso.datetime();
 
 export const AccountExportSchema = z.strictObject({
   version: z.literal(1),
   exportedAt: timestamp,
+  /** False when the game list was cut at the size limit; the rest is available on request. */
+  complete: z.boolean(),
+  /** Where to ask for anything this file does not contain. */
+  contact: z.literal(PRIVACY_CONTACT),
   profile: z.strictObject({
     id: z.string(),
     username: z.string(),
@@ -17,7 +49,11 @@ export const AccountExportSchema = z.strictObject({
     createdAt: timestamp,
     updatedAt: timestamp,
     lastActiveAt: timestamp,
+    passwordChangedAt: timestamp.nullable(),
   }),
+  currentSeat: z
+    .strictObject({ roomName: z.string(), gameId: z.string(), seat: z.number().int(), joinedAt: timestamp })
+    .nullable(),
   sessions: z.array(
     z.strictObject({
       createdAt: timestamp,

@@ -4,7 +4,9 @@ import type { PrismaClient } from "@magdurlar/database";
 import { type AnyGameDefinition, CryptoRng, createRegistry, type Rng } from "@magdurlar/game-engine";
 import { fixtureGame } from "@magdurlar/game-fixture";
 import Fastify, { type FastifyInstance } from "fastify";
+import { registerAccountRoutes } from "./account/routes.ts";
 import { createAuth } from "./auth/auth.ts";
+import { Reauthenticator } from "./auth/reauth.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { SessionResolver } from "./auth/session.ts";
 import type { Env } from "./env.ts";
@@ -31,8 +33,8 @@ export interface AppDeps {
   env: Env;
   prisma: PrismaClient;
   redis: Redis;
-  /** Override the Fastify logger (tests pass false). */
-  logger?: boolean;
+  /** Override the Fastify logger (tests pass false, or a stream to inspect what is written). */
+  logger?: boolean | { stream: { write(line: string): void } };
   /** Time source for disconnect deadlines (tests control it). */
   clock?: () => number;
   /** Session revalidation interval for sockets (tests shorten it). */
@@ -56,7 +58,7 @@ export interface AppServer {
   rooms: RoomService;
   lobby: LobbyGateway;
   games: GameService;
-  /** Internal only: no route exposes account deletion yet. */
+  /** Reached by `POST /api/me/delete` after reauthentication. */
   accounts: AccountLifecycle;
   retention: RetentionScheduler;
   listen(): Promise<string>;
@@ -74,6 +76,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
         : {
             level: env.LOG_LEVEL,
             redact: ["req.headers.cookie", "req.headers.authorization", 'res.headers["set-cookie"]'],
+            ...(typeof deps.logger === "object" ? { stream: deps.logger.stream } : {}),
           },
     trustProxy: env.TRUST_PROXY,
     bodyLimit: 64 * 1024,
@@ -81,6 +84,10 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     genReqId: () => crypto.randomUUID(),
   });
   registerErrorHandling(app);
+  // API answers are per user or per moment: nothing here may be cached by a browser or proxy.
+  app.addHook("onRequest", async (request, reply) => {
+    if (request.url.startsWith("/api/")) reply.header("cache-control", "no-store");
+  });
 
   await app.register(helmet, {
     contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
@@ -164,6 +171,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   });
   const retention = new RetentionScheduler(prisma, env, app.log);
 
+  const reauth = new Reauthenticator(auth, new AttemptLimiter(redis, "rl:reauth:", 5, 15 * 60));
   registerAuthRoutes(app, {
     env,
     auth,
@@ -171,7 +179,24 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     activity,
     loginAttempts,
     onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
-    onUserSessionsChanged: (userId) => realtime.revalidateUser(userId),
+    onPasswordChanged: async (userId, oldSessionId, whenAnswered) => {
+      // The browser has the new cookie once the response is out; only then may its sockets reconnect.
+      whenAnswered(() => realtime.rotateSession(oldSessionId));
+      await realtime.revalidateUser(userId, { except: oldSessionId });
+    },
+    reauth,
+    onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
+  });
+  registerAccountRoutes(app, {
+    env,
+    auth,
+    prisma,
+    sessions,
+    reauth,
+    realtime,
+    accounts,
+    exportAttempts: new AttemptLimiter(redis, "rl:export:", 3, 60 * 60),
+    usernameChanges: new AttemptLimiter(redis, "rl:username:", 5, 24 * 60 * 60),
     onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
   });
   registerLobbyRoutes(app, { sessions, rooms, games });

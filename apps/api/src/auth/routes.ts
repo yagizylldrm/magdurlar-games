@@ -16,6 +16,7 @@ import { createSameOriginGuard } from "../http/origin.ts";
 import type { AttemptLimiter } from "../infra/limiter.ts";
 import type { ActivityTracker } from "../privacy/activity.ts";
 import type { Auth } from "./auth.ts";
+import type { Reauthenticator } from "./reauth.ts";
 import { getAuthContext, type SessionResolver, toMe } from "./session.ts";
 
 export interface AuthRouteDeps {
@@ -26,7 +27,13 @@ export interface AuthRouteDeps {
   activity: ActivityTracker;
   /** Called after sign-out / password change so realtime can drop affected sockets. */
   onSessionEnded: (sessionId: string) => void;
-  onUserSessionsChanged: (userId: string) => Promise<void>;
+  /** The current session was replaced by a new one: end the others, move this browser's sockets over. */
+  onPasswordChanged: (
+    userId: string,
+    oldSessionId: string,
+    whenAnswered: (rotate: () => void) => void,
+  ) => Promise<void>;
+  reauth: Reauthenticator;
   onProfileUpdated: (userId: string) => Promise<void>;
 }
 
@@ -145,18 +152,18 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     async (request, reply) => {
       const ctx = getAuthContext(request);
       const input = parseOrThrow(ChangePasswordSchema, request.body);
-      try {
-        const result = await auth.api.changePassword({
+      if (input.newPassword === input.currentPassword) {
+        throw new DomainError("VALIDATION_ERROR", "Yeni şifre mevcut şifreden farklı olmalı.");
+      }
+      const result = await deps.reauth.guard(ctx.userId, () =>
+        auth.api.changePassword({
           body: { currentPassword: input.currentPassword, newPassword: input.newPassword, revokeOtherSessions: true },
           headers: authHeaders(request),
           returnHeaders: true,
-        });
-        forwardCookies(result.headers, reply);
-      } catch (error) {
-        if (error instanceof APIError) throw new DomainError("INVALID_CREDENTIALS", "Mevcut şifre hatalı.");
-        throw error;
-      }
-      await deps.onUserSessionsChanged(ctx.userId);
+        }),
+      );
+      forwardCookies(result.headers, reply);
+      await deps.onPasswordChanged(ctx.userId, ctx.sessionId, (rotate) => reply.raw.once("finish", rotate));
       return reply.status(204).send();
     },
   );

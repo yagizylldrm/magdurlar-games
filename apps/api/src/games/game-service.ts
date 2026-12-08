@@ -337,6 +337,34 @@ export class GameService implements GameLauncher {
     };
   }
 
+  /**
+   * After participants were detached from stored games: send every table still showing one of them its current
+   * projection (same version, new participant list), so open screens drop the old id.
+   */
+  async refreshDetached(gameSessionIds: string[]): Promise<void> {
+    if (gameSessionIds.length === 0) return;
+    const rooms = await this.deps.prisma.gameSession.findMany({
+      where: { id: { in: gameSessionIds }, room: { status: { not: "CLOSED" } } },
+      distinct: ["roomId"],
+      select: { roomId: true },
+    });
+    for (const { roomId } of rooms) {
+      // The one game a member of this room can be looking at, chosen as `sync` chooses it.
+      const shown =
+        (await this.deps.prisma.gameSession.findFirst({ where: { roomId, status: "ACTIVE" } })) ??
+        (await this.deps.prisma.gameSession.findFirst({ where: { roomId }, orderBy: { createdAt: "desc" } }));
+      if (!shown || !gameSessionIds.includes(shown.id)) continue;
+      const players = shown.players as unknown as StoredPlayer[];
+      const members = await this.deps.prisma.roomMember.findMany({ where: { roomId }, select: { userId: true } });
+      for (const { userId } of members) {
+        await this.notify("participant refresh failed", shown.id, async () => {
+          const message = await this.messageFor(shown.id, players.find((p) => p.userId === userId)?.seat ?? null);
+          if (message) await this.deps.realtime.emitPrivate(userId, "game:state", message);
+        });
+      }
+    }
+  }
+
   /** Send each seated player their own projection, on their private user channel only. */
   async broadcast(gameSessionId: string): Promise<void> {
     const session = await this.deps.prisma.gameSession.findUnique({

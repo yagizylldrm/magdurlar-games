@@ -1,5 +1,5 @@
 /**
- * Internal account erasure. No route calls this yet (Phase 6C adds it, with reauthentication).
+ * Account erasure, reached from `POST /api/me/delete` (after reauthentication) and from ledger replay.
  *
  * Boundaries: one database transaction does the ordinary room leave, detaches the user from retained history,
  * writes the deletion ledger and deletes the account (sessions and credentials cascade). Sockets are closed
@@ -11,7 +11,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@magdurlar/database";
 import type { FastifyBaseLogger } from "fastify";
-import type { GameLauncher } from "../games/launcher.ts";
+import type { GameService } from "../games/game-service.ts";
 import type { AttemptLimiter } from "../infra/limiter.ts";
 import type { LobbyGateway } from "../lobby/gateway.ts";
 import { type LeaveResult, lockRoomById, type RoomService } from "../lobby/room-service.ts";
@@ -29,6 +29,8 @@ interface Erased {
   username: string | null;
   sessionIds: string[];
   leave: LeaveResult | null;
+  /** Games whose participant list changed; open screens showing them must be refreshed. */
+  detached: string[];
 }
 
 /** The membership changed between reading it and locking it. */
@@ -60,7 +62,7 @@ function replacePlayer(players: unknown, userId: string, token: string): StoredP
 }
 
 /** Give the user a fresh random stand-in in every game, so their games cannot be linked to each other. */
-async function detachFromHistory(tx: Tx, userId: string): Promise<void> {
+async function detachFromHistory(tx: Tx, userId: string): Promise<string[]> {
   const needle = JSON.stringify([{ userId }]);
   const games = await tx.$queryRaw<{ id: string; status: string; players: unknown }[]>`
     SELECT id::text AS id, status::text AS status, players FROM game_session
@@ -89,6 +91,7 @@ async function detachFromHistory(tx: Tx, userId: string): Promise<void> {
       });
     }
   }
+  return games.map((g) => g.id);
 }
 
 async function isHeld(tx: Tx, userId: string): Promise<boolean> {
@@ -99,7 +102,7 @@ async function isHeld(tx: Tx, userId: string): Promise<boolean> {
 export interface AccountLifecycleDeps {
   prisma: PrismaClient;
   rooms: RoomService;
-  games: GameLauncher;
+  games: GameService;
   lobby: LobbyGateway;
   realtime: Realtime;
   loginAttempts: AttemptLimiter;
@@ -144,16 +147,20 @@ export class AccountLifecycle {
     if (await isHeld(tx, userId)) return "held";
 
     const leave = room ? await this.deps.rooms.leaveLocked(tx, room, userId) : null;
+    // A table that carries on under a new owner keeps no name the departing owner wrote.
+    if (room && leave && !leave.closed && room.ownerId === userId) {
+      await tx.room.update({ where: { id: room.id }, data: { name: "Masa" } });
+    }
     const sessions = await tx.session.findMany({ where: { userId }, select: { id: true } });
     // Only closed rooms can still name this owner; their name is the user's own free text.
     await tx.room.updateMany({ where: { ownerId: userId, status: "CLOSED" }, data: { ownerId: null, name: "" } });
-    await detachFromHistory(tx, userId);
+    const detached = await detachFromHistory(tx, userId);
     await assertLedgerKey(tx, this.deps.ledgerKey);
     const userIdHmac = ledgerHash(this.deps.ledgerKey, userId);
     const keyCheck = ledgerKeyCheck(this.deps.ledgerKey);
     await tx.accountDeletion.upsert({ where: { userIdHmac }, create: { userIdHmac, keyCheck }, update: {} });
     await tx.user.delete({ where: { id: userId } });
-    return { status: "deleted", username: user.username, sessionIds: sessions.map((s) => s.id), leave };
+    return { status: "deleted", username: user.username, sessionIds: sessions.map((s) => s.id), leave, detached };
   }
 
   /** The account is already gone: each step is attempted on its own and a failure is only logged. */
@@ -166,6 +173,7 @@ export class AccountLifecycle {
       () => realtime.io.in(userChannel(userId)).disconnectSockets(),
       () => erased.leave?.abortedGameId && games.afterAbort(erased.leave.abortedGameId),
       () => erased.leave && lobby.announceDeparture(userId, erased.leave),
+      () => games.refreshDetached(erased.detached),
       () => lobby.scheduleLobbyBroadcast(),
       // The counter also expires on its own.
       () => erased.username && loginAttempts.reset(erased.username),

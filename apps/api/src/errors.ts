@@ -11,6 +11,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   VALIDATION_ERROR: 400,
   ILLEGAL_ACTION: 400,
   RATE_LIMITED: 429,
+  DELETION_FAILED: 503,
   INTERNAL: 500,
 };
 

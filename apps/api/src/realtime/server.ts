@@ -37,8 +37,13 @@ export interface Realtime {
   onConnection(handler: (socket: AppSocket) => void): void;
   /** Disconnect every socket bound to a session (sign-out, revocation). */
   endSession(sessionId: string, reason: "signed_out" | "expired"): void;
-  /** Re-check the sessions of one user's sockets (after password change). */
-  revalidateUser(userId: string): Promise<void>;
+  /** Re-check the sessions of one user's sockets (after password change), optionally leaving one session alone. */
+  revalidateUser(userId: string, options?: { except?: string }): Promise<void>;
+  /**
+   * Drop the transport of a replaced session's sockets without ending them for the client, which reconnects
+   * with the new cookie.
+   */
+  rotateSession(sessionId: string): void;
   /** Re-check all connected sockets' sessions. */
   revalidateAll(): Promise<void>;
   isUserOnline(userId: string): boolean;
@@ -98,6 +103,13 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
   io.on("connection", (socket) => {
     void socket.join([userChannel(socket.data.userId), sessionChannel(socket.data.sessionId)]);
     for (const handler of handlers) handler(socket);
+    // A revocation between the handshake check and joining the session channel would miss this socket.
+    sessions
+      .currentExpiry(socket.data.sessionId)
+      .then((expiresAt) => {
+        if (!expiresAt) endSession(socket.data.sessionId, "expired");
+      })
+      .catch((error: unknown) => log.error({ err: error }, "socket session check failed"));
   });
 
   function endSession(sessionId: string, reason: "signed_out" | "expired"): void {
@@ -143,10 +155,17 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
       handlers.push(handler);
     },
     endSession,
-    async revalidateUser(userId) {
+    async revalidateUser(userId, options = {}) {
       const sockets = await io.in(userChannel(userId)).fetchSockets();
       const ids = new Set(sockets.map((s) => s.id));
-      await revalidate([...io.of("/").sockets.values()].filter((s) => ids.has(s.id)));
+      await revalidate(
+        [...io.of("/").sockets.values()].filter((s) => ids.has(s.id) && s.data.sessionId !== options.except),
+      );
+    },
+    rotateSession(sessionId) {
+      for (const socket of io.of("/").sockets.values()) {
+        if (socket.data.sessionId === sessionId) socket.conn.close();
+      }
     },
     revalidateAll: () => revalidate(io.of("/").sockets.values()),
     isUserOnline(userId) {
