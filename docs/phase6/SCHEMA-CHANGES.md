@@ -1,6 +1,6 @@
 # Phase 6B — Schema changes
 
-Migration `packages/database/prisma/migrations/20261208120000_privacy_lifecycle/migration.sql`. Generated with `prisma migrate diff`, then reviewed; `SET lock_timeout` and the check constraint were added by hand.
+Migration `packages/database/prisma/migrations/20261208120000_privacy_lifecycle/migration.sql`. Generated with `prisma migrate diff`, then reviewed. Added by hand: an explicit transaction with a 10 s lock timeout, the check constraint, and the `legal_hold_lock` trigger (neither the check nor the trigger appears in `schema.prisma`).
 
 ## What changes
 
@@ -30,7 +30,7 @@ No column or row is dropped or rewritten. `session` and `account` still cascade 
 
 ## Retained history is pseudonymised, not anonymous
 
-Remaining ways a retained game can point at a person: other players remember who sat where; creation and move times; room names written by the deleted user on rooms that passed to somebody else (and, until retention scrubs them, names on closed rooms owned by others); legal holds that name the id; application, nginx and database logs; database dumps and backups made before the erasure. Do not describe the result as anonymised.
+Remaining ways a retained game can point at a person: other players remember who sat where; creation and move times; room names written by the deleted user on rooms that passed to somebody else (and, until retention scrubs them, names on closed rooms owned by others); legal holds that name the id; the old id still in the memory of other players' open tabs and in whatever they already received; application, nginx and database logs; database dumps and backups made before the erasure. Do not describe the result as anonymised.
 
 The ledger holds `HMAC-SHA256(DELETION_LEDGER_KEY, userId)` and a date. Whoever holds the key and a candidate id can test membership, so it is personal data in pseudonymous form. Entries should expire once no backup older than the deletion exists; that period depends on backup retention, which is undecided, so nothing removes entries yet.
 
@@ -47,7 +47,7 @@ The ledger holds `HMAC-SHA256(DELETION_LEDGER_KEY, userId)` and a date. Whoever 
 
 `apps/api/src/privacy/account-lifecycle.ts`. One transaction: lock the room the user sits in, then the user row; refuse under a legal hold; run the ordinary leave (a running game is aborted, ownership passes or the room closes); detach history; write the ledger; delete the user (sessions and credentials cascade). After commit, sockets are closed and the room is told. It runs in the same per-user queue as lobby commands and refuses to run without `DELETION_LEDGER_KEY`.
 
-Phase 6C must add before exposing it: reauthentication, confirmation, rate limit, the held-account response, and a way for the web app to render a departed participant.
+Phase 6C must add before exposing it: reauthentication, confirmation, rate limit, the held-account response, and a refresh of finished-game screens already open for other players (the web app shows a stand-in it receives as "Ayrılan oyuncu", but nothing pushes the change).
 
 ## Export contract (no endpoint)
 

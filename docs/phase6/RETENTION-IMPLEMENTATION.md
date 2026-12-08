@@ -1,6 +1,6 @@
 # Phase 6B — Retention implementation
 
-Nothing is removed by default. `RETENTION_MODE=dry-run` counts and logs; removal needs both `RETENTION_MODE=execute` and the policy named in `RETENTION_EXECUTE_POLICIES`. No period here is a legal conclusion.
+Nothing is removed by default. `RETENTION_MODE=dry-run` counts and logs; the scheduled job removes only with both `RETENTION_MODE=execute` and the policy named in `RETENTION_EXECUTE_POLICIES`. **The manual command with `--execute` removes whatever the scheduler setting is.** No period here is a legal conclusion.
 
 ## Policies (`apps/api/src/retention/policies.ts`)
 
@@ -20,7 +20,7 @@ Not covered by this job: Redis keys (each already has a purpose TTL; see RETENTI
 
 - Inside the API: first run 60 s after start, then every `RETENTION_INTERVAL_MIN` (default 60).
 - By hand: `bun apps/api/src/retention/cli.ts` (dry-run) or `--execute <policies>`.
-- Counting happens in a read-only transaction. Each removal batch (200 rows, at most 50 per run) is one transaction holding a Postgres advisory lock, so instances cannot remove at the same time; a run that cannot take the lock reports `skipped`. Interrupted runs resume. The log line holds policy names, cutoffs and counts only.
+- Counting happens in a read-only transaction. Each removal batch picks at most 200 sessions, rooms or games (for `game_events` that is 200 games with all their events), at most 50 batches per policy per run. A batch is one transaction holding a Postgres advisory lock, so instances cannot remove at the same time; a run that cannot take the lock reports `skipped`. Interrupted runs resume. The log line holds policy names, cutoffs and counts only.
 
 ## Activity
 
@@ -31,6 +31,10 @@ Before inactive accounts may ever be deleted: the Phase 6C erasure flow, a notic
 ## Legal holds
 
 Insert a row in `legal_hold` with subject type `USER`, `ROOM` or `GAME_SESSION`; set `releasedAt` to lift it. There is no interface; the operator uses SQL. Who may do this is undecided.
+
+A hold protects the whole record it touches, including other people named in it: a held player keeps every game they played, so retention and account erasure also refuse to change those games for their opponents. Erasure is refused when anything it would change is held. This is deliberately conservative and needs legal confirmation.
+
+A database trigger makes any write to `legal_hold` wait for removals already in progress; removals that start afterwards wait for the write to commit. A hold does not undo a removal that finished before it was written.
 
 ## Before enabling anything
 

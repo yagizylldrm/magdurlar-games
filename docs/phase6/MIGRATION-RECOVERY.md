@@ -7,8 +7,10 @@
 1. Back up and verify the dump can be restored; keep a copy of `.env`:
 
    ```bash
-   docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-phase5.dump
+   (umask 077 && docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-phase5.dump)
    ```
+
+   The dump is unencrypted and holds everything; encrypt it before it leaves the host.
 
 2. In `.env`: keep `REGISTRATION_MODE=closed`, `RETENTION_MODE=dry-run`; set `DELETION_LEDGER_KEY` (`openssl rand -hex 32`) and keep a copy apart from the database backups.
 3. Check out the release and run `docker compose up -d --build`. The `migrate` service applies the migration before the API starts.
@@ -16,7 +18,13 @@
 
 Behaviour changes for an unedited `.env`: registration is closed in production unless `COMPLIANCE_LAUNCH_APPROVED=true`, and a leftover `REGISTRATION_MODE=invite` now means closed.
 
-The migration takes short exclusive locks to replace three foreign keys and add a check; `lock_timeout` is 10 s. If it times out, nothing is applied: stop the API and run it again. Prisma then records a failed migration; see Prisma's `migrate resolve --rolled-back` before retrying. This failure path was not rehearsed.
+The migration runs in one transaction and takes short exclusive locks; `lock_timeout` is 10 s. If a lock times out, nothing is applied, but Prisma records a failed migration and reports "current transaction is aborted". Stop the API, then:
+
+```bash
+docker compose run --rm --no-deps migrate bunx --bun prisma migrate resolve --rolled-back 20261208120000_privacy_lifecycle --config packages/database/prisma.config.ts
+```
+
+and start the stack again. The failure and recovery were rehearsed outside Docker; this compose form of the command was not. Index builds and constraint checks add time on a large database; the rehearsal data was small.
 
 ## Rollback
 
@@ -32,24 +40,32 @@ Restoring `backup-phase5.dump` also rolls the schema back, and loses everything 
 
 ## Restoring a backup
 
-A restore brings deleted accounts back and an older ledger with them.
+A restore brings back deleted accounts, signed-out sessions and an older ledger.
 
-1. Before touching the live database, export the ledger. Also export it after each backup and keep it with them, so a lost database does not lose it:
+1. Before touching the live database, export the ledger. Also export it after each backup and keep it with them, so a lost database does not lose it. Write to a new file first so a failed export cannot destroy the last good one:
 
    ```bash
-   docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts export > ledger.json
+   (umask 077 && docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts export > ledger.new && test -s ledger.new && mv ledger.new ledger.json)
    ```
 
 2. Stop the API. Restore the dump into an empty database. Run the `migrate` service if the dump is older than the schema.
-3. Replay with the same `DELETION_LEDGER_KEY`:
+3. Expire every restored session, so a sign-out made after the backup still holds (everybody signs in again; no row is removed, so holds are unaffected):
+
+   ```bash
+   docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c "UPDATE session SET \"expiresAt\" = now() AT TIME ZONE '"'"'utc'"'"'"'
+   ```
+
+4. Replay with the same `DELETION_LEDGER_KEY` (a different key is refused; do not rotate it while any backup or ledger made with it exists). The file must be readable by the container's user:
 
    ```bash
    docker compose run --rm --no-deps -T -v "$PWD/ledger.json:/tmp/ledger.json:ro" api bun apps/api/src/privacy/ledger-cli.ts replay /tmp/ledger.json
    ```
 
-4. Check the printed counts (`held` accounts need a decision), then start the API.
+5. Exit status 3 means held accounts came back and were not erased: decide about them before opening the site. Then start the API.
 
-A deletion made after the last ledger export is lost with the database. Retention removals are repeated by the next retention run. The compose forms of these two commands were not rehearsed; the programs themselves were, outside Docker.
+A deletion made after the last ledger export is lost with the database. Data that retention had removed returns too, and is removed again only if those policies are enabled for execution; check with a dry run until their counts are zero. Passwords changed after the backup revert.
+
+The compose forms of these commands were not rehearsed; the ledger program and the session expiry were, outside Docker.
 
 ## Rehearsal (2026-12-08)
 
@@ -65,3 +81,8 @@ Source: a database written by the Phase 5 code with one running and one finished
 | Erase 3 accounts, restore the pre-erasure dump, replay the ledger | 3 deleted again; no deleted id left in rooms, seats, games or events in either database                                                            |
 | Retention executed on a copy                                      | 1 empty room deleted, 1221 events of 9 ended games deleted, 7 running games untouched; then 9 closed rooms scrubbed, 16 games kept                 |
 | Phase 5 code with ownerless closed rooms                          | Reads them, creates and leaves rooms, 22 seats pass                                                                                                |
+| Lock timeout during the migration                                 | Nothing applied (foreign keys intact); after `migrate resolve --rolled-back` the retry succeeds                                                    |
+| Replay with a wrong key; then the right key                       | Refused with nothing changed; then the account removed                                                                                             |
+| All sessions expired after a restore                              | Old cookies get 401                                                                                                                                |
+
+The upgrade, Phase 6 and Phase 5 rows were repeated with the final migration file.
