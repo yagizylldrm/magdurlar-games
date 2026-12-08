@@ -433,3 +433,42 @@ describe("deletion", () => {
     expect(stays.latest?.seat).toBe(stays.seat);
   });
 });
+
+describe("with registration closed", () => {
+  test("existing users sign in and use every privacy function; nobody new can register", async () => {
+    const user = await createUser(ctx, "closed");
+    const closed = await startTestServer({ REGISTRATION_MODE: "closed" });
+    try {
+      const register = await http(closed, "POST", "/api/register", {
+        body: { username: "latecomer", displayName: "L", password: PASSWORD },
+      });
+      expect(register.status).toBe(403);
+      expect(await closed.prisma.user.count({ where: { username: "latecomer" } })).toBe(0);
+      const signedIn = await http(closed, "POST", "/api/login", {
+        body: { username: user.username, password: PASSWORD },
+      });
+      expect(signedIn.status).toBe(200);
+      const call = (method: string, path: string, body?: unknown) =>
+        http(closed, method, path, { cookie: user.cookie, body });
+      expect((await call("GET", "/api/me/sessions")).status).toBe(200);
+      expect((await call("POST", "/api/me/export", { password: PASSWORD })).status).toBe(200);
+      const socket = await connectSocket(closed, user.cookie);
+      const room = await emitOk<{ code: string }>(socket, "room:create", {
+        name: "Kapalı",
+        gameId: "pisti",
+        visibility: "PRIVATE",
+        capacity: 2,
+        gameConfig: {},
+      });
+      const guest = await connectSocket(closed, cookieHeader(signedIn.cookies));
+      await emitOk(guest, "room:sync", {});
+      expect(room.code).toHaveLength(6);
+      const deleted = await call("POST", "/api/me/delete", { password: PASSWORD, confirmation: user.username });
+      expect(deleted.status).toBe(200);
+      socket.close();
+      guest.close();
+    } finally {
+      await closed.stop();
+    }
+  });
+});

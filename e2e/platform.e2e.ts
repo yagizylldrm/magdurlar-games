@@ -197,7 +197,7 @@ test("profile update and sign-out", async () => {
   // The new name reaches the other player's room view.
   await expect(seat(owner.page, guest.username)).toContainText("Çağrı Bey");
 
-  await guest.page.getByRole("button", { name: "Çıkış" }).click();
+  await guest.page.getByRole("button", { name: "Çıkış", exact: true }).click();
   await expect(guest.page).toHaveURL(/\/$/);
   await guest.page.goto("/profil");
   await expect(guest.page).toHaveURL(/\/giris/);
