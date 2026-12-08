@@ -7,7 +7,7 @@
 1. Back up and verify the dump can be restored; keep a copy of `.env`:
 
    ```bash
-   (umask 077 && docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-phase5.dump)
+   (umask 077 && tmp=$(mktemp backup-phase5.XXXXXX) && docker compose exec -T postgres sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$tmp" && test -s "$tmp" && mv "$tmp" backup-phase5.dump)
    ```
 
    The dump is unencrypted and holds everything; encrypt it before it leaves the host.
@@ -24,7 +24,7 @@ The migration runs in one transaction and takes short exclusive locks; `lock_tim
 docker compose run --rm --no-deps migrate bun run --cwd packages/database prisma migrate resolve --rolled-back 20261208120000_privacy_lifecycle
 ```
 
-and start the stack again. Run it only after that failure: it also relabels a migration that did apply. The failure and recovery were rehearsed outside Docker; this compose form of the command was not. Index builds and constraint checks add time on a large database; the rehearsal data was small.
+and start the stack again. Prisma refuses it (`P3012`) for a migration that is not in a failed state. The failure and recovery were rehearsed outside Docker; this compose form of the command was not. Index builds and constraint checks add time on a large database; the rehearsal data was small.
 
 ## Rollback
 
@@ -45,7 +45,7 @@ A restore brings back deleted accounts, signed-out sessions and an older ledger.
 1. Before touching the live database, export the ledger. Also export it after each backup and keep it with them, so a lost database does not lose it. Write to a new file first so a failed export cannot destroy the last good one:
 
    ```bash
-   (umask 077 && docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts export > ledger.new && test -s ledger.new && mv ledger.new ledger.json)
+   (umask 077 && tmp=$(mktemp ledger.XXXXXX) && docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts export > "$tmp" && test -s "$tmp" && mv "$tmp" ledger.json)
    ```
 
 2. Stop the API. Restore the dump into an empty database. Run the `migrate` service if the dump is older than the schema.
@@ -55,10 +55,10 @@ A restore brings back deleted accounts, signed-out sessions and an older ledger.
    docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c "UPDATE session SET \"expiresAt\" = now() AT TIME ZONE '"'"'utc'"'"'"'
    ```
 
-4. Replay with the same `DELETION_LEDGER_KEY` (a different key is refused; do not rotate it while any backup or ledger made with it exists). The file must be readable by the container's user:
+4. Replay with the same `DELETION_LEDGER_KEY`. A different key is refused, by export and erasure too once the ledger has entries; do not rotate it while any backup or ledger made with it exists. The file is passed on standard input, so it can stay readable by you alone:
 
    ```bash
-   docker compose run --rm --no-deps -T -v "$PWD/ledger.json:/tmp/ledger.json:ro" api bun apps/api/src/privacy/ledger-cli.ts replay /tmp/ledger.json
+   docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts replay - < ledger.json
    ```
 
 5. Exit status 3 means held accounts came back and were not erased: decide about them before opening the site. Then start the API.

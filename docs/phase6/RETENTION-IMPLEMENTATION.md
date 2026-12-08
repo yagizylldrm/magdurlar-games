@@ -36,6 +36,15 @@ A hold protects the whole record it touches, including other people named in it:
 
 A database trigger makes any write to `legal_hold` wait for removals already in progress; removals that start afterwards wait for the write to commit. A hold does not undo a removal that finished before it was written.
 
+A single `INSERT` or `UPDATE` needs nothing more. A transaction that first locks other rows must take the hold lock before them, or it can deadlock with an erasure:
+
+```sql
+BEGIN;
+SELECT pg_advisory_xact_lock(hashtext('magdurlar:legal-hold'));
+-- SELECT ... FOR UPDATE, then INSERT INTO legal_hold ...
+COMMIT;
+```
+
 ## Before enabling anything
 
 1. Owner approves the policy and its period in writing.
