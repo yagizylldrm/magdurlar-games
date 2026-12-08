@@ -7,16 +7,23 @@ import type { PrismaClient } from "@magdurlar/database";
 import { z } from "zod";
 import { type AccountLifecycle, ledgerHash } from "./account-lifecycle.ts";
 
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+/** Hash of a fixed label: tells a wrong key apart from a ledger that simply matches nobody. */
+const keyCheck = (ledgerKey: string) => ledgerHash(ledgerKey, "magdurlar:deletion-ledger");
+
 export const LedgerFileSchema = z.strictObject({
   version: z.literal(1),
-  entries: z.array(z.strictObject({ userIdHmac: z.string().regex(/^[0-9a-f]{64}$/), deletedAt: z.iso.datetime() })),
+  keyCheck: digest,
+  entries: z.array(z.strictObject({ userIdHmac: digest, deletedAt: z.iso.datetime() })),
 });
 export type LedgerFile = z.infer<typeof LedgerFileSchema>;
 
-export async function exportLedger(prisma: PrismaClient): Promise<LedgerFile> {
+export async function exportLedger(prisma: PrismaClient, ledgerKey: string): Promise<LedgerFile> {
+  if (!ledgerKey) throw new Error("DELETION_LEDGER_KEY is required");
   const rows = await prisma.accountDeletion.findMany({ orderBy: { deletedAt: "asc" } });
   return {
     version: 1,
+    keyCheck: keyCheck(ledgerKey),
     entries: rows.map((r) => ({ userIdHmac: r.userIdHmac, deletedAt: r.deletedAt.toISOString() })),
   };
 }
@@ -28,6 +35,9 @@ export async function replayLedger(
   ledgerKey: string,
   file: LedgerFile,
 ): Promise<{ listed: number; deleted: number; held: number }> {
+  if (!ledgerKey || file.keyCheck !== keyCheck(ledgerKey)) {
+    throw new Error("DELETION_LEDGER_KEY is not the key this ledger was exported with; nothing was changed");
+  }
   await prisma.accountDeletion.createMany({
     data: file.entries.map((e) => ({ userIdHmac: e.userIdHmac, deletedAt: new Date(e.deletedAt) })),
     skipDuplicates: true,

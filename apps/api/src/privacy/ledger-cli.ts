@@ -18,7 +18,7 @@ if (!(command === "export" && !path) && !(command === "replay" && path)) {
 const env = loadEnv();
 const prisma = createPrismaClient(env.DATABASE_URL);
 if (command === "export") {
-  console.log(JSON.stringify(await exportLedger(prisma)));
+  console.log(JSON.stringify(await exportLedger(prisma, env.DELETION_LEDGER_KEY)));
   await prisma.$disconnect();
 } else {
   const file = LedgerFileSchema.parse(await Bun.file(path as string).json());
@@ -26,7 +26,10 @@ if (command === "export") {
   await redis.connect();
   // Built but never listening: reuses the same erasure path as the running API.
   const server = await createAppServer({ env, prisma, redis, logger: false });
-  console.log(JSON.stringify(await replayLedger(prisma, server.accounts, env.DELETION_LEDGER_KEY, file)));
+  const result = await replayLedger(prisma, server.accounts, env.DELETION_LEDGER_KEY, file);
+  console.log(JSON.stringify(result));
+  // Held accounts are back and were not erased: the operator must decide before reopening the site.
+  if (result.held > 0) process.exitCode = 3;
   await server.close();
   await prisma.$disconnect();
   await redis.quit();

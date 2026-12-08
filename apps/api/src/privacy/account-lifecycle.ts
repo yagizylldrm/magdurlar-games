@@ -9,12 +9,14 @@
  * point at a person (docs/phase6/SCHEMA-CHANGES.md).
  */
 import { createHmac, randomUUID } from "node:crypto";
-import type { Prisma, PrismaClient } from "@magdurlar/database";
+import { Prisma, type PrismaClient } from "@magdurlar/database";
+import type { FastifyBaseLogger } from "fastify";
 import type { GameLauncher } from "../games/launcher.ts";
 import type { AttemptLimiter } from "../infra/limiter.ts";
 import type { LobbyGateway } from "../lobby/gateway.ts";
 import { type LeaveResult, lockRoomById, type RoomService } from "../lobby/room-service.ts";
 import { type Realtime, userChannel } from "../realtime/server.ts";
+import { heldAccount, lockHolds } from "../retention/holds.ts";
 
 type Tx = Prisma.TransactionClient;
 const TX_OPTIONS = { isolationLevel: "ReadCommitted", maxWait: 5_000, timeout: 30_000 } as const;
@@ -78,18 +80,7 @@ async function detachFromHistory(tx: Tx, userId: string): Promise<void> {
 }
 
 async function isHeld(tx: Tx, userId: string): Promise<boolean> {
-  const needle = JSON.stringify([{ userId }]);
-  const [row] = await tx.$queryRaw<{ held: boolean }[]>`
-    SELECT EXISTS (
-      SELECT 1 FROM legal_hold h WHERE h."releasedAt" IS NULL AND (
-        (h."subjectType" = 'USER' AND h."subjectId" = ${userId})
-        OR EXISTS (
-          SELECT 1 FROM game_session g WHERE g.players @> ${needle}::jsonb
-            AND ((h."subjectType" = 'GAME_SESSION' AND h."subjectId" = g.id::text)
-              OR (h."subjectType" = 'ROOM' AND h."subjectId" = g."roomId"::text)))
-        OR (h."subjectType" = 'ROOM' AND EXISTS (
-          SELECT 1 FROM room r WHERE r.id::text = h."subjectId" AND r."ownerId" = ${userId})))
-    ) AS held`;
+  const [row] = await tx.$queryRaw<{ held: boolean }[]>`SELECT ${heldAccount(Prisma.sql`${userId}::text`)} AS held`;
   return row?.held ?? false;
 }
 
@@ -101,6 +92,7 @@ export interface AccountLifecycleDeps {
   realtime: Realtime;
   loginAttempts: AttemptLimiter;
   ledgerKey: string;
+  log: FastifyBaseLogger;
 }
 
 export class AccountLifecycle {
@@ -128,6 +120,7 @@ export class AccountLifecycle {
   }
 
   private async erase(tx: Tx, userId: string): Promise<Erased | "not_found" | "held"> {
+    await lockHolds(tx);
     // Lock order: room, then account. Holding the account row blocks new rooms or seats for this user.
     const seat = await tx.roomMember.findUnique({ where: { userId }, select: { roomId: true } });
     const room = seat ? await lockRoomById(tx, seat.roomId) : null;
@@ -149,14 +142,26 @@ export class AccountLifecycle {
     return { status: "deleted", username: user.username, sessionIds: sessions.map((s) => s.id), leave };
   }
 
+  /** The account is already gone: each step is attempted on its own and a failure is only logged. */
   private async afterCommit(userId: string, erased: Erased): Promise<void> {
-    const { games, lobby, realtime, loginAttempts } = this.deps;
-    for (const sessionId of erased.sessionIds) realtime.endSession(sessionId, "signed_out");
-    realtime.io.in(userChannel(userId)).disconnectSockets();
-    if (erased.leave?.abortedGameId) await games.afterAbort(erased.leave.abortedGameId);
-    if (erased.leave) await lobby.announceDeparture(userId, erased.leave);
-    lobby.scheduleLobbyBroadcast();
-    // Best effort: the counter expires on its own.
-    if (erased.username) await loginAttempts.reset(erased.username).catch(() => undefined);
+    const { games, lobby, realtime, loginAttempts, log } = this.deps;
+    const steps: (() => unknown)[] = [
+      () => {
+        for (const sessionId of erased.sessionIds) realtime.endSession(sessionId, "signed_out");
+      },
+      () => realtime.io.in(userChannel(userId)).disconnectSockets(),
+      () => erased.leave?.abortedGameId && games.afterAbort(erased.leave.abortedGameId),
+      () => erased.leave && lobby.announceDeparture(userId, erased.leave),
+      () => lobby.scheduleLobbyBroadcast(),
+      // The counter also expires on its own.
+      () => erased.username && loginAttempts.reset(erased.username),
+    ];
+    for (const step of steps) {
+      try {
+        await step();
+      } catch (error) {
+        log.error({ err: error }, "cleanup after account erasure failed");
+      }
+    }
   }
 }

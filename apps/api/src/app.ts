@@ -160,6 +160,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     realtime,
     loginAttempts,
     ledgerKey: env.DELETION_LEDGER_KEY,
+    log: app.log,
   });
   const retention = new RetentionScheduler(prisma, env, app.log);
 

@@ -6,6 +6,7 @@
  * under an unreleased legal hold.
  */
 import { Prisma, type PrismaClient } from "@magdurlar/database";
+import { heldAccount, heldGame, heldRoom, heldUser, lockHolds } from "./holds.ts";
 import { ALL_POLICIES, CUTOFFS, type ExecutablePolicy, type PolicyId } from "./policies.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -29,22 +30,6 @@ export interface RetentionOptions {
   batchSize?: number;
   maxBatches?: number;
 }
-
-const heldGame = Prisma.sql`EXISTS (
-  SELECT 1 FROM legal_hold h WHERE h."releasedAt" IS NULL AND (
-    (h."subjectType" = 'GAME_SESSION' AND h."subjectId" = g.id::text)
-    OR (h."subjectType" = 'ROOM' AND h."subjectId" = g."roomId"::text)
-    OR (h."subjectType" = 'USER'
-      AND g.players @> jsonb_build_array(jsonb_build_object('userId', h."subjectId")))))`;
-
-const heldRoom = Prisma.sql`(EXISTS (
-    SELECT 1 FROM legal_hold h WHERE h."releasedAt" IS NULL AND (
-      (h."subjectType" = 'ROOM' AND h."subjectId" = r.id::text)
-      OR (h."subjectType" = 'USER' AND h."subjectId" = r."ownerId")))
-  OR EXISTS (SELECT 1 FROM game_session g WHERE g."roomId" = r.id AND ${heldGame}))`;
-
-const heldUser = (column: Prisma.Sql) => Prisma.sql`EXISTS (
-  SELECT 1 FROM legal_hold h WHERE h."releasedAt" IS NULL AND h."subjectType" = 'USER' AND h."subjectId" = ${column})`;
 
 /** Timestamps are stored as UTC without a zone; pass the cutoff the same way. */
 const ts = (date: Date) => Prisma.sql`${date.toISOString()}::timestamp(3)`;
@@ -89,7 +74,7 @@ function eligible(policy: PolicyId, cutoff: Date, now: Date): { from: Prisma.Sql
         where: Prisma.sql`u."lastActiveAt" < ${ts(cutoff)}
           AND NOT EXISTS (SELECT 1 FROM session s WHERE s."userId" = u.id AND s."expiresAt" > ${ts(now)})
           AND NOT EXISTS (SELECT 1 FROM room_member m WHERE m."userId" = u.id)
-          AND NOT ${heldUser(Prisma.sql`u.id`)}`,
+          AND NOT ${heldAccount(Prisma.sql`u.id`)}`,
       };
   }
 }
@@ -117,8 +102,15 @@ async function removeBatch(
   const lock = policy === "game_history" ? Prisma.sql`FOR UPDATE OF r SKIP LOCKED` : Prisma.sql`FOR UPDATE SKIP LOCKED`;
   const rows = await tx.$queryRaw<{ id: string }[]>`
     SELECT ${id}::text AS id FROM ${from} WHERE ${where} ORDER BY ${id} LIMIT ${limit} ${lock}`;
-  const ids = rows.map((r) => r.id);
-  if (ids.length === 0) return { picked: 0, affected: 0 };
+  let ids = rows.map((r) => r.id);
+  const picked = ids.length;
+  if (picked === 0) return { picked, affected: 0 };
+  if (policy === "game_history") {
+    // Rooms are locked; take the games too, in the id order account erasure uses, so neither can deadlock.
+    const games = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM game_session WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE SKIP LOCKED`;
+    ids = games.map((g) => g.id);
+  }
   let affected = 0;
   if (policy === "expired_sessions") {
     affected = await tx.$executeRaw`DELETE FROM session s WHERE s.id = ANY(${ids}) AND s."expiresAt" < ${ts(cutoff)}`;
@@ -140,7 +132,7 @@ async function removeBatch(
     affected = await tx.$executeRaw`
       DELETE FROM game_session g WHERE g.id = ANY(${ids}::uuid[]) AND g.status <> 'ACTIVE'`;
   }
-  return { picked: ids.length, affected };
+  return { picked, affected };
 }
 
 export async function runRetention(prisma: PrismaClient, options: RetentionOptions = {}): Promise<PolicyReport[]> {
@@ -167,6 +159,7 @@ export async function runRetention(prisma: PrismaClient, options: RetentionOptio
           const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`
             SELECT pg_try_advisory_xact_lock(hashtext('magdurlar:retention')) AS locked`;
           if (!lock?.locked) return null;
+          await lockHolds(tx);
           return removeBatch(tx, executable, cutoff, at, batchSize);
         },
         { maxWait: 5_000, timeout: 30_000 },

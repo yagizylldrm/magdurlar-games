@@ -225,6 +225,14 @@ export class GameService implements GameLauncher {
 
   async afterAbort(gameSessionId: string): Promise<void> {
     this.runtimes.delete(gameSessionId);
+    // A load that read the game while it was still active would cache it again when it finishes.
+    const pending = this.loading.get(gameSessionId);
+    if (pending) {
+      void pending.then(
+        () => this.runtimes.delete(gameSessionId),
+        () => undefined,
+      );
+    }
     // Runs after the abort committed: never throw, so callers always finish their cleanup.
     try {
       await this.broadcast(gameSessionId);

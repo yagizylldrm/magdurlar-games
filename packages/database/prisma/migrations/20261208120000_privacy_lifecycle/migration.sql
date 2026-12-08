@@ -1,6 +1,8 @@
 -- Phase 6B: stop destructive cascades and add privacy lifecycle tables. Adds columns, tables, indexes and
 -- constraints only: no existing row is deleted or rewritten. Prisma runs this file as one transaction.
-SET lock_timeout = '10s';
+-- Prisma runs the statements one by one; the explicit transaction makes a failure leave nothing behind.
+BEGIN;
+SET LOCAL lock_timeout = '10s';
 
 -- CreateEnum
 CREATE TYPE "LegalHoldSubject" AS ENUM ('USER', 'ROOM', 'GAME_SESSION');
@@ -80,3 +82,17 @@ ALTER TABLE "game_session" ADD CONSTRAINT "game_session_roomId_fkey" FOREIGN KEY
 -- An open room always has an owner. With ON DELETE SET NULL this also makes a direct delete of an account
 -- that still owns an open room fail instead of orphaning the room. (Not expressible in the Prisma schema.)
 ALTER TABLE "room" ADD CONSTRAINT "room_open_has_owner" CHECK ("status" = 'CLOSED' OR "ownerId" IS NOT NULL);
+
+-- Any write to a legal hold waits for removals in progress, and removals that start later wait for it
+-- (apps/api/src/retention/holds.ts takes the same lock in shared mode). Works for hand-written SQL too.
+CREATE FUNCTION "legal_hold_lock"() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('magdurlar:legal-hold'));
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER "legal_hold_lock" BEFORE INSERT OR UPDATE OR DELETE ON "legal_hold"
+  FOR EACH STATEMENT EXECUTE FUNCTION "legal_hold_lock"();
+
+COMMIT;
