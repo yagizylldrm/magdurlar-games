@@ -24,8 +24,3 @@ export async function endSessionRows(
     : await tx.$queryRaw<{ id: string }[]>`DELETE FROM session WHERE ${match} RETURNING id`;
   return rows.map((r) => r.id);
 }
-
-export async function isAccountHeld(db: Prisma.TransactionClient, userId: string): Promise<boolean> {
-  const [hold] = await db.$queryRaw<{ held: boolean }[]>`SELECT ${heldUser(Prisma.sql`${userId}`)} AS held`;
-  return hold?.held === true;
-}

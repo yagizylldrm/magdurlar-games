@@ -168,12 +168,17 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
     },
     beginRotation(sessionId) {
       rotating.add(sessionId);
-      return (rotated) => {
+      const finish = (rotated: boolean) => {
+        clearTimeout(timer);
         if (!rotating.delete(sessionId) || !rotated) return;
         for (const socket of io.of("/").sockets.values()) {
           if (socket.data.sessionId === sessionId) socket.conn.close();
         }
       };
+      // Whatever happens to the request, the suppression ends.
+      const timer = setTimeout(() => finish(true), 10_000);
+      timer.unref();
+      return finish;
     },
     revalidateAll: () => revalidate(io.of("/").sockets.values()),
     isUserOnline(userId) {

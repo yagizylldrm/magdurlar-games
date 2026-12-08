@@ -22,7 +22,8 @@ export class Reauthenticator {
     }
     try {
       const result = await check();
-      await this.attempts.reset(sessionId);
+      // The action has already happened: an unreachable counter store must not turn it into a failure.
+      await this.attempts.reset(sessionId).catch(() => undefined);
       return result;
     } catch (error) {
       if (error instanceof APIError) throw new DomainError("INVALID_CREDENTIALS", "Mevcut şifre hatalı.");

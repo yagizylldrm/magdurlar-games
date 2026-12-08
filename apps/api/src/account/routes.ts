@@ -120,10 +120,12 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       }
       const unavailable = new DomainError("USERNAME_TAKEN", "Bu kullanıcı adı kullanılamıyor.");
       try {
-        await auth.api.updateUser({
-          body: { username: input.username, displayUsername: input.username },
-          headers: fromNodeHeaders(request.headers),
-        });
+        await deps.credentials.run(ctx.userId, () =>
+          auth.api.updateUser({
+            body: { username: input.username, displayUsername: input.username },
+            headers: fromNodeHeaders(request.headers),
+          }),
+        );
       } catch (error) {
         // A concurrent claim surfaces as the database's unique violation instead of the plugin's check.
         if (error instanceof APIError || (error as { code?: string }).code === "P2002") throw unavailable;

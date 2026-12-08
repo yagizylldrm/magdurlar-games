@@ -506,20 +506,24 @@ describe("review fixes", () => {
       if (how === "revoke one") await http(ctx, "DELETE", `/api/me/sessions/${target.id}`, { cookie: user.cookie });
       if (how === "revoke others") await post(user, "/api/me/sessions/revoke-others", undefined);
       if (how === "sign out") await http(ctx, "POST", "/api/logout", { cookie: other });
+      let mine = user.cookie;
       if (how === "password change") {
         const res = await post(user, "/api/me/password", {
           currentPassword: PASSWORD,
           newPassword: "another-long-password",
         });
         expect(res.status).toBe(204);
+        // A copy of the old cookie is dead even for a held account; the browser got a new one.
+        expect(await me(user.cookie)).toBe(401);
+        mine = cookieHeader(res.cookies);
       }
       await gone;
       expect(await me(other)).toBe(401);
-      expect(await me(user.cookie)).toBe(200);
+      expect(await me(mine)).toBe(200);
       const row = await ctx.prisma.session.findUniqueOrThrow({ where: { id: target.id } });
       expect(row.userAgent).toBe("Evidence/1.0");
       expect(row.expiresAt.getTime()).toBeLessThan(Date.now());
-      expect(await listSessions(user.cookie)).toHaveLength(1);
+      expect(await listSessions(mine)).toHaveLength(1);
     },
   );
 
@@ -575,5 +579,10 @@ describe("review fixes", () => {
     expect(result).toMatchObject({ deleted: 0, held: 1 });
     expect(await ctx.prisma.legalHold.count()).toBe(1);
     expect(await ctx.prisma.user.count({ where: { id: kept.id } })).toBe(1);
+
+    // Lifted afterwards: replaying the same file must not impose it again, so the erasure now goes through.
+    await ctx.prisma.legalHold.updateMany({ data: { releasedAt: new Date() } });
+    const again = await replayLedger(ctx.prisma, ctx.server.accounts, ctx.env.DELETION_LEDGER_KEY, file);
+    expect(again).toMatchObject({ deleted: 1, held: 0 });
   });
 });

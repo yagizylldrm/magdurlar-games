@@ -55,6 +55,8 @@ export async function replayLedger(
   }
   await prisma.$transaction(
     async (tx) => {
+      // Same order as an erasure (holds, then ledger), so two replays cannot deadlock.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('magdurlar:legal-hold'))`;
       await lockLedger(tx);
       await assertLedgerKey(tx, ledgerKey);
       for (const hold of file.holds) {
@@ -62,7 +64,8 @@ export async function replayLedger(
         await tx.legalHold.upsert({
           where: { id: hold.id },
           create: { ...hold, createdAt: new Date(hold.createdAt), releasedAt },
-          update: { releasedAt },
+          // A release made since this file was written stays: replay never re-imposes a lifted hold.
+          update: releasedAt ? { releasedAt } : {},
         });
       }
       await tx.accountDeletion.createMany({

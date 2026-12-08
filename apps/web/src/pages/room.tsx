@@ -620,7 +620,13 @@ function useGame(room: RoomSnapshot, live: boolean) {
   const sync = useCallback(async () => {
     try {
       const latest = await emitAck(socket, "game:sync", {});
-      if (latest) setMessage((prev) => newerGame(prev, markSynced(latest), activeSession.current));
+      if (latest) {
+        // A push held back while this reply was in flight may be the newer of the two (a renamed participant).
+        const held = early.current?.gameSessionId === latest.gameSessionId ? early.current : null;
+        const synced = markSynced(latest);
+        const next = held ? newerGame(synced, held, activeSession.current) : synced;
+        setMessage((prev) => newerGame(prev, next, activeSession.current));
+      }
       return true;
     } catch {
       // Keep the last known state; the next broadcast, retry or reconnect refreshes it.
