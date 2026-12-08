@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { createPrismaClient } from "@magdurlar/database";
 import { ActivityTracker } from "../../src/privacy/activity.ts";
 import type { ExecutablePolicy, PolicyId } from "../../src/retention/policies.ts";
 import { CUTOFFS, EXECUTABLE_POLICIES } from "../../src/retention/policies.ts";
@@ -243,6 +244,49 @@ describe("retention runs", () => {
       expect(report(reports, "game_history").affected).toBe(1);
     });
     expect((await ctx.prisma.gameSession.findMany()).map((g) => g.id)).toEqual([busy.gameSessionId as string]);
+  });
+
+  test("one busy game does not use up every history batch", async () => {
+    const user = await seedUser("u-cursor");
+    for (let i = 0; i < 3; i++) await seedRoom(user, NOW, { endedAt: before("game_history") });
+    const [lowest] = await ctx.prisma.gameSession.findMany({ orderBy: { id: "asc" } });
+    await ctx.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS held FROM game_session WHERE id = ${lowest?.id}::uuid FOR UPDATE`;
+      const reports = await runRetention(ctx.prisma, { now: clock, execute: ["game_history"], batchSize: 1 });
+      expect(report(reports, "game_history").affected).toBe(2);
+    });
+    expect(await ctx.prisma.gameSession.count()).toBe(1);
+  });
+
+  test("a hold is respected even when the database defaults to repeatable read", async () => {
+    const user = await seedUser("u-isolation");
+    const { gameSessionId } = await seedRoom(user, before("closed_rooms"), { endedAt: before("game_history") });
+    const url = new URL(ctx.env.DATABASE_URL);
+    url.searchParams.set("options", "-c default_transaction_isolation=repeatable\\ read");
+    const strict = createPrismaClient(url.toString());
+    try {
+      const [setting] = await strict.$queryRaw<{ value: string }[]>`
+        SELECT current_setting('default_transaction_isolation') AS value`;
+      expect(setting?.value).toBe("repeatable read");
+      const written = Promise.withResolvers<void>();
+      const commit = Promise.withResolvers<void>();
+      const operator = ctx.prisma.$transaction(async (tx) => {
+        await tx.legalHold.create({
+          data: { subjectType: "GAME_SESSION", subjectId: gameSessionId as string, reference: "case-5" },
+        });
+        written.resolve();
+        await commit.promise;
+      });
+      await written.promise;
+      const run = runRetention(strict, { now: clock, execute: ["game_history"] });
+      await Bun.sleep(300);
+      commit.resolve();
+      await operator;
+      expect(report(await run, "game_history").affected).toBe(0);
+      expect(await ctx.prisma.gameSession.count()).toBe(1);
+    } finally {
+      await strict.$disconnect();
+    }
   });
 
   test.each(ALL_GAMES)("$gameId: a running game survives every policy, however old it looks", async (game) => {

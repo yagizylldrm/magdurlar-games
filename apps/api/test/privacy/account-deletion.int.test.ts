@@ -281,6 +281,18 @@ describe("account erasure", () => {
     }
   });
 
+  test("a changed ledger key is refused before it can mix or mislabel entries", async () => {
+    const [first, second] = [await createUser(ctx, "keyone"), await createUser(ctx, "keytwo")];
+    await ctx.server.accounts.deleteAccount(first.id);
+    const other = "another-ledger-key-0123456789abcdefghij";
+    const deps = (ctx.server.accounts as unknown as { deps: ConstructorParameters<typeof AccountLifecycle>[0] }).deps;
+    const changed = new AccountLifecycle({ ...deps, ledgerKey: other });
+    await expect(changed.deleteAccount(second.id)).rejects.toThrow(/DELETION_LEDGER_KEY/);
+    await expect(exportLedger(ctx.prisma, other)).rejects.toThrow(/DELETION_LEDGER_KEY/);
+    expect(await ctx.prisma.user.count()).toBe(1);
+    expect(await ctx.prisma.accountDeletion.count()).toBe(1);
+  });
+
   test("erasure refuses to run without a ledger key", async () => {
     const user = await createUser(ctx, "keyless");
     const accounts = new AccountLifecycle({ ledgerKey: "" } as ConstructorParameters<typeof AccountLifecycle>[0]);
