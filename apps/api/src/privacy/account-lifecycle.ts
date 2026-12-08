@@ -38,6 +38,18 @@ export function ledgerHash(key: string, userId: string): string {
   return createHmac("sha256", key).update(userId).digest("hex");
 }
 
+/** Hash of a fixed label: identifies a key without revealing it. */
+export function ledgerKeyCheck(key: string): string {
+  return ledgerHash(key, "magdurlar:deletion-ledger");
+}
+
+/** One key for the whole ledger: entries made with another could never be replayed together. */
+export async function assertLedgerKey(db: Tx, key: string): Promise<void> {
+  if (!key) throw new Error("DELETION_LEDGER_KEY is required");
+  const other = await db.accountDeletion.findFirst({ where: { keyCheck: { not: ledgerKeyCheck(key) } } });
+  if (other) throw new Error("DELETION_LEDGER_KEY differs from the key of existing ledger entries");
+}
+
 interface StoredPlayer {
   userId: string;
   [field: string]: unknown;
@@ -136,8 +148,10 @@ export class AccountLifecycle {
     // Only closed rooms can still name this owner; their name is the user's own free text.
     await tx.room.updateMany({ where: { ownerId: userId, status: "CLOSED" }, data: { ownerId: null, name: "" } });
     await detachFromHistory(tx, userId);
+    await assertLedgerKey(tx, this.deps.ledgerKey);
     const userIdHmac = ledgerHash(this.deps.ledgerKey, userId);
-    await tx.accountDeletion.upsert({ where: { userIdHmac }, create: { userIdHmac }, update: {} });
+    const keyCheck = ledgerKeyCheck(this.deps.ledgerKey);
+    await tx.accountDeletion.upsert({ where: { userIdHmac }, create: { userIdHmac, keyCheck }, update: {} });
     await tx.user.delete({ where: { id: userId } });
     return { status: "deleted", username: user.username, sessionIds: sessions.map((s) => s.id), leave };
   }

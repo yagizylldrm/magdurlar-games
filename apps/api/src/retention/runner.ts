@@ -96,15 +96,19 @@ async function removeBatch(
   cutoff: Date,
   now: Date,
   limit: number,
-): Promise<{ picked: number; affected: number }> {
+  after: string | null,
+): Promise<{ picked: number; affected: number; last: string | null }> {
   const { from, id, where } = eligible(policy, cutoff, now);
   // Lock order matches the application: room before game. Rows in use are left for a later run.
   const lock = policy === "game_history" ? Prisma.sql`FOR UPDATE OF r SKIP LOCKED` : Prisma.sql`FOR UPDATE SKIP LOCKED`;
+  // A game skipped because it is busy stays eligible: move past it instead of picking it every batch.
+  const next = policy === "game_history" && after ? Prisma.sql`AND g.id > ${after}::uuid` : Prisma.empty;
   const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT ${id}::text AS id FROM ${from} WHERE ${where} ORDER BY ${id} LIMIT ${limit} ${lock}`;
+    SELECT ${id}::text AS id FROM ${from} WHERE ${where} ${next} ORDER BY ${id} LIMIT ${limit} ${lock}`;
   let ids = rows.map((r) => r.id);
   const picked = ids.length;
-  if (picked === 0) return { picked, affected: 0 };
+  const last = ids.at(-1) ?? null;
+  if (picked === 0) return { picked, affected: 0, last };
   if (policy === "game_history") {
     // Rooms are locked; take the games too, in the id order account erasure uses, so neither can deadlock.
     const games = await tx.$queryRaw<{ id: string }[]>`
@@ -132,7 +136,7 @@ async function removeBatch(
     affected = await tx.$executeRaw`
       DELETE FROM game_session g WHERE g.id = ANY(${ids}::uuid[]) AND g.status <> 'ACTIVE'`;
   }
-  return { picked, affected };
+  return { picked, affected, last };
 }
 
 export async function runRetention(prisma: PrismaClient, options: RetentionOptions = {}): Promise<PolicyReport[]> {
@@ -153,6 +157,7 @@ export async function runRetention(prisma: PrismaClient, options: RetentionOptio
     };
     reports.push(report);
     if (!executable) continue;
+    let after: string | null = null;
     while (report.batches < maxBatches) {
       const batch = await prisma.$transaction(
         async (tx) => {
@@ -160,9 +165,10 @@ export async function runRetention(prisma: PrismaClient, options: RetentionOptio
             SELECT pg_try_advisory_xact_lock(hashtext('magdurlar:retention')) AS locked`;
           if (!lock?.locked) return null;
           await lockHolds(tx);
-          return removeBatch(tx, executable, cutoff, at, batchSize);
+          return removeBatch(tx, executable, cutoff, at, batchSize, after);
         },
-        { maxWait: 5_000, timeout: 30_000 },
+        // Each statement must see holds committed while this transaction waited for the lock.
+        { isolationLevel: "ReadCommitted", maxWait: 5_000, timeout: 30_000 },
       );
       if (!batch) {
         report.skipped = true;
@@ -171,6 +177,7 @@ export async function runRetention(prisma: PrismaClient, options: RetentionOptio
       if (batch.picked === 0) break;
       report.batches += 1;
       report.affected += batch.affected;
+      after = batch.last;
       if (batch.picked < batchSize) break;
     }
   }

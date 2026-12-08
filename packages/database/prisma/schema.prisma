@@ -204,6 +204,8 @@ model GameEvent {
 model AccountDeletion {
   id         String   @id @default(uuid()) @db.Uuid
   userIdHmac String   @unique
+  /// Fingerprint of the key that made `userIdHmac`; a different configured key is refused.
+  keyCheck   String
   deletedAt  DateTime @default(now())
 
   @@index([deletedAt])

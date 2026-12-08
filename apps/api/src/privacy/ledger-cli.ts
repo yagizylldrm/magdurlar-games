@@ -2,7 +2,7 @@
  * Operator tool for backups and restores (docs/phase6/MIGRATION-RECOVERY.md). Run with the API stopped for
  * `replay`:
  *   bun apps/api/src/privacy/ledger-cli.ts export > ledger.json
- *   bun apps/api/src/privacy/ledger-cli.ts replay ledger.json
+ *   bun apps/api/src/privacy/ledger-cli.ts replay - < ledger.json
  */
 import { createPrismaClient } from "@magdurlar/database";
 import { createAppServer } from "../app.ts";
@@ -12,7 +12,7 @@ import { exportLedger, LedgerFileSchema, replayLedger } from "./ledger.ts";
 
 const [command, path] = process.argv.slice(2);
 if (!(command === "export" && !path) && !(command === "replay" && path)) {
-  console.error("usage: ledger-cli.ts export | replay <file>");
+  console.error("usage: ledger-cli.ts export | replay <file or - for stdin>");
   process.exit(2);
 }
 const env = loadEnv();
@@ -21,7 +21,7 @@ if (command === "export") {
   console.log(JSON.stringify(await exportLedger(prisma, env.DELETION_LEDGER_KEY)));
   await prisma.$disconnect();
 } else {
-  const file = LedgerFileSchema.parse(await Bun.file(path as string).json());
+  const file = LedgerFileSchema.parse(await (path === "-" ? Bun.stdin : Bun.file(path as string)).json());
   const redis = createRedis(env.REDIS_URL);
   await redis.connect();
   // Built but never listening: reuses the same erasure path as the running API.

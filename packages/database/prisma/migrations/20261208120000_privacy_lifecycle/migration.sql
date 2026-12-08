@@ -26,6 +26,7 @@ ALTER TABLE "room" ALTER COLUMN "ownerId" DROP NOT NULL;
 CREATE TABLE "account_deletion" (
     "id" UUID NOT NULL,
     "userIdHmac" TEXT NOT NULL,
+    "keyCheck" TEXT NOT NULL,
     "deletedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "account_deletion_pkey" PRIMARY KEY ("id")

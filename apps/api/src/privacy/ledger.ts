@@ -5,11 +5,9 @@
  */
 import type { PrismaClient } from "@magdurlar/database";
 import { z } from "zod";
-import { type AccountLifecycle, ledgerHash } from "./account-lifecycle.ts";
+import { type AccountLifecycle, assertLedgerKey, ledgerHash, ledgerKeyCheck } from "./account-lifecycle.ts";
 
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
-/** Hash of a fixed label: tells a wrong key apart from a ledger that simply matches nobody. */
-const keyCheck = (ledgerKey: string) => ledgerHash(ledgerKey, "magdurlar:deletion-ledger");
 
 export const LedgerFileSchema = z.strictObject({
   version: z.literal(1),
@@ -19,11 +17,11 @@ export const LedgerFileSchema = z.strictObject({
 export type LedgerFile = z.infer<typeof LedgerFileSchema>;
 
 export async function exportLedger(prisma: PrismaClient, ledgerKey: string): Promise<LedgerFile> {
-  if (!ledgerKey) throw new Error("DELETION_LEDGER_KEY is required");
+  await assertLedgerKey(prisma, ledgerKey);
   const rows = await prisma.accountDeletion.findMany({ orderBy: { deletedAt: "asc" } });
   return {
     version: 1,
-    keyCheck: keyCheck(ledgerKey),
+    keyCheck: ledgerKeyCheck(ledgerKey),
     entries: rows.map((r) => ({ userIdHmac: r.userIdHmac, deletedAt: r.deletedAt.toISOString() })),
   };
 }
@@ -35,11 +33,16 @@ export async function replayLedger(
   ledgerKey: string,
   file: LedgerFile,
 ): Promise<{ listed: number; deleted: number; held: number }> {
-  if (!ledgerKey || file.keyCheck !== keyCheck(ledgerKey)) {
+  if (!ledgerKey || file.keyCheck !== ledgerKeyCheck(ledgerKey)) {
     throw new Error("DELETION_LEDGER_KEY is not the key this ledger was exported with; nothing was changed");
   }
+  await assertLedgerKey(prisma, ledgerKey);
   await prisma.accountDeletion.createMany({
-    data: file.entries.map((e) => ({ userIdHmac: e.userIdHmac, deletedAt: new Date(e.deletedAt) })),
+    data: file.entries.map((e) => ({
+      userIdHmac: e.userIdHmac,
+      keyCheck: file.keyCheck,
+      deletedAt: new Date(e.deletedAt),
+    })),
     skipDuplicates: true,
   });
   const listed = new Set(file.entries.map((e) => e.userIdHmac));
