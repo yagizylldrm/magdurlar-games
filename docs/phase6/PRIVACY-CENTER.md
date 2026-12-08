@@ -44,13 +44,13 @@ All require a session. Every mutation also requires `Origin == PUBLIC_ORIGIN`. E
 - IP and user agent were already collected; they are shown so a user can recognise a device. Whether to keep collecting them (O-12) is still open. A session created by a password change may carry less of this metadata than one created by signing in.
 - Revoking deletes the row, then ends that session's sockets (`session:ended`). Later HTTP requests, socket events, private emits and reconnects fail, because each checks the row.
 - Sign-in, password change and revocation of one account run one at a time (in the API process; there is one instance). Only a still-valid session may revoke, so two devices cannot sign each other out, and no sign-in with an old password survives its change.
-- While the account is under a legal hold, ending a session (revoke, sign out, password change) keeps the row as a record but expires it and replaces its token. The password change then keeps the current session instead of rotating it.
+- While the account is under a legal hold, ending a session (revoke, sign out, password change) keeps the row as a record but expires it and replaces its token.
 - Expired sessions are not listed.
 - A socket re-checks its session once after joining its channels, closing the gap between the handshake check and a revocation.
 
 ### Password change
 
-Better Auth replaces every session with a new one (except under a hold, above). Other browsers are told their session ended. The browser that made the change has its sockets' transport closed after the response (with the new cookie) is sent, so they reconnect on their own, including other tabs. Before this phase that browser was wrongly sent to the sign-in page.
+The API verifies the current password, ends the other sessions, changes the password, ends the current session and signs the browser in again. It does not use Better Auth's `revokeOtherSessions`, which deletes rows outside the legal-hold check. A copy of the old cookie stops working. Other browsers are told their session ended; the browser that made the change has its sockets' transport closed after the response (with the new cookie) is sent, so they reconnect on their own, including other tabs. Before this phase that browser was wrongly sent to the sign-in page. If a step fails part-way, the user may be signed out, but no older session survives a changed password.
 
 Remaining edge: a socket event sent from that browser between the database change and the reconnect is refused.
 

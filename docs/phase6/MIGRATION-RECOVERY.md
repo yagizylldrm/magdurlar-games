@@ -61,7 +61,7 @@ A restore brings back deleted accounts, signed-out sessions and an older ledger,
    docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts replay - < ledger.json
    ```
 
-5. Replay puts the holds back before erasing anything. Exit status 3 means held accounts came back and were not erased: decide about them before opening the site. Then start the API.
+5. Do not place or lift holds between the export and the replay. Replay puts the holds back before erasing anything, and never re-imposes one lifted since. Exit status 3 means held accounts came back and were not erased: decide about them before opening the site. Then start the API.
 
 A deletion or a hold made after the last ledger export is lost with the database. If the database was lost rather than rolled back, check the holds against the written case register before replaying, and keep the site closed until that is done. Data that retention had removed returns too, and is removed again only if those policies are enabled for execution; check with a dry run until their counts are zero. Passwords changed after the backup revert.
 
