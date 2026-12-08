@@ -1,4 +1,6 @@
 import type { PrismaClient } from "@magdurlar/database";
+import type { TavlaView } from "@magdurlar/shared/games/tavla";
+import type { GameTable } from "../helpers/game-flow.ts";
 
 const TABLES = ["user", "session", "account", "verification", "room", "room_member", "game_session", "game_event"];
 const EXTRA = ["account_deletion", "legal_hold"];
@@ -25,3 +27,24 @@ export const ALL_GAMES: readonly { gameId: string; players: number }[] = [
   { gameId: "ihaleli-batak", players: 4 },
   { gameId: "esli-batak", players: 4 },
 ];
+
+/** Play until the player on turn has one unconfirmed step. */
+export async function draftOneStep(t: GameTable<TavlaView>): Promise<void> {
+  for (let i = 0; i < 12; i++) {
+    const view = t.seats[0]?.latest?.view as TavlaView;
+    if (view.phase === "opening") {
+      const [a, b] = view.openingRolls;
+      await t.actOk(a !== null && b === null ? 1 : 0, { type: "roll" });
+      continue;
+    }
+    if (view.phase === "roll") {
+      await t.actOk(view.turn, { type: "roll" });
+      continue;
+    }
+    const step = t.seats[view.turn]?.latest?.view.legalSteps[0];
+    if (!step) throw new Error("no legal step");
+    await t.actOk(view.turn, { type: "move", ...step });
+    return;
+  }
+  throw new Error("never reached a move");
+}

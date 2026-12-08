@@ -30,7 +30,18 @@ describe("account export allowlist", () => {
   const valid = {
     version: 1,
     exportedAt: at,
-    profile: { id: "a", username: "a", displayName: "A", createdAt: at, updatedAt: at, lastActiveAt: at },
+    complete: true,
+    contact: "privacy@magdurlar.dev",
+    profile: {
+      id: "a",
+      username: "a",
+      displayName: "A",
+      createdAt: at,
+      updatedAt: at,
+      lastActiveAt: at,
+      passwordChangedAt: at,
+    },
+    currentSeat: { roomName: "n", gameId: "pisti", seat: 0, joinedAt: at },
     sessions: [{ createdAt: at, updatedAt: at, expiresAt: at, ipAddress: null, userAgent: null, current: true }],
     ownedRooms: [{ name: "n", gameId: "pisti", visibility: "PRIVATE", createdAt: at, closedAt: null }],
     games: [

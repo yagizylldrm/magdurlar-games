@@ -14,7 +14,7 @@ import {
   type TestContext,
   waitForDisconnect,
 } from "../helpers/server.ts";
-import { ALL_GAMES, dumpDatabase } from "./helpers.ts";
+import { ALL_GAMES, draftOneStep, dumpDatabase } from "./helpers.ts";
 
 const KEY = "integration-test-ledger-key-0123456789";
 let ctx: TestContext;
@@ -336,24 +336,3 @@ describe("account erasure", () => {
     expect(await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file)).toEqual({ listed: 1, deleted: 0, held: 0 });
   });
 });
-
-/** Play until the player on turn has one unconfirmed step. */
-async function draftOneStep(t: GameTable<TavlaView>): Promise<void> {
-  for (let i = 0; i < 12; i++) {
-    const view = player(t, 0).latest?.view as TavlaView;
-    if (view.phase === "opening") {
-      const [a, b] = view.openingRolls;
-      await t.actOk(a !== null && b === null ? 1 : 0, { type: "roll" });
-      continue;
-    }
-    if (view.phase === "roll") {
-      await t.actOk(view.turn, { type: "roll" });
-      continue;
-    }
-    const step = player(t, view.turn).latest?.view.legalSteps[0];
-    if (!step) throw new Error("no legal step");
-    await t.actOk(view.turn, { type: "move", ...step });
-    return;
-  }
-  throw new Error("never reached a move");
-}
