@@ -2,6 +2,10 @@
 
 Status: **open**. Nothing in Phase 6 that depends on these answers should ship before they are answered. IDs are referenced from the other Phase 6 documents.
 
+## Owner decisions recorded 2026-12-08
+
+See `DECISIONS.md`. Resolved: O-3 (18+), O-4 (international), O-5 (private home server in Türkiye), O-9 (free, no ads), O-11 (24 months), O-13 (12 months), O-18 (existing leave rules). Partly resolved: O-1 (team operates jointly; **legal identities and any joint-controller arrangement still missing — launch blocker**), O-2 (`privacy@magdurlar.dev` proposed, **not verified as working**; no postal address), O-7 (Kopia/R2 exists; inclusion of this app's data unverified). All others stay open.
+
 ## A. Operator information — launch blockers (owner)
 
 These facts must appear in the Privacy Policy, KVKK notice and Terms. **None of them may be invented**; the pages stay unpublished until they are filled.
@@ -51,6 +55,8 @@ These facts must appear in the Privacy Policy, KVKK notice and Terms. **None of 
 | L-17 | Is "Mağdurlar" free to use as a service name (trademark search)?                                                                                                                                                                                                                                      | Out of privacy scope; raised for completeness                   |
 | L-18 | Identity verification for requests from users who cannot sign in (there is no email and no password reset): what verification is reasonable before erasure or access, and when may a request be refused (KVKK Art. 13; GDPR Art. 11(2), 12(2), 12(6))?                                                | Prevent malicious deletion and disclosure                       |
 | L-19 | Existing users: is publishing the notice and asking for Terms acceptance at next sign-in enough, and may game access wait for acceptance while export and deletion stay available?                                                                                                                    | MASTER-PLAN §4.7                                                |
+
+| L-20 | Law 7578 game-platform duties: is this site an "oyun platformu"? If so, what do the rating and parental-control duties require of an 18+ service, and what does the BTK regulation add? | COMPLIANCE-MATRIX §6a — **launch blocker** |
 
 ## C. Facts to verify against official texts during review
 

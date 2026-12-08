@@ -108,6 +108,20 @@ Sources: [Federal Register, COPPA final rule, 22 Apr 2025](https://www.federalre
 
 Sources: Law 5651 text — secondary copies: [aile.gov.tr PDF](https://aile.gov.tr/uploads/chgm/uploads/pages/kanunlar/5651-sayili-internet-ortaminda-yapilan-yayinlarin-duzenlenmesi-ve-bu-yayinlar-yoluyla-islenen-suclarla-mucadele-edilmesi-hakkinda-kanun.pdf), [Lexpera, BTK regulation on hosting provider certificates](https://www.lexpera.com.tr/mevzuat/yonetmelikler/telekomunikasyon-kurumu-tarafindan-erisim-saglayicilara-ve-yer-saglayicilara-faaliyet-belgesi). Verify the current consolidated text on mevzuat.gov.tr.
 
+## 6a. Türkiye — Law 7578, game-platform provisions (5651 Art. 2 definitions and Additional Art. 5)
+
+Read from the official Resmî Gazete text ([issue 33240, 1 May 2026](https://www.resmigazete.gov.tr/eskiler/2026/05/20260501-1.htm)). Definitions took effect on publication; Additional Art. 5 six months later (about 1 November 2026). The BTK implementing regulation was **not** found or read.
+
+An "oyun platformu" is a person who provides software or technical infrastructure over the internet for showing, selling, distributing, downloading or **playing** digital games and who enables or coordinates access to games, licence management or **interaction between users**. On its face this site fits. Whether browser versions of traditional table games run by a small non-commercial team are in scope is for counsel (L-20).
+
+| Duty if a game platform                                                                                        | Threshold                                     | Tag  | Position today                                                               |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ---- | ---------------------------------------------------------------------------- |
+| Do not offer unrated games; an unrated game may be offered only if rated at the highest age category           | None                                          | OPEN | No rating or age label. The approved 18+ rule helps, not proven to be enough |
+| Parental control tools (account settings, consent for purchases, usage-time monitoring and limits)             | None stated                                   | OPEN | None. An adult-only rule may not remove the duty                             |
+| Turkish representative for **foreign** platforms                                                               | More than 100,000 daily accesses from Türkiye | n/a  | Not expected to apply                                                        |
+| Answer information requests (company structure, IT systems, data processing) within 15 days                    | None                                          | OPEN | No process                                                                   |
+| Fines of TRY 1–10 million, then 10–30 million, then bandwidth throttling, after notice and 30-day cure periods | —                                             | OPEN | Raises the stakes of L-20                                                    |
+
 ## 7. International transfers
 
 See DATA-FLOWS §4. Summary: **CONFIRMED** that Cloudflare (Cloudflare, Inc., US, global edge network) processes all traffic; KVKK Art. 9 needs a safeguard (standard contract + 5-business-day notification) unless counsel finds another route; Cloudflare's Customer DPA v6.4 (3 Apr 2026) covers EU SCCs and the UK Addendum but we found **no evidence it covers KVKK standard contracts** (OPEN, L-6). No KVKK adequacy list was found as of this research (OPEN).

@@ -2,6 +2,16 @@
 
 Status: **planning draft**. Built from the repository (`compose.yaml`, `infrastructure/nginx/*`, `docs/DEPLOYMENT.md`, `docs/ARCHITECTURE.md`). The production host, Cloudflare account and backup setup were **not** inspected; facts marked "owner to confirm" come from the task brief or are unknown.
 
+## Infrastructure facts supplied by the owner (2026-12-08, not independently inspected)
+
+- Nitro is a privately operated CachyOS home server located in Türkiye.
+- Production PostgreSQL and Redis run in Docker on it; Cloudflare Tunnel exposes `games.magdurlar.dev`.
+- Production runs Phase 5 at `dd47a9c`.
+- PostgreSQL dumps and protected environment backups were made before earlier releases.
+- Nitro has an existing Kopia backup setup that uses Cloudflare R2. **Whether Mağdurlar Games data is included is unverified.** Its retention may keep long-lived monthly and annual snapshots.
+
+A database in Türkiye does **not** mean all data stays in Türkiye: Cloudflare processes all traffic, and R2 may hold backups.
+
 ## 1. Production topology (from the repository)
 
 ```text
@@ -11,7 +21,7 @@ Status: **planning draft**. Built from the repository (`compose.yaml`, `infrastr
  Cloudflare edge (Cloudflare, Inc.; nearest PoP, worldwide)  ── sees: IP, UA, cookies, request bodies
    │  Cloudflare Tunnel (outbound connection opened by cloudflared on the host)
    ▼
- Production host "Nitro" (location, operator and ownership: owner to confirm)
+ Production host "Nitro" (private CachyOS home server in Türkiye)
    cloudflared ──► 127.0.0.1:${HTTP_PORT}
                      │
                      ▼
