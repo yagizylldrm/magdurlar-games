@@ -21,8 +21,11 @@ import { LobbyGateway } from "./lobby/gateway.ts";
 import { PresencePolicy } from "./lobby/presence-policy.ts";
 import { RoomService } from "./lobby/room-service.ts";
 import { registerLobbyRoutes } from "./lobby/routes.ts";
+import { AccountLifecycle } from "./privacy/account-lifecycle.ts";
+import { ActivityTracker } from "./privacy/activity.ts";
 import { createEventBinder } from "./realtime/events.ts";
 import { createRealtime, type Realtime } from "./realtime/server.ts";
+import { RetentionScheduler } from "./retention/scheduler.ts";
 
 export interface AppDeps {
   env: Env;
@@ -53,6 +56,9 @@ export interface AppServer {
   rooms: RoomService;
   lobby: LobbyGateway;
   games: GameService;
+  /** Internal only: no route exposes account deletion yet. */
+  accounts: AccountLifecycle;
+  retention: RetentionScheduler;
   listen(): Promise<string>;
   close(): Promise<void>;
 }
@@ -93,13 +99,15 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   registerHealthRoutes(app, { prisma, redis, isShuttingDown: () => shuttingDown });
 
   const auth = createAuth({ env, prisma });
-  const sessions = new SessionResolver(auth, prisma);
+  const activity = new ActivityTracker(prisma, app.log, deps.clock);
+  const sessions = new SessionResolver(auth, prisma, activity);
   sessions.register(app);
   const realtime = createRealtime({
     app,
     env,
     prisma,
     sessions,
+    activity,
     log: app.log,
     ...(deps.sessionRevalidateMs ? { revalidateIntervalMs: deps.sessionRevalidateMs } : {}),
   });
@@ -123,7 +131,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   const presence = new PresencePolicy(env.ROOM_RECONNECT_GRACE_SEC * 1000, deps.clock);
   const rooms = new RoomService(prisma, games, presence);
   const buckets = new TokenBuckets(deps.socketRateLimit?.capacity ?? 20, deps.socketRateLimit?.refillPerSecond ?? 10);
-  const bind = createEventBinder({ realtime, sessions, buckets, log: app.log });
+  const bind = createEventBinder({ realtime, sessions, activity, buckets, log: app.log });
   const lobby = new LobbyGateway({
     env,
     log: app.log,
@@ -143,11 +151,24 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     lobby.scheduleLobbyBroadcast();
   };
 
+  const loginAttempts = new AttemptLimiter(redis, "rl:login:", 10, 15 * 60);
+  const accounts = new AccountLifecycle({
+    prisma,
+    rooms,
+    games,
+    lobby,
+    realtime,
+    loginAttempts,
+    ledgerKey: env.DELETION_LEDGER_KEY,
+  });
+  const retention = new RetentionScheduler(prisma, env, app.log);
+
   registerAuthRoutes(app, {
     env,
     auth,
     sessions,
-    loginAttempts: new AttemptLimiter(redis, "rl:login:", 10, 15 * 60),
+    activity,
+    loginAttempts,
     onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
     onUserSessionsChanged: (userId) => realtime.revalidateUser(userId),
     onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
@@ -160,14 +181,18 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     rooms,
     lobby,
     games,
+    accounts,
+    retention,
     async listen() {
       await lobby.start();
+      retention.start();
       return app.listen({ host: env.HOST, port: env.PORT });
     },
     async close() {
       if (shuttingDown) return;
       shuttingDown = true;
       lobby.stop();
+      await retention.stop();
       await realtime.close();
       await app.close();
     },

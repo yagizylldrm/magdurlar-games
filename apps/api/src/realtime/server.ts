@@ -4,6 +4,7 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { Server, type Socket } from "socket.io";
 import type { SessionResolver } from "../auth/session.ts";
 import type { Env } from "../env.ts";
+import type { ActivityTracker } from "../privacy/activity.ts";
 import { isAllowedSocketOrigin } from "./origin.ts";
 
 export interface SocketData {
@@ -24,6 +25,7 @@ export interface RealtimeDeps {
   env: Env;
   prisma: PrismaClient;
   sessions: SessionResolver;
+  activity: ActivityTracker;
   log: FastifyBaseLogger;
   /** Session revalidation interval (ms). */
   revalidateIntervalMs?: number;
@@ -85,6 +87,7 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
       socket.data.userId = ctx.userId;
       socket.data.sessionId = ctx.sessionId;
       socket.data.sessionExpiresAt = ctx.expiresAt.getTime();
+      void deps.activity.touch(ctx.userId);
       next();
     } catch (error) {
       log.error({ err: error }, "socket auth failed");

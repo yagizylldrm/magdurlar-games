@@ -14,6 +14,7 @@ import type { Env } from "../env.ts";
 import { DomainError, parseOrThrow } from "../errors.ts";
 import { createSameOriginGuard } from "../http/origin.ts";
 import type { AttemptLimiter } from "../infra/limiter.ts";
+import type { ActivityTracker } from "../privacy/activity.ts";
 import type { Auth } from "./auth.ts";
 import { getAuthContext, type SessionResolver, toMe } from "./session.ts";
 
@@ -22,6 +23,7 @@ export interface AuthRouteDeps {
   auth: Auth;
   sessions: SessionResolver;
   loginAttempts: AttemptLimiter;
+  activity: ActivityTracker;
   /** Called after sign-out / password change so realtime can drop affected sockets. */
   onSessionEnded: (sessionId: string) => void;
   onUserSessionsChanged: (userId: string) => Promise<void>;
@@ -103,6 +105,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         });
         if (!result.response) throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
         await loginAttempts.reset(input.username);
+        await deps.activity.touch(result.response.user.id);
         forwardCookies(result.headers, reply);
         return { user: toMe(result.response.user) };
       } catch (error) {

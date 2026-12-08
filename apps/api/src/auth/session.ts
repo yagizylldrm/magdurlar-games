@@ -4,6 +4,7 @@ import type { MeResponse } from "@magdurlar/shared";
 import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { DomainError } from "../errors.ts";
+import type { ActivityTracker } from "../privacy/activity.ts";
 import type { Auth } from "./auth.ts";
 
 export interface AuthContext {
@@ -41,6 +42,7 @@ export class SessionResolver {
   constructor(
     private readonly auth: Auth,
     private readonly prisma: PrismaClient,
+    private readonly activity: ActivityTracker,
   ) {}
 
   /**
@@ -83,6 +85,7 @@ export class SessionResolver {
     const resolved = await this.resolve(request.headers);
     if (!resolved) throw new DomainError("UNAUTHENTICATED", "Oturum açmanız gerekiyor.");
     request.authContext = resolved.ctx;
+    await this.activity.touch(resolved.ctx.userId);
     if (resolved.setCookies.length > 0) request.sessionCookies = resolved.setCookies;
   };
 

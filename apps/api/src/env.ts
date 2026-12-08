@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EXECUTABLE_POLICIES } from "./retention/policies.ts";
 
 function urlWithProtocols(protocols: string[], label: string) {
   return z.string().refine(
@@ -30,11 +31,34 @@ export const EnvSchema = z
     DATABASE_URL: urlWithProtocols(["postgresql:", "postgres:"], "DATABASE_URL"),
     REDIS_URL: urlWithProtocols(["redis:", "rediss:"], "REDIS_URL"),
     BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
-    /** `invite` was removed; a leftover value means open (see deprecatedEnvWarnings). */
+    /**
+     * Closed unless set to `open`. In production `open` also needs COMPLIANCE_LAUNCH_APPROVED (see
+     * effectiveRegistrationMode). `invite` was removed; a leftover value means closed.
+     */
     REGISTRATION_MODE: z
       .enum(["open", "closed", "invite"])
-      .default("open")
-      .transform((mode) => (mode === "closed" ? "closed" : "open")),
+      .default("closed")
+      .transform((mode) => (mode === "open" ? "open" : "closed")),
+    /** Set only after the owner approves the compliance release (docs/phase6/REGISTRATION-FREEZE.md). */
+    COMPLIANCE_LAUNCH_APPROVED: booleanString,
+    /** Retention: `dry-run` only counts. `execute` also needs RETENTION_EXECUTE_POLICIES. */
+    RETENTION_MODE: z.enum(["off", "dry-run", "execute"]).default("dry-run"),
+    RETENTION_EXECUTE_POLICIES: z
+      .string()
+      .default("")
+      .transform((raw) =>
+        raw
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean),
+      )
+      .pipe(z.array(z.enum(EXECUTABLE_POLICIES))),
+    RETENTION_INTERVAL_MIN: z.coerce.number().int().min(5).max(1440).default(60),
+    /** HMAC key for the account-deletion ledger. Account deletion refuses to run without it. */
+    DELETION_LEDGER_KEY: z
+      .string()
+      .default("")
+      .refine((v) => v === "" || v.length >= 32, "DELETION_LEDGER_KEY must be at least 32 characters"),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     ROOM_RECONNECT_GRACE_SEC: z.coerce.number().int().min(1).max(3600).default(300),
     ROOM_IDLE_TIMEOUT_MIN: z.coerce.number().int().min(1).max(1440).default(30),
@@ -47,6 +71,10 @@ export const EnvSchema = z
     /** Trust X-Forwarded-For / X-Real-IP set by nginx. Only enable when the API is reachable solely via nginx. */
     TRUST_PROXY: booleanString,
   })
+  .transform((env) => ({
+    ...env,
+    REGISTRATION_MODE: effectiveRegistrationMode(env),
+  }))
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === "production") {
       if (env.ENABLE_TEST_GAMES) {
@@ -71,6 +99,15 @@ export const EnvSchema = z
 
 export type Env = z.infer<typeof EnvSchema>;
 
+function effectiveRegistrationMode(env: {
+  NODE_ENV: string;
+  REGISTRATION_MODE: "open" | "closed";
+  COMPLIANCE_LAUNCH_APPROVED: boolean;
+}): "open" | "closed" {
+  if (env.NODE_ENV === "production" && !env.COMPLIANCE_LAUNCH_APPROVED) return "closed";
+  return env.REGISTRATION_MODE;
+}
+
 /**
  * Settings left over from invitation-code registration. They are accepted so that an old `.env` cannot stop
  * the API from starting, and reported at boot so the operator removes them. Values are never included.
@@ -78,7 +115,11 @@ export type Env = z.infer<typeof EnvSchema>;
 export function deprecatedEnvWarnings(source: Record<string, string | undefined> = process.env): string[] {
   const warnings: string[] = [];
   if (source.REGISTRATION_MODE === "invite") {
-    warnings.push("REGISTRATION_MODE=invite is no longer supported: registration is open. Set REGISTRATION_MODE=open.");
+    warnings.push("REGISTRATION_MODE=invite is no longer supported: registration is closed. Set REGISTRATION_MODE.");
+  }
+  const approved = source.COMPLIANCE_LAUNCH_APPROVED === "true" || source.COMPLIANCE_LAUNCH_APPROVED === "1";
+  if (source.NODE_ENV === "production" && source.REGISTRATION_MODE === "open" && !approved) {
+    warnings.push("REGISTRATION_MODE=open is ignored until COMPLIANCE_LAUNCH_APPROVED=true: registration is closed.");
   }
   if (source.REGISTRATION_INVITE_CODE) {
     warnings.push("REGISTRATION_INVITE_CODE is no longer used: delete it from the environment.");

@@ -4,6 +4,7 @@ import type { z } from "zod";
 import type { SessionResolver } from "../auth/session.ts";
 import { DomainError, parseOrThrow } from "../errors.ts";
 import type { TokenBuckets } from "../infra/token-bucket.ts";
+import type { ActivityTracker } from "../privacy/activity.ts";
 import type { AppSocket, Realtime } from "./server.ts";
 
 export interface EventContext {
@@ -17,6 +18,7 @@ type Listener = (payload: unknown, ack: unknown) => void;
 export function createEventBinder(deps: {
   realtime: Realtime;
   sessions: SessionResolver;
+  activity: ActivityTracker;
   buckets: TokenBuckets;
   log: FastifyBaseLogger;
 }) {
@@ -44,6 +46,7 @@ export function createEventBinder(deps: {
             return;
           }
           socket.data.sessionExpiresAt = expiresAt.getTime();
+          void deps.activity.touch(userId);
           const input = parseOrThrow(schema, payload);
           const result = await handler(input, { socket, userId });
           if (!options.privateReply) return respond(ackOk(result));
