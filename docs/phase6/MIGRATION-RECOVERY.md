@@ -21,10 +21,10 @@ Behaviour changes for an unedited `.env`: registration is closed in production u
 The migration runs in one transaction and takes short exclusive locks; `lock_timeout` is 10 s. If a lock times out, nothing is applied, but Prisma records a failed migration and reports "current transaction is aborted". Stop the API, then:
 
 ```bash
-docker compose run --rm --no-deps migrate bunx --bun prisma migrate resolve --rolled-back 20261208120000_privacy_lifecycle --config packages/database/prisma.config.ts
+docker compose run --rm --no-deps migrate bun run --cwd packages/database prisma migrate resolve --rolled-back 20261208120000_privacy_lifecycle
 ```
 
-and start the stack again. The failure and recovery were rehearsed outside Docker; this compose form of the command was not. Index builds and constraint checks add time on a large database; the rehearsal data was small.
+and start the stack again. Run it only after that failure: it also relabels a migration that did apply. The failure and recovery were rehearsed outside Docker; this compose form of the command was not. Index builds and constraint checks add time on a large database; the rehearsal data was small.
 
 ## Rollback
 
