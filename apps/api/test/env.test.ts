@@ -12,7 +12,9 @@ describe("loadEnv", () => {
   test("applies defaults and normalizes the public origin", () => {
     const env = loadEnv(base);
     expect(env.PUBLIC_ORIGIN).toBe("https://games.example.test");
-    expect(env.REGISTRATION_MODE).toBe("open");
+    expect(env.REGISTRATION_MODE).toBe("closed");
+    expect(env.RETENTION_MODE).toBe("dry-run");
+    expect(env.RETENTION_EXECUTE_POLICIES).toEqual([]);
     expect(env.ENABLE_TEST_GAMES).toBe(false);
     expect(env.PORT).toBe(3000);
   });
@@ -31,17 +33,41 @@ describe("loadEnv", () => {
     expect(() => loadEnv({ ...base, BETTER_AUTH_SECRET: "short" })).toThrow(/BETTER_AUTH_SECRET/);
   });
 
-  test("leftover invite settings start with open registration and a warning per variable", () => {
+  test("leftover invite settings mean closed registration, with a warning per variable", () => {
     for (const extra of [{}, { REGISTRATION_INVITE_CODE: "abcdefgh" }]) {
       const source = { ...base, NODE_ENV: "production", REGISTRATION_MODE: "invite", ...extra };
-      expect(loadEnv(source).REGISTRATION_MODE).toBe("open");
+      expect(loadEnv(source).REGISTRATION_MODE).toBe("closed");
       const warnings = deprecatedEnvWarnings(source);
       expect(warnings).toHaveLength(Object.keys(extra).length + 1);
       expect(warnings.join(" ")).not.toContain("abcdefgh");
     }
     expect(deprecatedEnvWarnings({ ...base, REGISTRATION_MODE: "open" })).toEqual([]);
-    expect(loadEnv({ ...base, REGISTRATION_MODE: "closed" }).REGISTRATION_MODE).toBe("closed");
     expect(() => loadEnv({ ...base, REGISTRATION_MODE: "friends" })).toThrow(/REGISTRATION_MODE/);
+  });
+
+  test("production registration opens only with the explicit launch approval", () => {
+    const production = { ...base, NODE_ENV: "production", REGISTRATION_MODE: "open" };
+    expect(loadEnv(production).REGISTRATION_MODE).toBe("closed");
+    expect(deprecatedEnvWarnings(production)).toHaveLength(1);
+    for (const value of ["false", "", "0"]) {
+      expect(loadEnv({ ...production, COMPLIANCE_LAUNCH_APPROVED: value }).REGISTRATION_MODE).toBe("closed");
+    }
+    const approved = { ...production, COMPLIANCE_LAUNCH_APPROVED: "true" };
+    expect(loadEnv(approved).REGISTRATION_MODE).toBe("open");
+    expect(deprecatedEnvWarnings(approved)).toEqual([]);
+    // Approval alone does not open registration.
+    expect(loadEnv({ ...approved, REGISTRATION_MODE: "closed" }).REGISTRATION_MODE).toBe("closed");
+    // Development and test stacks follow REGISTRATION_MODE directly.
+    expect(loadEnv({ ...base, REGISTRATION_MODE: "open" }).REGISTRATION_MODE).toBe("open");
+  });
+
+  test("retention accepts only executable policy names", () => {
+    const env = loadEnv({ ...base, RETENTION_EXECUTE_POLICIES: "expired_sessions, game_events" });
+    expect(env.RETENTION_EXECUTE_POLICIES).toEqual(["expired_sessions", "game_events"]);
+    for (const value of ["inactive_accounts", "everything"]) {
+      expect(() => loadEnv({ ...base, RETENTION_EXECUTE_POLICIES: value })).toThrow(/RETENTION_EXECUTE_POLICIES/);
+    }
+    expect(() => loadEnv({ ...base, DELETION_LEDGER_KEY: "short" })).toThrow(/DELETION_LEDGER_KEY/);
   });
 
   test("refuses test games and placeholder secrets in production", () => {

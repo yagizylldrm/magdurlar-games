@@ -84,6 +84,10 @@ export async function startTestServer(
     LOG_LEVEL: "silent",
     ENABLE_TEST_GAMES: "true",
     ROOM_RECONNECT_GRACE_SEC: "300",
+    REGISTRATION_MODE: "open",
+    // Tests drive retention explicitly through runRetention with a controlled clock.
+    RETENTION_MODE: "off",
+    DELETION_LEDGER_KEY: "integration-test-ledger-key-0123456789",
     ...overrides,
   });
   // Validate the final targets (after overrides) before anything can truncate or flush them.
@@ -119,7 +123,7 @@ export async function startTestServer(
 
 export async function resetState(ctx: Pick<TestContext, "prisma" | "redis">): Promise<void> {
   await ctx.prisma.$executeRawUnsafe(
-    'TRUNCATE "game_event", "game_session", "room_member", "room", "session", "account", "verification", "user" RESTART IDENTITY CASCADE',
+    'TRUNCATE "game_event", "game_session", "room_member", "room", "session", "account", "verification", "user", "account_deletion", "legal_hold" RESTART IDENTITY CASCADE',
   );
   await ctx.redis.flushdb();
 }

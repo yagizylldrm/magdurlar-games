@@ -3,6 +3,7 @@ import {
   connectSocket,
   cookieHeader,
   createUser,
+  emitOk,
   freshIp,
   http,
   resetState,
@@ -259,31 +260,89 @@ describe("registration policy", () => {
     }
   });
 
-  test("registration needs no invitation code, even with leftover invite settings", async () => {
-    const leftover = await startTestServer({ REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "dostlar-2026" });
+  test("closed registration keeps existing accounts and sessions working", async () => {
+    const existing = await createUser(ctx, "veteran");
+    const friend = await createUser(ctx, "veteran");
+    const closed = await startTestServer({ REGISTRATION_MODE: "closed" });
     try {
-      const body = { username: "open_user", displayName: "O", password: PASSWORD };
-      expect((await http(leftover, "POST", "/api/register", { body })).status).toBe(201);
-      expect((await http<{ registrationMode: string }>(leftover, "GET", "/api/config")).body.registrationMode).toBe(
-        "open",
-      );
-      // The field no longer exists in the contract.
-      const stale = await http<ErrorBody>(leftover, "POST", "/api/register", {
-        body: { ...body, username: "stale_tab", inviteCode: "dostlar-2026" },
-      });
-      expect(stale.status).toBe(400);
-      expect(stale.body.error.code).toBe("VALIDATION_ERROR");
-      const login = await http(leftover, "POST", "/api/login", {
-        body: { username: "open_user", password: PASSWORD },
+      expect((await http(closed, "GET", "/api/me", { cookie: existing.cookie })).status).toBe(200);
+      const login = await http(closed, "POST", "/api/login", {
+        body: { username: existing.username, password: PASSWORD },
       });
       expect(login.status).toBe(200);
+      // A private room link still works for accounts that already exist.
+      const [host, guest] = await Promise.all([
+        connectSocket(closed, existing.cookie),
+        connectSocket(closed, friend.cookie),
+      ]);
+      try {
+        const room = await emitOk<{ code: string }>(host, "room:create", {
+          name: "Gizli",
+          gameId: "pisti",
+          visibility: "PRIVATE",
+          capacity: 2,
+          gameConfig: {},
+        });
+        await emitOk(guest, "room:join", { code: room.code });
+      } finally {
+        host.close();
+        guest.close();
+      }
+    } finally {
+      await closed.stop();
+    }
+  });
+
+  test("no route other than /api/register can create an account", async () => {
+    const closed = await startTestServer({ REGISTRATION_MODE: "closed" });
+    try {
+      const body = {
+        email: "x@x.invalid",
+        name: "X",
+        username: "sneaky",
+        password: PASSWORD,
+      };
+      for (const path of ["/api/auth/sign-up/email", "/api/sign-up/email", "/auth/sign-up/email"]) {
+        expect((await http(closed, "POST", path, { body })).status).toBe(404);
+      }
+      expect(await closed.prisma.user.count({ where: { username: "sneaky" } })).toBe(0);
+    } finally {
+      await closed.stop();
+    }
+  });
+
+  test("leftover invite settings keep registration closed", async () => {
+    const leftover = await startTestServer({ REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "dostlar-2026" });
+    try {
+      const res = await http<ErrorBody>(leftover, "POST", "/api/register", {
+        body: { username: "invite_user", displayName: "I", password: PASSWORD },
+      });
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("REGISTRATION_CLOSED");
     } finally {
       await leftover.stop();
     }
   });
 
-  test("production cookies are Secure", async () => {
+  test("production stays closed without the launch approval", async () => {
     const prod = await startTestServer({ NODE_ENV: "production", ENABLE_TEST_GAMES: "false" });
+    try {
+      const res = await http<ErrorBody>(prod, "POST", "/api/register", {
+        body: { username: "early_user", displayName: "E", password: PASSWORD },
+      });
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("REGISTRATION_CLOSED");
+    } finally {
+      await prod.stop();
+    }
+  });
+
+  test("production cookies are Secure", async () => {
+    const prod = await startTestServer({
+      NODE_ENV: "production",
+      ENABLE_TEST_GAMES: "false",
+      COMPLIANCE_LAUNCH_APPROVED: "true",
+    });
     try {
       const res = await http(prod, "POST", "/api/register", {
         body: { username: "prod_user", displayName: "P", password: PASSWORD },
