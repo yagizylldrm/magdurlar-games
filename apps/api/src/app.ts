@@ -185,7 +185,6 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     loginAttempts,
     onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
     beginRotation: (sessionId) => realtime.beginRotation(sessionId),
-    onOtherSessionsEnded: (userId, currentSessionId) => realtime.revalidateUser(userId, { except: currentSessionId }),
     reauth,
     credentials,
     prisma,

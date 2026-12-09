@@ -670,7 +670,9 @@ function useGame(room: RoomSnapshot, live: boolean) {
 
   useSocketEvent("game:state", (next) => {
     if (isEarlyPush(shown.current, activeSession.current)) {
-      early.current = next;
+      // Keep the newer of two held pushes: a delayed older one must not replace a refreshed one.
+      const held = early.current;
+      early.current = held?.gameSessionId === next.gameSessionId ? newerGame(held, next, null) : next;
       return;
     }
     setMessage((prev) => newerGame(prev, next, activeSession.current));

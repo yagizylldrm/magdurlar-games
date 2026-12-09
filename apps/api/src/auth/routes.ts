@@ -32,8 +32,6 @@ export interface AuthRouteDeps {
   onSessionEnded: (sessionId: string) => void;
   /** Tells realtime the session is about to be replaced; call the result with whether it was. */
   beginRotation: (sessionId: string) => (rotated: boolean) => void;
-  /** End the sockets of sessions that no longer authenticate. */
-  onOtherSessionsEnded: (userId: string, currentSessionId: string) => Promise<void>;
   /** Per account: sign-in, password change and revocation never interleave. */
   credentials: KeyedQueue;
   prisma: PrismaClient;
@@ -120,7 +118,15 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         const result = known ? await deps.credentials.run(known.id, signIn) : await signIn();
         if (result.response && result.response.user.id !== known?.id) {
           // The name changed hands between the two lookups, so this session was issued outside its queue.
-          await deps.prisma.session.deleteMany({ where: { token: result.response.token } });
+          const issued = await deps.prisma.session.findUnique({
+            where: { token: result.response.token },
+            select: { id: true, userId: true },
+          });
+          if (issued) {
+            await deps.prisma.$transaction((tx) => endSessionRows(tx, issued.userId, { id: issued.id }), {
+              isolationLevel: "ReadCommitted",
+            });
+          }
           throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
         }
         if (!result.response) throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
@@ -179,25 +185,31 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
           throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
         }
         await deps.reauth.verify(request, ctx.sessionId, input.currentPassword);
-        // Sessions are ended here, not by Better Auth: atomically with the legal-hold check, and before the
-        // new password exists, so a failure cannot leave an old session next to a new password.
-        const endRows = (which: { id: string } | { except: string }) =>
-          deps.prisma.$transaction((tx) => endSessionRows(tx, ctx.userId, which), {
-            isolationLevel: "ReadCommitted",
-          });
+        const hash = await (await auth.$context).password.hash(input.newPassword);
         const rotation = deps.beginRotation(ctx.sessionId);
+        let ended: string[];
         try {
-          await endRows({ except: ctx.sessionId });
-          await auth.api.changePassword({
-            body: {
-              currentPassword: input.currentPassword,
-              newPassword: input.newPassword,
-              revokeOtherSessions: false,
+          // One transaction, so no session from before can ever stand next to the new password. Better Auth's
+          // own change would delete session rows without the legal-hold check.
+          ended = await deps.prisma.$transaction(
+            async (tx) => {
+              const ids = await endSessionRows(tx, ctx.userId, { except: "" });
+              const { count } = await tx.account.updateMany({
+                where: { userId: ctx.userId, providerId: "credential" },
+                data: { password: hash },
+              });
+              // Without a credential row (account erased meanwhile) nothing may be reported as changed.
+              if (count !== 1) throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
+              return ids;
             },
-            headers: authHeaders(request),
-          });
-          // This browser gets a new session too: a copy of the old cookie must stop working.
-          await endRows({ id: ctx.sessionId });
+            { isolationLevel: "ReadCommitted" },
+          );
+        } catch (error) {
+          rotation(false);
+          throw error;
+        }
+        for (const sessionId of ended) deps.onSessionEnded(sessionId);
+        try {
           const { username } = await deps.prisma.user.findUniqueOrThrow({
             where: { id: ctx.userId },
             select: { username: true },
@@ -209,15 +221,16 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
           });
           forwardCookies(fresh.headers, reply);
         } catch (error) {
+          // The password is changed; only this browser has to sign in again.
+          request.log.error({ err: error }, "sign-in after password change failed");
           rotation(false);
-          await deps.onOtherSessionsEnded(ctx.userId, "");
-          throw error;
+          deps.onSessionEnded(ctx.sessionId);
+          return;
         }
         // The browser has the new cookie once the response is out; only then may its sockets reconnect.
         const rotate = () => rotation(true);
         if (reply.raw.destroyed) rotate();
         else reply.raw.once("finish", rotate).once("close", rotate);
-        await deps.onOtherSessionsEnded(ctx.userId, ctx.sessionId);
       });
       return reply.status(204).send();
     },

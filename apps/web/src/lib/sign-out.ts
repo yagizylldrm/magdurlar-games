@@ -4,11 +4,13 @@ import { useNavigate } from "react-router";
 import { api } from "./api.ts";
 import { ME_KEY } from "./auth.ts";
 import { AppError, describeError } from "./errors.ts";
+import { useSocket } from "./socket.tsx";
 
 /** Sign out this device. A 401 means the session is already gone, which is the same outcome. */
 export function useSignOut() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { socket, reconnect } = useSocket();
   const [error, setError] = useState<string | null>(null);
   const signedOut = () => {
     queryClient.clear();
@@ -17,11 +19,18 @@ export function useSignOut() {
   };
   const logout = useMutation({
     mutationFn: api.logout,
-    onMutate: () => setError(null),
+    // Our own "session ended" notice must not overtake the answer and send us to the sign-in page.
+    onMutate: () => {
+      setError(null);
+      socket.disconnect();
+    },
     onSuccess: signedOut,
     onError: (e) => {
       if (e instanceof AppError && e.status === 401) signedOut();
-      else setError(`Çıkış yapılamadı: ${describeError(e)}`);
+      else {
+        setError(`Çıkış yapılamadı: ${describeError(e)}`);
+        reconnect();
+      }
     },
   });
   return { run: () => logout.mutate(), pending: logout.isPending, error };

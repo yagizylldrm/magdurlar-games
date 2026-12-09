@@ -11,6 +11,8 @@ export async function endSessionRows(
   which: { id: string } | { except: string },
 ): Promise<string[]> {
   await lockHolds(tx);
+  // Before any session row, as erasure does (account, then its sessions): otherwise the two can deadlock.
+  await tx.$executeRaw`SELECT 1 FROM "user" WHERE id = ${userId} FOR NO KEY UPDATE`;
   const [hold] = await tx.$queryRaw<{ held: boolean }[]>`SELECT ${heldUser(Prisma.sql`${userId}`)} AS held`;
   const match =
     "id" in which

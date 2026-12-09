@@ -16,6 +16,7 @@ import { ME_KEY, useMe } from "@/lib/auth.ts";
 import { describeError } from "@/lib/errors.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { type Prefs, prefsStore, usePrefs } from "@/lib/prefs.ts";
+import { useSocket } from "@/lib/socket.tsx";
 import { accountStrings as t } from "@/lib/strings/account.ts";
 
 const dateFormat = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long" });
@@ -126,6 +127,7 @@ function DisplayNameForm({ current }: { current: string }) {
 }
 
 function PasswordForm() {
+  const { socket, reconnect } = useSocket();
   const [currentPassword, setCurrent] = useState("");
   const [newPassword, setNew] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -133,6 +135,8 @@ function PasswordForm() {
   const change = useMutation({
     mutationFn: api.changePassword,
     onSuccess: () => {
+      // The connection moves to the new session by itself; restore it if it gave up while doing so.
+      if (!socket.active) reconnect();
       setSaved(true);
       setCurrent("");
       setNew("");

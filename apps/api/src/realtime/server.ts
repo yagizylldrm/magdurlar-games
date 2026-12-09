@@ -176,7 +176,7 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
         }
       };
       // Whatever happens to the request, the suppression ends.
-      const timer = setTimeout(() => finish(true), 10_000);
+      const timer = setTimeout(() => finish(true), 60_000);
       timer.unref();
       return finish;
     },
