@@ -619,7 +619,15 @@ describe("closure review findings", () => {
       const file = await parsed();
       const r = Bun.spawnSync(["bun", "src/privacy/ledger-cli.ts", "check-sources", "-", ...args], {
         stdin: new TextEncoder().encode(JSON.stringify(file)),
-        env: { ...process.env, DELETION_LEDGER_KEY: KEY },
+        // The CLI validates the whole environment, so the test supplies what it needs instead of inheriting it.
+        env: {
+          ...process.env,
+          PUBLIC_ORIGIN: "http://localhost:3000",
+          DATABASE_URL: "postgresql://unused:unused@127.0.0.1:5432/unused",
+          REDIS_URL: "redis://127.0.0.1:6379/0",
+          BETTER_AUTH_SECRET: "t".repeat(40),
+          DELETION_LEDGER_KEY: KEY,
+        },
         cwd: join(import.meta.dir, "..", ".."),
       });
       return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString(), exportedAt: file.exportedAt };
