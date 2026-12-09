@@ -115,7 +115,12 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       await reauth.verify(request, ctx, input.password);
       if (input.username === ctx.user.username) return { user: ctx.user };
       // Counted after the password check: "taken" reveals that a name exists, so tries are scarce.
-      if (!(await deps.usernameChanges.reserve(ctx.userId))) {
+      const withinNameLimit = await deps.usernameChanges.reserve(ctx.userId);
+      if (!(await sessions.currentExpiry(ctx.sessionId))) {
+        await deps.usernameChanges.reset(ctx.userId).catch(() => undefined);
+        throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
+      }
+      if (!withinNameLimit) {
         throw new DomainError("RATE_LIMITED", "Kullanıcı adı denemesi sınırına ulaştın. Yarın tekrar dene.", {
           limit: "username_change",
         });
@@ -142,7 +147,13 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     const ctx = getAuthContext(request);
     const input = parseOrThrow(ReauthSchema, request.body);
     await reauth.verify(request, ctx, input.password);
-    if (!(await deps.exportAttempts.reserve(ctx.userId))) {
+    const withinExportLimit = await deps.exportAttempts.reserve(ctx.userId);
+    // Counted first, looked up second (see Reauthenticator.guard): no counter outlives an erased account.
+    if (!(await sessions.currentExpiry(ctx.sessionId))) {
+      await deps.exportAttempts.reset(ctx.userId).catch(() => undefined);
+      throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
+    }
+    if (!withinExportLimit) {
       throw new DomainError("RATE_LIMITED", "Saatte en fazla 3 kez indirebilirsin. Daha sonra tekrar dene.", {
         limit: "export",
       });

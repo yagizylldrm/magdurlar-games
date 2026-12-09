@@ -15,10 +15,10 @@ import type { Env } from "../env.ts";
 import { DomainError, parseOrThrow } from "../errors.ts";
 import { createSameOriginGuard } from "../http/origin.ts";
 import type { KeyedQueue } from "../infra/keyed-queue.ts";
-import type { AttemptLimiter } from "../infra/limiter.ts";
 import type { LegalService } from "../legal/service.ts";
 import type { ActivityTracker } from "../privacy/activity.ts";
 import type { Auth } from "./auth.ts";
+import type { LoginGuard } from "./login-guard.ts";
 import type { Reauthenticator } from "./reauth.ts";
 import { getAuthContext, type SessionResolver, toMe } from "./session.ts";
 import { endSessionRows } from "./session-rows.ts";
@@ -27,7 +27,7 @@ export interface AuthRouteDeps {
   env: Env;
   auth: Auth;
   sessions: SessionResolver;
-  loginAttempts: AttemptLimiter;
+  loginGuard: LoginGuard;
   activity: ActivityTracker;
   /** Called after sign-out / password change so realtime can drop affected sockets. */
   onSessionEnded: (sessionId: string) => void;
@@ -54,7 +54,7 @@ function authHeaders(request: FastifyRequest): Headers {
 }
 
 export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
-  const { env, auth, sessions, loginAttempts } = deps;
+  const { env, auth, sessions, loginGuard } = deps;
   const sameOrigin = createSameOriginGuard(env.PUBLIC_ORIGIN);
   const authed = [sessions.requireSession];
   const authedMutation = [sameOrigin, sessions.requireSession];
@@ -125,7 +125,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     { preHandler: [sameOrigin], config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
     async (request, reply): Promise<{ user: MeResponse }> => {
       const input = parseOrThrow(LoginSchema, request.body);
-      if (!(await loginAttempts.reserve(input.username))) {
+      if ((await loginGuard.admit(input.username, request.ip)) !== "allowed") {
         throw new DomainError("RATE_LIMITED", "Çok fazla deneme. Daha sonra tekrar deneyin.");
       }
       try {
@@ -152,7 +152,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
           throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
         }
         if (!result.response) throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
-        await loginAttempts.reset(input.username);
+        await loginGuard.succeeded(input.username, request.ip);
         await deps.reauth.clearAccount(result.response.user.id);
         await deps.activity.touch(result.response.user.id);
         forwardCookies(result.headers, reply);

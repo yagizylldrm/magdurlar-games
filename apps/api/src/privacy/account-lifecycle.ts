@@ -111,9 +111,11 @@ export interface AccountLifecycleDeps {
   games: GameService;
   lobby: LobbyGateway;
   realtime: Realtime;
-  loginAttempts: AttemptLimiter;
+  loginGuard: { forget(username: string): Promise<void> };
   /** Redis counters keyed by user id; dropped with the account. */
   userCounters: readonly AttemptLimiter[];
+  /** Redis counters keyed by session id. */
+  sessionCounters: readonly AttemptLimiter[];
   ledgerKey: string;
   log: FastifyBaseLogger;
 }
@@ -184,7 +186,7 @@ export class AccountLifecycle {
 
   /** The account is already gone: each step is attempted on its own and a failure is only logged. */
   private async afterCommit(userId: string, erased: Erased): Promise<void> {
-    const { games, lobby, realtime, loginAttempts, userCounters, log } = this.deps;
+    const { games, lobby, realtime, loginGuard, userCounters, sessionCounters, log } = this.deps;
     const steps: (() => unknown)[] = [
       () => {
         for (const sessionId of erased.sessionIds) realtime.endSession(sessionId, "signed_out");
@@ -194,9 +196,10 @@ export class AccountLifecycle {
       () => erased.leave && lobby.announceDeparture(userId, erased.leave),
       () => games.refreshDetached(erased.detached),
       () => lobby.scheduleLobbyBroadcast(),
-      // The counter also expires on its own.
-      () => erased.username && loginAttempts.reset(erased.username),
+      // The counters also expire on their own (an hour at most, a month for the remembered addresses).
+      () => erased.username && loginGuard.forget(erased.username),
       () => Promise.all(userCounters.map((counter) => counter.reset(userId))),
+      () => Promise.all(erased.sessionIds.flatMap((id) => sessionCounters.map((counter) => counter.reset(id)))),
     ];
     for (const step of steps) {
       try {

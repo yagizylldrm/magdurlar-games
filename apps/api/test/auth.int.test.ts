@@ -123,12 +123,18 @@ describe("login and logout", () => {
     expect(wrong.body.error).toEqual(missing.body.error);
   });
 
-  test("locks a username after repeated failures, across IPs", async () => {
+  test("one address is limited at one account, so repeated failures stop there", async () => {
     const user = await createUser(ctx, "lock");
-    for (let i = 0; i < 10; i++) {
-      await http(ctx, "POST", "/api/login", { body: { username: user.username, password: "wrong-password-x" } });
+    const ip = freshIp();
+    for (let i = 0; i < 5; i++) {
+      const res = await http(ctx, "POST", "/api/login", {
+        ip,
+        body: { username: user.username, password: "wrong-password-x" },
+      });
+      expect(res.status).toBe(401);
     }
     const res = await http<ErrorBody>(ctx, "POST", "/api/login", {
+      ip,
       body: { username: user.username, password: PASSWORD },
     });
     expect(res.status).toBe(429);
@@ -222,15 +228,19 @@ describe("session revocation and refresh (review checkpoint 2)", () => {
     await disconnected;
   });
 
-  test("concurrent login attempts cannot exceed the per-username limit", async () => {
+  test("concurrent login attempts from one address cannot exceed the per-account limit", async () => {
     const user = await createUser(ctx, "burst");
+    const ip = freshIp();
     const results = await Promise.all(
-      Array.from({ length: 20 }, () =>
-        http<ErrorBody>(ctx, "POST", "/api/login", { body: { username: user.username, password: "wrong-password-x" } }),
+      Array.from({ length: 10 }, () =>
+        http<ErrorBody>(ctx, "POST", "/api/login", {
+          ip,
+          body: { username: user.username, password: "wrong-password-x" },
+        }),
       ),
     );
-    expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(10);
-    expect(results.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(10);
+    expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(5);
+    expect(results.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(5);
   });
 
   test("an aging session is extended and the refreshed cookie is forwarded", async () => {

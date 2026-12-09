@@ -7,6 +7,7 @@ import { LEGAL_REGISTRY, type PolicyRegistry } from "@magdurlar/shared";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerAccountRoutes } from "./account/routes.ts";
 import { createAuth } from "./auth/auth.ts";
+import { LoginGuard } from "./auth/login-guard.ts";
 import { Reauthenticator } from "./auth/reauth.ts";
 import { registerAuthRoutes } from "./auth/routes.ts";
 import { SessionResolver } from "./auth/session.ts";
@@ -165,10 +166,11 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     lobby.scheduleLobbyBroadcast();
   };
 
-  const loginAttempts = new AttemptLimiter(redis, "rl:login:", 10, 15 * 60);
+  const loginGuard = new LoginGuard(redis, env.BETTER_AUTH_SECRET);
   const reauthAttempts = new AttemptLimiter(redis, "rl:reauth:", 5, 15 * 60);
   // Across all sessions of one account; a fixed one-hour window, so it ends by itself.
   const reauthAccountAttempts = new AttemptLimiter(redis, "rl:reauth-acct:", 20, 60 * 60);
+  const reauthSessionHour = new AttemptLimiter(redis, "rl:reauth-sess-hr:", 8, 60 * 60);
   const exportAttempts = new AttemptLimiter(redis, "rl:export:", 3, 60 * 60);
   const usernameChanges = new AttemptLimiter(redis, "rl:username:", 5, 24 * 60 * 60);
   const accounts = new AccountLifecycle({
@@ -177,21 +179,24 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     games,
     lobby,
     realtime,
-    loginAttempts,
+    loginGuard,
     userCounters: [exportAttempts, usernameChanges, reauthAccountAttempts],
+    sessionCounters: [reauthAttempts, reauthSessionHour],
     ledgerKey: env.DELETION_LEDGER_KEY,
     log: app.log,
   });
   const retention = new RetentionScheduler(prisma, env, app.log);
 
-  const reauth = new Reauthenticator(auth, reauthAttempts, reauthAccountAttempts);
+  const reauth = new Reauthenticator(auth, reauthAttempts, reauthAccountAttempts, reauthSessionHour, async (id) =>
+    Boolean(await sessions.currentExpiry(id)),
+  );
   const credentials = new KeyedQueue();
   registerAuthRoutes(app, {
     env,
     auth,
     sessions,
     activity,
-    loginAttempts,
+    loginGuard,
     onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
     beginRotation: (sessionId) => realtime.beginRotation(sessionId),
     reauth,

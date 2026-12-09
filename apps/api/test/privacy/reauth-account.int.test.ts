@@ -122,7 +122,7 @@ describe("account-wide reauthentication limit", () => {
     const keys = await ctx.redis.keys("rl:reauth*");
     expect(keys.length).toBeGreaterThanOrEqual(2);
     for (const key of keys) {
-      expect(key).toMatch(/^rl:reauth(-acct)?:[0-9A-Za-z_-]+$/);
+      expect(key).toMatch(/^rl:reauth(-acct|-sess-hr)?:[0-9A-Za-z_-]+$/);
       expect(key).not.toContain(WRONG);
       expect(key).not.toContain(PASSWORD);
     }
