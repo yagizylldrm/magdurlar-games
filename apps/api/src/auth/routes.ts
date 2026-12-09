@@ -16,6 +16,7 @@ import { DomainError, parseOrThrow } from "../errors.ts";
 import { createSameOriginGuard } from "../http/origin.ts";
 import type { KeyedQueue } from "../infra/keyed-queue.ts";
 import type { AttemptLimiter } from "../infra/limiter.ts";
+import type { LegalService } from "../legal/service.ts";
 import type { ActivityTracker } from "../privacy/activity.ts";
 import type { Auth } from "./auth.ts";
 import type { Reauthenticator } from "./reauth.ts";
@@ -36,6 +37,7 @@ export interface AuthRouteDeps {
   credentials: KeyedQueue;
   prisma: PrismaClient;
   reauth: Reauthenticator;
+  legal: LegalService;
   onProfileUpdated: (userId: string) => Promise<void>;
 }
 
@@ -57,7 +59,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
   const authed = [sessions.requireSession];
   const authedMutation = [sameOrigin, sessions.requireSession];
 
-  app.get("/api/config", async (): Promise<PublicConfig> => ({ registrationMode: env.REGISTRATION_MODE }));
+  app.get(
+    "/api/config",
+    async (): Promise<PublicConfig> => ({ registrationMode: env.REGISTRATION_MODE, legal: deps.legal.presented() }),
+  );
 
   app.post(
     "/api/register",
@@ -69,7 +74,17 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       if (env.REGISTRATION_MODE === "closed") {
         throw new DomainError("REGISTRATION_CLOSED", "Kayıtlar şu anda kapalı.");
       }
-      const input = parseOrThrow(RegisterSchema, request.body);
+      const { acceptedTermsVersion, adultConfirmed, privacyNoticeVersion, kvkkNoticeVersion, locale, ...account } =
+        parseOrThrow(RegisterSchema, request.body);
+      // Before any account exists: missing or stale declarations are refused here, whatever the browser checked.
+      const declared = deps.legal.validateRegistration({
+        acceptedTermsVersion,
+        adultConfirmed,
+        privacyNoticeVersion,
+        kvkkNoticeVersion,
+        locale,
+      });
+      const input = account;
       try {
         const result = await auth.api.signUpEmail({
           body: {
@@ -82,6 +97,13 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
           headers: authHeaders(request),
           returnHeaders: true,
         });
+        try {
+          await deps.legal.recordRegistration(result.response.user.id, declared);
+        } catch (error) {
+          // No account without its acceptance record: remove the half-made account (sessions and credential cascade).
+          await deps.prisma.user.delete({ where: { id: result.response.user.id } }).catch(() => undefined);
+          throw error;
+        }
         forwardCookies(result.headers, reply);
         reply.status(201);
         return { user: toMe({ ...result.response.user, username: input.username }) };
@@ -131,6 +153,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         }
         if (!result.response) throw new DomainError("INVALID_CREDENTIALS", "Kullanıcı adı veya şifre hatalı.");
         await loginAttempts.reset(input.username);
+        await deps.reauth.clearAccount(result.response.user.id);
         await deps.activity.touch(result.response.user.id);
         forwardCookies(result.headers, reply);
         return { user: toMe(result.response.user) };
@@ -184,7 +207,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
         if (!(await sessions.currentExpiry(ctx.sessionId))) {
           throw new DomainError("UNAUTHENTICATED", "Oturum sona erdi.");
         }
-        await deps.reauth.verify(request, ctx.sessionId, input.currentPassword);
+        await deps.reauth.verify(request, ctx, input.currentPassword);
         const hash = await (await auth.$context).password.hash(input.newPassword);
         const rotation = deps.beginRotation(ctx.sessionId);
         let ended: string[];

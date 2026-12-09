@@ -29,6 +29,7 @@ model User {
   accounts        Account[]
   ownedRooms      Room[]
   membership      RoomMember?
+  legalAcceptances LegalAcceptance[]
 
   @@index([lastActiveAt])
   @@map("user")
@@ -210,6 +211,27 @@ model AccountDeletion {
 
   @@index([deletedAt])
   @@map("account_deletion")
+}
+
+/// Evidence that an account accepted the Terms of Service: who, which version, when (server clock) and the
+/// self-declaration of being 18 or older. Nothing else is stored: no date of birth, no IP address. Existing
+/// accounts have no row until they accept; rows are never invented for them. Removed with the account.
+model LegalAcceptance {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  termsVersion         String
+  adultDeclared        Boolean
+  /// Notice versions shown at the time. The notices are information; nothing is accepted for them.
+  privacyNoticeVersion String?
+  kvkkNoticeVersion    String?
+  locale               String
+  /// "registration" or "later" (an existing account accepting after the terms took effect).
+  context              String
+  acceptedAt           DateTime @default(now())
+
+  @@unique([userId, termsVersion])
+  @@map("legal_acceptance")
 }
 
 enum LegalHoldSubject {

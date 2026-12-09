@@ -1,4 +1,12 @@
+import {
+  type LaunchBlocker,
+  LEGAL_REGISTRY,
+  launchBlockers,
+  type OperatorConfig,
+  type PolicyRegistry,
+} from "@magdurlar/shared";
 import { z } from "zod";
+import { loadOperatorConfig, type OperatorLoad, operatorForBlockers } from "./legal/config.ts";
 import { EXECUTABLE_POLICIES } from "./retention/policies.ts";
 
 function urlWithProtocols(protocols: string[], label: string) {
@@ -41,6 +49,11 @@ export const EnvSchema = z
       .transform((mode) => (mode === "open" ? "open" : "closed")),
     /** Set only after the owner approves the compliance release (docs/phase6/REGISTRATION-FREEZE.md). */
     COMPLIANCE_LAUNCH_APPROVED: booleanString,
+    /**
+     * Path of the JSON file with the operators' legal identity (docs/phase6/LEGAL-CONFIGURATION.md). Public
+     * registration stays closed in production while it is missing, invalid or still holds placeholders.
+     */
+    LEGAL_CONFIG_FILE: z.string().default(""),
     /** Retention: `dry-run` only counts. `execute` also needs RETENTION_EXECUTE_POLICIES. */
     RETENTION_MODE: z.enum(["off", "dry-run", "execute"]).default("dry-run"),
     RETENTION_EXECUTE_POLICIES: z
@@ -97,7 +110,18 @@ export const EnvSchema = z
     }
   });
 
-export type Env = z.infer<typeof EnvSchema>;
+export type Env = z.infer<typeof EnvSchema> & {
+  /** Operator details and the reasons registration cannot open; codes only. */
+  LEGAL: LegalRuntime;
+};
+
+export interface LegalRuntime {
+  load: OperatorLoad["state"];
+  issues: string[];
+  /** Present only when the file is valid. */
+  operator: OperatorConfig | null;
+  blockers: LaunchBlocker[];
+}
 
 function effectiveRegistrationMode(env: {
   NODE_ENV: string;
@@ -127,11 +151,36 @@ export function deprecatedEnvWarnings(source: Record<string, string | undefined>
   return warnings;
 }
 
-export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
+export interface LegalLoadOptions {
+  registry?: PolicyRegistry;
+  now?: Date;
+  readFile?: (path: string) => string;
+}
+
+export function loadEnv(source: Record<string, string | undefined> = process.env, legal: LegalLoadOptions = {}): Env {
   const parsed = EnvSchema.safeParse(source);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");
     throw new Error(`Invalid environment configuration:\n${issues}`);
   }
-  return parsed.data;
+  const data = parsed.data;
+  const load = loadOperatorConfig(data.LEGAL_CONFIG_FILE, legal.readFile);
+  const blockers = launchBlockers(legal.registry ?? LEGAL_REGISTRY, operatorForBlockers(load), legal.now ?? new Date());
+  const runtime: LegalRuntime = {
+    load: load.state,
+    issues: load.state === "invalid" ? load.issues : [],
+    operator: load.state === "ok" ? load.operator : null,
+    blockers,
+  };
+  // Production opens registration only when the owner approved the launch AND the legal documents and operator
+  // details are ready. Outside production the gate is not applied, so development and tests can exercise the form.
+  const closedForLegal = data.NODE_ENV === "production" && blockers.length > 0;
+  return { ...data, REGISTRATION_MODE: closedForLegal ? "closed" : data.REGISTRATION_MODE, LEGAL: runtime };
+}
+
+/** Boot-time warning when production asked for open registration but legal readiness keeps it closed. */
+export function legalLaunchWarnings(env: Env): string[] {
+  const requested = env.NODE_ENV === "production" && env.COMPLIANCE_LAUNCH_APPROVED && env.LEGAL.blockers.length > 0;
+  if (!requested) return [];
+  return [`Registration stays closed: legal readiness blockers: ${env.LEGAL.blockers.join(", ")}`];
 }

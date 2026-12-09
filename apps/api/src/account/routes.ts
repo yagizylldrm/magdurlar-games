@@ -112,7 +112,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     async (request): Promise<{ user: MeResponse }> => {
       const ctx = getAuthContext(request);
       const input = parseOrThrow(ChangeUsernameSchema, request.body);
-      await reauth.verify(request, ctx.sessionId, input.password);
+      await reauth.verify(request, ctx, input.password);
       if (input.username === ctx.user.username) return { user: ctx.user };
       // Counted after the password check: "taken" reveals that a name exists, so tries are scarce.
       if (!(await deps.usernameChanges.reserve(ctx.userId))) {
@@ -139,7 +139,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
   app.post("/api/me/export", { preHandler: mutation, config: limit(10) }, async (request, reply) => {
     const ctx = getAuthContext(request);
     const input = parseOrThrow(ReauthSchema, request.body);
-    await reauth.verify(request, ctx.sessionId, input.password);
+    await reauth.verify(request, ctx, input.password);
     if (!(await deps.exportAttempts.reserve(ctx.userId))) {
       throw new DomainError("RATE_LIMITED", "Saatte en fazla 3 kez indirebilirsin. Daha sonra tekrar dene.");
     }
@@ -179,7 +179,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     if (normalizeUsername(input.confirmation) !== ctx.user.username) {
       throw new DomainError("VALIDATION_ERROR", "Onay için kullanıcı adını aynen yaz.");
     }
-    await reauth.verify(request, ctx.sessionId, input.password);
+    await reauth.verify(request, ctx, input.password);
     // Taken now: afterwards the session it identifies no longer exists.
     const cleared = await auth.api
       .signOut({ headers: new Headers(), returnHeaders: true })

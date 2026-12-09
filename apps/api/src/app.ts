@@ -3,6 +3,7 @@ import rateLimit from "@fastify/rate-limit";
 import type { PrismaClient } from "@magdurlar/database";
 import { type AnyGameDefinition, CryptoRng, createRegistry, type Rng } from "@magdurlar/game-engine";
 import { fixtureGame } from "@magdurlar/game-fixture";
+import { LEGAL_REGISTRY, type PolicyRegistry } from "@magdurlar/shared";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerAccountRoutes } from "./account/routes.ts";
 import { createAuth } from "./auth/auth.ts";
@@ -19,6 +20,8 @@ import { KeyedQueue } from "./infra/keyed-queue.ts";
 import { AttemptLimiter } from "./infra/limiter.ts";
 import type { Redis } from "./infra/redis.ts";
 import { TokenBuckets } from "./infra/token-bucket.ts";
+import { registerLegalRoutes } from "./legal/routes.ts";
+import { LegalService } from "./legal/service.ts";
 import { LobbyGateway } from "./lobby/gateway.ts";
 import { PresencePolicy } from "./lobby/presence-policy.ts";
 import { RoomService } from "./lobby/room-service.ts";
@@ -48,6 +51,8 @@ export interface AppDeps {
    * override it to exercise catalog games that are not (yet) available. main.ts never sets it.
    */
   games?: readonly AnyGameDefinition[];
+  /** Policy versions (tests inject approved fixtures; production uses the shared registry). */
+  legalRegistry?: PolicyRegistry;
   /** Socket event rate limit: burst capacity and refill per second. */
   socketRateLimit?: { capacity: number; refillPerSecond: number };
 }
@@ -139,8 +144,10 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   const rooms = new RoomService(prisma, games, presence);
   const buckets = new TokenBuckets(deps.socketRateLimit?.capacity ?? 20, deps.socketRateLimit?.refillPerSecond ?? 10);
   const bind = createEventBinder({ realtime, sessions, activity, buckets, log: app.log });
+  const legal = new LegalService(prisma, deps.legalRegistry ?? LEGAL_REGISTRY);
   const lobby = new LobbyGateway({
     env,
+    legal,
     log: app.log,
     realtime,
     sessions,
@@ -160,6 +167,8 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
 
   const loginAttempts = new AttemptLimiter(redis, "rl:login:", 10, 15 * 60);
   const reauthAttempts = new AttemptLimiter(redis, "rl:reauth:", 5, 15 * 60);
+  // Across all sessions of one account; a fixed one-hour window, so it ends by itself.
+  const reauthAccountAttempts = new AttemptLimiter(redis, "rl:reauth-acct:", 20, 60 * 60);
   const exportAttempts = new AttemptLimiter(redis, "rl:export:", 3, 60 * 60);
   const usernameChanges = new AttemptLimiter(redis, "rl:username:", 5, 24 * 60 * 60);
   const accounts = new AccountLifecycle({
@@ -169,13 +178,13 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     lobby,
     realtime,
     loginAttempts,
-    userCounters: [exportAttempts, usernameChanges],
+    userCounters: [exportAttempts, usernameChanges, reauthAccountAttempts],
     ledgerKey: env.DELETION_LEDGER_KEY,
     log: app.log,
   });
   const retention = new RetentionScheduler(prisma, env, app.log);
 
-  const reauth = new Reauthenticator(auth, reauthAttempts);
+  const reauth = new Reauthenticator(auth, reauthAttempts, reauthAccountAttempts);
   const credentials = new KeyedQueue();
   registerAuthRoutes(app, {
     env,
@@ -186,6 +195,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     onSessionEnded: (sessionId) => realtime.endSession(sessionId, "signed_out"),
     beginRotation: (sessionId) => realtime.beginRotation(sessionId),
     reauth,
+    legal,
     credentials,
     prisma,
     onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
@@ -203,6 +213,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     usernameChanges,
     onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
   });
+  registerLegalRoutes(app, { env, sessions, legal });
   registerLobbyRoutes(app, { sessions, rooms, games });
 
   return {

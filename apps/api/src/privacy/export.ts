@@ -75,6 +75,19 @@ export async function buildAccountExport(
       updatedAt: true,
       lastActiveAt: true,
       accounts: { where: { providerId: "credential" }, select: { updatedAt: true } },
+      legalAcceptances: {
+        orderBy: { acceptedAt: "asc" },
+        take: 100,
+        select: {
+          termsVersion: true,
+          adultDeclared: true,
+          privacyNoticeVersion: true,
+          kvkkNoticeVersion: true,
+          locale: true,
+          context: true,
+          acceptedAt: true,
+        },
+      },
       membership: { select: { seat: true, joinedAt: true, room: { select: { name: true, gameId: true } } } },
       sessions: {
         orderBy: { createdAt: "desc" },
@@ -104,6 +117,15 @@ export async function buildAccountExport(
       lastActiveAt: user.lastActiveAt.toISOString(),
       passwordChangedAt: user.accounts[0]?.updatedAt.toISOString() ?? null,
     },
+    legalAcceptances: user.legalAcceptances.map((a) => ({
+      termsVersion: a.termsVersion,
+      adultDeclared: a.adultDeclared,
+      privacyNoticeVersion: a.privacyNoticeVersion,
+      kvkkNoticeVersion: a.kvkkNoticeVersion,
+      locale: a.locale,
+      context: a.context,
+      acceptedAt: a.acceptedAt.toISOString(),
+    })),
     currentSeat: user.membership
       ? {
           roomName: user.membership.room.name,

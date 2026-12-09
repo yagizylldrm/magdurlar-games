@@ -51,6 +51,18 @@ export const AccountExportSchema = z.strictObject({
     lastActiveAt: timestamp,
     passwordChangedAt: timestamp.nullable(),
   }),
+  /** Terms acceptances recorded for this account. Empty for an account that never accepted (nothing is invented). */
+  legalAcceptances: z.array(
+    z.strictObject({
+      termsVersion: z.string(),
+      adultDeclared: z.boolean(),
+      privacyNoticeVersion: z.string().nullable(),
+      kvkkNoticeVersion: z.string().nullable(),
+      locale: z.enum(["tr", "en"]),
+      context: z.enum(["registration", "later"]),
+      acceptedAt: timestamp,
+    }),
+  ),
   currentSeat: z
     .strictObject({ roomName: z.string(), gameId: z.string(), seat: z.number().int(), joinedAt: timestamp })
     .nullable(),
