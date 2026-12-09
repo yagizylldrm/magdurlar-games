@@ -50,7 +50,7 @@ All require a session. Every mutation also requires `Origin == PUBLIC_ORIGIN`. E
 
 ### Password change
 
-The API verifies the current password, ends the other sessions, changes the password, ends the current session and signs the browser in again. It does not use Better Auth's `revokeOtherSessions`, which deletes rows outside the legal-hold check. A copy of the old cookie stops working. Other browsers are told their session ended; the browser that made the change has its sockets' transport closed after the response (with the new cookie) is sent, so they reconnect on their own, including other tabs. Before this phase that browser was wrongly sent to the sign-in page. If a step fails part-way, the user may be signed out, but no older session survives a changed password.
+The API verifies the current password, then in one transaction ends every session (keeping the rows of a held account) and stores the new hash made by Better Auth's own hasher, then signs the browser in again. It does not call Better Auth's `changePassword`, which deletes session rows outside the legal-hold check. A copy of the old cookie stops working. Other browsers are told their session ended; the browser that made the change has its sockets' transport closed after the response (with the new cookie) is sent, so they reconnect on their own, including other tabs. Before this phase that browser was wrongly sent to the sign-in page. If the final sign-in fails, the password is changed and this browser must sign in again.
 
 Remaining edge: a socket event sent from that browser between the database change and the reconnect is refused.
 
