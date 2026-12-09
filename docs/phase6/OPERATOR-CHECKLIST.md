@@ -1,6 +1,6 @@
 # Operator checklist (for the 6F.2 checkpoint on Nitro)
 
-Installation of the timers and backup tooling is a separate, root-owned procedure: `NITRO-INSTALL.md` (not read-only; read it first). Everything below is **read-only**, fish-compatible and safe to paste. None of it changes Docker, systemd, Kopia, R2 or
+The single sequential deployment procedure is `NITRO-DEPLOYMENT.md`; the restricted-release decisions are in `RESTRICTED-RELEASE.md`. Installation of the timers and backup tooling is a separate, root-owned procedure: `NITRO-INSTALL.md` (not read-only; read it first). Everything below is **read-only**, fish-compatible and safe to paste. None of it changes Docker, systemd, Kopia, R2 or
 Cloudflare. Run it on Nitro, copy the output into the 6F.2 notes, and redact anything that looks like a secret
 first (these commands print none by design; check anyway).
 

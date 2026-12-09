@@ -144,4 +144,5 @@
 - [x] Restore and upgrade rehearsals on isolated stacks; Codex High review, findings fixed
 - [x] Security closure: Codex High re-review of the 11 fixes, confirmed findings fixed with regression tests (`docs/reviews/phase6f.md`), runbooks cover off-host journal durability, recovery point, hold register, restore gate, key-loss limits
 - [x] 6F.2 compatibility patch: root-owned versioned install (`NITRO-INSTALL.md`), units for a root-only Docker host, group-readable backup output, hold register applied before erasure, off-host gap documented
+- [x] 6G.1: final release verification, `NITRO-DEPLOYMENT.md` and `RESTRICTED-RELEASE.md`, pull request (not merged)
 - [ ] 6F.2: run `OPERATOR-CHECKLIST.md` on Nitro, install timers, first real backup and off-host copy, answer L-8, L-22–L-26
