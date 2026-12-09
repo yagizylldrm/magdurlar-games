@@ -19,6 +19,7 @@ import { registerErrorHandling } from "./http/errors.ts";
 import { registerHealthRoutes } from "./http/health.ts";
 import { KeyedQueue } from "./infra/keyed-queue.ts";
 import { AttemptLimiter } from "./infra/limiter.ts";
+import { LOG_REDACT_PATHS, logSerializers } from "./infra/log-redaction.ts";
 import type { Redis } from "./infra/redis.ts";
 import { TokenBuckets } from "./infra/token-bucket.ts";
 import { registerLegalRoutes } from "./legal/routes.ts";
@@ -81,7 +82,9 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
         ? false
         : {
             level: env.LOG_LEVEL,
-            redact: ["req.headers.cookie", "req.headers.authorization", 'res.headers["set-cookie"]'],
+            redact: LOG_REDACT_PATHS,
+            // Fastify types the serializers' output as its own default shape; ours is deliberately smaller.
+            serializers: logSerializers as never,
             ...(typeof deps.logger === "object" ? { stream: deps.logger.stream } : {}),
           },
     trustProxy: env.TRUST_PROXY,

@@ -88,6 +88,17 @@ curl -fsSI "$BASE/" | grep -qi "content-security-policy" || fail "security heade
 curl -fsS "$BASE/lobi" | grep -q '<div id="root">' || fail "SPA fallback"
 pass "SPA served with security headers and history fallback"
 
+# Logs: a room code, a query string and a same-origin referrer naming a room must not appear in any service log.
+curl -s -o /dev/null -H "Referer: ${BASE}/oda/SMKREFER1" "$BASE/oda/SMKCODE1?invite=SMKQUERY9" || true
+curl -s -o /dev/null -H "Referer: ${BASE}/oda/SMKREFER1" "$BASE/api/health/live?token=SMKTOKEN7" || true
+sleep 1
+LOGS=$("${COMPOSE[@]}" logs --no-color nginx api 2>&1)
+for needle in SMKCODE1 SMKQUERY9 SMKTOKEN7 SMKREFER1; do
+  if grep -q "$needle" <<<"$LOGS"; then fail "log line contains $needle"; fi
+done
+grep -q '"GET /oda/-"' <<<"$LOGS" || fail "nginx access log lacks the redacted room path"
+pass "nginx and api logs carry no room code, query string or room referrer"
+
 ws_status() {
   curl -s -o /dev/null -w '%{http_code}' --http1.1 --max-time 3 \
     -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" \

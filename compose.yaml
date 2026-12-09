@@ -23,6 +23,16 @@ x-api-env: &api-env
   REGISTER_RATE_LIMIT_MAX: ${REGISTER_RATE_LIMIT_MAX:-5}
   TRUST_PROXY: "true"
 
+# Ordinary application logs: bounded by size (about 50 MB per service) so a busy or looping service cannot fill the
+# disk. Size rotation is not a retention period. nginx is deliberately NOT bounded here: its access log may be
+# the traffic record Law 5651 asks for, and nothing may be shortened until that question is answered
+# (docs/phase6/LOGGING-AND-BACKUPS.md). compose.logging.yaml shows the opt-in bound for it.
+x-ops-logging: &ops-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   nginx:
     build:
@@ -76,6 +86,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
+    logging: *ops-logging
 
   migrate:
     build:
@@ -89,6 +100,7 @@ services:
         condition: service_healthy
     networks: [internal]
     restart: "no"
+    logging: *ops-logging
 
   postgres:
     image: postgres:18-alpine
@@ -107,6 +119,7 @@ services:
     shm_size: 128mb
     stop_grace_period: 30s
     restart: unless-stopped
+    logging: *ops-logging
 
   redis:
     image: redis:8-alpine
@@ -123,6 +136,7 @@ services:
       retries: 10
     networks: [internal]
     restart: unless-stopped
+    logging: *ops-logging
 
 networks:
   edge:
