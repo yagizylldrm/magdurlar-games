@@ -75,7 +75,7 @@ describe("session refresh against revocation", () => {
     // action arrives (it notices the revocation on its own; on a slow runner it can win this race).
     const outcome = await Promise.race([
       emit(socket, "room:sync", {}).then(
-        (reply) => errorCode(reply),
+        (reply) => errorCode(reply) ?? "accepted",
         () => "no reply",
       ),
       gone.then(() => "disconnected"),
