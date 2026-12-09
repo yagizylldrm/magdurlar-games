@@ -20,23 +20,26 @@ import { EmptyState, Skeleton } from "@/components/ui/states.tsx";
 import { StatusLabel } from "@/components/ui/status.tsx";
 import { BoardBoundary } from "@/games/common/board-boundary.tsx";
 import { optionsFor } from "@/games/options.ts";
+import { useT } from "@/i18n/index.ts";
 import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError } from "@/lib/errors.ts";
-import { CATEGORY_LABEL, findGame, playerRange, useGames } from "@/lib/games.ts";
+import { categoryLabel, findGame, gameName, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { emitAck, useSocket, useSocketEvent } from "@/lib/socket.tsx";
 
 type Filter = "all" | GameCategory;
 
 export function LobbyPage() {
-  usePageTitle("Lobi");
+  const m = useT();
+  const t = m.lobby;
+  usePageTitle(t.title);
   const { socket, status } = useSocket();
   const games = useGames();
   const [params, setParams] = useSearchParams();
   const [rooms, setRooms] = useState<RoomListItem[] | null>(null);
   const [current, setCurrent] = useState<RoomSnapshot | null>(null);
-  const [listError, setListError] = useState<string | null>(null);
+  const [listError, setListError] = useState<unknown>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [createOpen, setCreateOpen] = useState(params.has("oyun"));
   const [joinOpen, setJoinOpen] = useState(false);
@@ -60,7 +63,7 @@ export function LobbyPage() {
           setListError(null);
         }
       })
-      .catch((e: unknown) => active && setListError(describeError(e)));
+      .catch((e: unknown) => active && setListError(e));
     emitAck(socket, "room:sync", {})
       .then((snapshot) => active && setCurrent(snapshot && !gone.current.has(snapshot.id) ? snapshot : null))
       .catch(() => undefined);
@@ -83,13 +86,13 @@ export function LobbyPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl">Lobi</h1>
+        <h1 className="text-3xl">{t.title}</h1>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => setJoinOpen(true)} disabled={Boolean(current)}>
-            Kodla katıl
+            {t.joinByCode}
           </Button>
           <Button onClick={() => setCreateOpen(true)} disabled={Boolean(current)}>
-            Masa kur
+            {t.createRoom}
           </Button>
         </div>
       </div>
@@ -97,13 +100,13 @@ export function LobbyPage() {
       {current ? (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-table px-5 py-4">
           <div className="min-w-0">
-            <p className="text-sm text-secondary">Şu an bir masadasın</p>
+            <p className="text-sm text-secondary">{t.inRoomNow}</p>
             <p className="truncate text-lg font-semibold" data-testid="current-room">
               {current.name}
             </p>
           </div>
           <Link to={`/oda/${current.code}`} className={buttonVariants({ size: "md" })}>
-            Masaya dön
+            {t.backToRoom}
           </Link>
         </div>
       ) : null}
@@ -111,11 +114,11 @@ export function LobbyPage() {
       <section aria-labelledby="acik-masalar" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="acik-masalar" className="text-xl">
-            Açık masalar
+            {t.openRooms}
           </h2>
           {categories.length > 1 ? (
             <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
-              <legend className="sr-only">Tür filtresi</legend>
+              <legend className="sr-only">{t.typeFilter}</legend>
               {(["all", ...categories] as Filter[]).map((value) => (
                 <button
                   key={value}
@@ -129,16 +132,16 @@ export function LobbyPage() {
                       : "bg-surface text-secondary hover:bg-table hover:text-fg",
                   )}
                 >
-                  {value === "all" ? "Tümü" : CATEGORY_LABEL[value]}
+                  {value === "all" ? t.all : categoryLabel(m, value)}
                 </button>
               ))}
             </fieldset>
           ) : null}
         </div>
-        {listError ? <Notice tone="error">{listError}</Notice> : null}
+        {listError ? <Notice tone="error">{describeError(listError)}</Notice> : null}
         {rooms === null && !listError ? (
           <div className="flex flex-col gap-3" aria-busy="true" role="status">
-            <span className="sr-only">Masalar yükleniyor</span>
+            <span className="sr-only">{t.loadingRooms}</span>
             <Skeleton className="h-16" />
             <Skeleton className="h-16" />
           </div>
@@ -146,22 +149,20 @@ export function LobbyPage() {
         {rooms && visible.length === 0 ? (
           <EmptyState
             art={<EmptyTableArt className="w-full" />}
-            title={rooms.length === 0 ? "Şu an açık masa yok" : "Bu türde açık masa yok"}
+            title={rooms.length === 0 ? t.noRooms : t.noRoomsOfType}
             action={
               rooms.length === 0 ? (
                 <Button onClick={() => setCreateOpen(true)} disabled={Boolean(current)}>
-                  Masa aç
+                  {t.openRoom}
                 </Button>
               ) : (
                 <Button size="sm" variant="secondary" onClick={() => setFilter("all")}>
-                  Tümünü göster
+                  {t.showAll}
                 </Button>
               )
             }
           >
-            {rooms.length === 0
-              ? "Masa kur, arkadaşların kodla ya da buradan katılsın."
-              : "Başka bir türü seç ya da kendi masanı kur."}
+            {rooms.length === 0 ? t.noRoomsHint : t.noRoomsOfTypeHint}
           </EmptyState>
         ) : null}
         {visible.length > 0 ? (
@@ -173,15 +174,15 @@ export function LobbyPage() {
         ) : null}
       </section>
 
-      <Dialog variant="sheet" open={createOpen} onClose={closeCreate} title="Masa kur">
+      <Dialog variant="sheet" open={createOpen} onClose={closeCreate} title={t.createRoom}>
         <CreateRoom games={games.data} disabled={Boolean(current)} />
       </Dialog>
       <Dialog
         variant="sheet"
         open={joinOpen}
         onClose={() => setJoinOpen(false)}
-        title="Kodla katıl"
-        description={`Arkadaşının paylaştığı ${ROOM_CODE_LENGTH} karakterlik kodu gir.`}
+        title={t.joinByCode}
+        description={t.joinDescription}
       >
         <JoinByCode disabled={Boolean(current)} />
       </Dialog>
@@ -190,6 +191,9 @@ export function LobbyPage() {
 }
 
 function RoomRow({ room, game, disabled }: { room: RoomListItem; game: GameListItem | undefined; disabled: boolean }) {
+  const m = useT();
+  const t = m.lobby.row;
+  const label = game ? gameName(m, game) : room.gameId;
   const { socket } = useSocket();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
@@ -217,8 +221,8 @@ function RoomRow({ room, game, disabled }: { room: RoomListItem; game: GameListI
         <p className="truncate font-semibold text-fg" title={room.name}>
           {room.name}
         </p>
-        <p className="truncate text-sm text-muted" title={`${game?.name ?? room.gameId} · ${room.ownerName}`}>
-          {game?.name ?? room.gameId} · {room.ownerName}
+        <p className="truncate text-sm text-muted" title={`${label} · ${room.ownerName}`}>
+          {label} · {room.ownerName}
         </p>
         <p className="mt-0.5 flex items-center gap-3 text-sm text-secondary">
           <span className="flex items-center gap-2 tabular-nums">
@@ -233,12 +237,12 @@ function RoomRow({ room, game, disabled }: { room: RoomListItem; game: GameListI
             </span>
             <span>
               {room.memberCount}/{room.capacity}
-              <span className="sr-only"> oyuncu</span>
+              <span className="sr-only"> {t.playersWord}</span>
             </span>
           </span>
           {room.status === "IN_GAME" ? (
             <StatusLabel tone="warning" className="text-xs">
-              Oyunda
+              {t.inGame}
             </StatusLabel>
           ) : null}
         </p>
@@ -250,7 +254,7 @@ function RoomRow({ room, game, disabled }: { room: RoomListItem; game: GameListI
         busy={busy}
         disabled={disabled || full || room.status !== "WAITING"}
       >
-        {full ? "Dolu" : "Katıl"}
+        {full ? t.full : t.join}
       </Button>
       {error ? (
         <p role="alert" className="w-full text-sm text-danger">
@@ -262,6 +266,7 @@ function RoomRow({ room, game, disabled }: { room: RoomListItem; game: GameListI
 }
 
 function JoinByCode({ disabled }: { disabled: boolean }) {
+  const t = useT().lobby.code;
   const { socket } = useSocket();
   const navigate = useNavigate();
   const [code, setCode] = useState("");
@@ -273,7 +278,7 @@ function JoinByCode({ disabled }: { disabled: boolean }) {
     setError(null);
     const parsed = RoomCodeSchema.safeParse(code);
     if (!parsed.success) {
-      setError(`Oda kodu ${ROOM_CODE_LENGTH} karakterdir (harf ve rakam).`);
+      setError(t.invalid);
       return;
     }
     setBusy(true);
@@ -289,7 +294,7 @@ function JoinByCode({ disabled }: { disabled: boolean }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <Field
-        label="Oda kodu"
+        label={t.label}
         name="code"
         autoComplete="off"
         autoCapitalize="characters"
@@ -302,13 +307,15 @@ function JoinByCode({ disabled }: { disabled: boolean }) {
         placeholder="ABC234"
       />
       <Button type="submit" size="lg" busy={busy} disabled={disabled}>
-        Masaya otur
+        {t.submit}
       </Button>
     </form>
   );
 }
 
 function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; disabled: boolean }) {
+  const m = useT();
+  const t = m.lobby.create;
   const { socket } = useSocket();
   const me = useMe();
   const navigate = useNavigate();
@@ -342,7 +349,7 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
     setBusy(true);
     try {
       const room = await emitAck(socket, "room:create", {
-        name: name.trim() || `${me.data?.displayName ?? "Yeni"} masası`.slice(0, 32),
+        name: name.trim() || t.defaultName(me.data?.displayName ?? t.fallbackPlayer).slice(0, 32),
         gameId: game.id,
         visibility,
         capacity,
@@ -358,55 +365,55 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <SelectField
-        label="Oyun"
+        label={t.game}
         value={game?.id ?? ""}
         onChange={(e) => setGameId(e.target.value)}
-        hint={game && !game.available ? "Bu oyun henüz başlatılamaz; masayı kurup oyuncu toplayabilirsin." : undefined}
+        hint={game && !game.available ? t.notStartable : undefined}
       >
         {games?.map((g) => (
           <option key={g.id} value={g.id}>
-            {g.name}
-            {g.available ? "" : " (yakında)"}
+            {gameName(m, g)}
+            {g.available ? "" : t.soon}
           </option>
         ))}
       </SelectField>
       <Field
-        label="Masa adı"
+        label={t.name}
         name="roomName"
         maxLength={32}
-        placeholder={`${me.data?.displayName ?? ""} masası`}
+        placeholder={t.defaultName(me.data?.displayName ?? "")}
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
       <fieldset className="flex flex-col">
-        <legend className="mb-1 text-sm font-medium">Görünürlük</legend>
+        <legend className="mb-1 text-sm font-medium">{t.visibility}</legend>
         <Radio
           name="visibility"
           value="PUBLIC"
           checked={visibility === "PUBLIC"}
           onChange={() => setVisibility("PUBLIC")}
-          label="Herkese açık"
-          help="Lobide listelenir."
+          label={t.public}
+          help={t.publicHelp}
         />
         <Radio
           name="visibility"
           value="PRIVATE"
           checked={visibility === "PRIVATE"}
           onChange={() => setVisibility("PRIVATE")}
-          label="Özel"
-          help="Yalnızca kodu bilenler katılabilir."
+          label={t.private}
+          help={t.privateHelp}
         />
       </fieldset>
       {game && game.minPlayers !== game.maxPlayers ? (
-        <SelectField label="Oyuncu sayısı" value={capacity} onChange={(e) => setCapacity(Number(e.target.value))}>
+        <SelectField label={t.capacity} value={capacity} onChange={(e) => setCapacity(Number(e.target.value))}>
           {allowedCapacities(game).map((n) => (
             <option key={n} value={n}>
-              {n} oyuncu
+              {t.capacityOption(n)}
             </option>
           ))}
         </SelectField>
       ) : game ? (
-        <p className="text-sm text-muted">{playerRange(game.minPlayers, game.maxPlayers)}</p>
+        <p className="text-sm text-muted">{playerRange(m, game.minPlayers, game.maxPlayers)}</p>
       ) : null}
       {game && Options ? (
         <BoardBoundary key={game.id}>
@@ -423,7 +430,7 @@ function CreateRoom({ games, disabled }: { games: GameListItem[] | undefined; di
       ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button type="submit" size="lg" busy={busy} disabled={disabled || !game}>
-        Masayı kur
+        {t.submit}
       </Button>
     </form>
   );

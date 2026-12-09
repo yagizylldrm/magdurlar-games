@@ -5,16 +5,16 @@ import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
+import { useFormat, useT } from "@/i18n/index.ts";
 import { describeAccountError } from "@/lib/account-errors.ts";
 import { api } from "@/lib/api.ts";
 import { useSignOut } from "@/lib/sign-out.ts";
-import { accountStrings as t } from "@/lib/strings/account.ts";
 import { describeDevice } from "@/lib/user-agent.ts";
 
-const when = new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium", timeStyle: "short" });
 const SESSIONS_KEY = ["me", "sessions"] as const;
 
 export function SessionsPanel() {
+  const { account: t } = useT();
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const list = useQuery({ queryKey: SESSIONS_KEY, queryFn: api.sessions, staleTime: 0 });
@@ -69,6 +69,8 @@ export function SessionsPanel() {
 }
 
 function SessionRow({ session, busy, onRevoke }: { session: SessionListItem; busy: boolean; onRevoke: () => void }) {
+  const { account: t } = useT();
+  const { dateTime } = useFormat();
   const device = describeDevice(session.userAgent, {
     device: t.sessions.unknownDevice,
     browser: t.sessions.unknownBrowser,
@@ -80,8 +82,8 @@ function SessionRow({ session, busy, onRevoke }: { session: SessionListItem; bus
           {device}
           {session.current ? <Badge>{t.sessions.current}</Badge> : null}
         </p>
-        <p className="text-muted">{t.sessions.signedIn(when.format(new Date(session.createdAt)))}</p>
-        <p className="text-muted">{t.sessions.refreshed(when.format(new Date(session.lastRefreshedAt)))}</p>
+        <p className="text-muted">{t.sessions.signedIn(dateTime(session.createdAt))}</p>
+        <p className="text-muted">{t.sessions.refreshed(dateTime(session.lastRefreshedAt))}</p>
         {session.ipAddress ? <p className="break-all text-muted">{t.sessions.ip(session.ipAddress)}</p> : null}
       </div>
       {session.current ? null : (

@@ -1,4 +1,4 @@
-import { ChangePasswordSchema, type MeResponse, PASSWORD_MIN, UpdateProfileSchema } from "@magdurlar/shared";
+import { ChangePasswordSchema, type MeResponse, UpdateProfileSchema } from "@magdurlar/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { ContactDetails } from "@/components/account/contact.tsx";
@@ -6,11 +6,13 @@ import { DeletePanel } from "@/components/account/delete-panel.tsx";
 import { ExportPanel } from "@/components/account/export-panel.tsx";
 import { SessionsPanel } from "@/components/account/sessions.tsx";
 import { UsernameForm } from "@/components/account/username-form.tsx";
+import { LanguageSwitch } from "@/components/language-switch.tsx";
 import { TermsPanel } from "@/components/legal/terms-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox, Field, SelectField } from "@/components/ui/field.tsx";
 import { Notice } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
+import { useFormat, useT } from "@/i18n/index.ts";
 import { api } from "@/lib/api.ts";
 import { audio } from "@/lib/audio.ts";
 import { ME_KEY, useMe } from "@/lib/auth.ts";
@@ -18,12 +20,12 @@ import { describeError } from "@/lib/errors.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { type Prefs, prefsStore, usePrefs } from "@/lib/prefs.ts";
 import { useSocket } from "@/lib/socket.tsx";
-import { accountStrings as t } from "@/lib/strings/account.ts";
-
-const dateFormat = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long" });
 
 export function ProfilePage() {
-  usePageTitle("Profil");
+  const m = useT();
+  const t = m.account;
+  const { date } = useFormat();
+  usePageTitle(m.profile.title);
   const me = useMe();
   const user = me.data;
   if (!user) return null;
@@ -31,15 +33,15 @@ export function ProfilePage() {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <h1 className="font-semibold text-3xl text-fg">Profil</h1>
+        <h1 className="font-semibold text-3xl text-fg">{m.profile.title}</h1>
         <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
           <div className="flex gap-2">
-            <dt className="text-muted">Kullanıcı adı</dt>
+            <dt className="text-muted">{m.profile.username}</dt>
             <dd className="font-medium text-fg">@{user.username}</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-muted">Üyelik</dt>
-            <dd className="text-fg">{dateFormat.format(new Date(user.createdAt))}</dd>
+            <dt className="text-muted">{m.profile.memberSince}</dt>
+            <dd className="text-fg">{date(user.createdAt)}</dd>
           </div>
         </dl>
       </div>
@@ -61,7 +63,7 @@ export function ProfilePage() {
         </Panel>
         <DeletePanel username={user.username} />
       </Group>
-      <Group id="yasal" title="Yasal">
+      <Group id="yasal" title={m.profile.legalGroup}>
         <TermsPanel />
       </Group>
       <Group id="cihaz" title={t.sections.prefs}>
@@ -81,6 +83,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
 }
 
 function DisplayNameForm({ current }: { current: string }) {
+  const t = useT().profile.displayName;
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(current);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +105,7 @@ function DisplayNameForm({ current }: { current: string }) {
     setError(null);
     setSaved(false);
     if (!UpdateProfileSchema.safeParse({ displayName }).success) {
-      setError("Görünen ad 1–32 karakter olmalı; harf, rakam, boşluk ve temel noktalama kullanılabilir.");
+      setError(t.invalid);
       return;
     }
     update.mutate({ displayName });
@@ -110,20 +113,20 @@ function DisplayNameForm({ current }: { current: string }) {
 
   return (
     <Panel aria-labelledby="gorunen-ad-baslik">
-      <PanelTitle id="gorunen-ad-baslik">Görünen ad</PanelTitle>
+      <PanelTitle id="gorunen-ad-baslik">{t.title}</PanelTitle>
       <form onSubmit={submit} className="mt-4 flex flex-col gap-4" noValidate>
         <Field
-          label="Görünen ad"
+          label={t.label}
           name="displayName"
           autoComplete="nickname"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
           error={error}
-          hint="Masada ve lobide diğer oyunculara bu ad görünür."
+          hint={t.hint}
         />
-        {saved ? <Notice tone="success">Görünen ad güncellendi.</Notice> : null}
+        {saved ? <Notice tone="success">{t.saved}</Notice> : null}
         <Button type="submit" busy={update.isPending} className="self-start">
-          Kaydet
+          {t.save}
         </Button>
       </form>
     </Panel>
@@ -131,6 +134,7 @@ function DisplayNameForm({ current }: { current: string }) {
 }
 
 function PasswordForm() {
+  const t = useT().profile.password;
   const { socket, reconnect } = useSocket();
   const [currentPassword, setCurrent] = useState("");
   const [newPassword, setNew] = useState("");
@@ -153,7 +157,7 @@ function PasswordForm() {
     setError(null);
     setSaved(false);
     if (!ChangePasswordSchema.safeParse({ currentPassword, newPassword }).success) {
-      setError(`Mevcut şifrenizi girin; yeni şifre en az ${PASSWORD_MIN} karakter olmalı.`);
+      setError(t.invalid);
       return;
     }
     change.mutate({ currentPassword, newPassword });
@@ -161,11 +165,11 @@ function PasswordForm() {
 
   return (
     <Panel aria-labelledby="sifre-baslik">
-      <PanelTitle id="sifre-baslik">Şifre değiştir</PanelTitle>
-      <p className="mt-1 text-sm text-muted">Şifre değişince diğer cihazlardaki oturumlar kapanır.</p>
+      <PanelTitle id="sifre-baslik">{t.title}</PanelTitle>
+      <p className="mt-1 text-sm text-muted">{t.help}</p>
       <form onSubmit={submit} className="mt-4 flex flex-col gap-4" noValidate>
         <Field
-          label="Mevcut şifre"
+          label={t.current}
           name="currentPassword"
           type="password"
           autoComplete="current-password"
@@ -173,18 +177,18 @@ function PasswordForm() {
           onChange={(e) => setCurrent(e.target.value)}
         />
         <Field
-          label="Yeni şifre"
+          label={t.next}
           name="newPassword"
           type="password"
           autoComplete="new-password"
-          hint={`En az ${PASSWORD_MIN} karakter.`}
+          hint={t.hint}
           value={newPassword}
           onChange={(e) => setNew(e.target.value)}
         />
         {error ? <Notice tone="error">{error}</Notice> : null}
-        {saved ? <Notice tone="success">Şifreniz değiştirildi.</Notice> : null}
+        {saved ? <Notice tone="success">{t.saved}</Notice> : null}
         <Button type="submit" busy={change.isPending} className="self-start">
-          Şifreyi değiştir
+          {t.submit}
         </Button>
       </form>
     </Panel>
@@ -193,24 +197,28 @@ function PasswordForm() {
 
 /** Device-local gameplay preferences (sound, motion, vibration). Nothing here is sent to the server. */
 function GameplayPrefs() {
+  const t = useT().profile.prefs;
   const prefs = usePrefs();
   const set = (patch: Partial<Prefs>) => prefsStore.set(patch);
   return (
     <Panel aria-labelledby="oyun-tercihleri-baslik" data-testid="gameplay-prefs">
-      <PanelTitle id="oyun-tercihleri-baslik">Oyun tercihleri</PanelTitle>
-      <p className="mt-1 text-sm text-muted">
-        Bu cihazda saklanır. Oyun ses, hareket ve titreşim olmadan da tam oynanır.
-      </p>
+      <PanelTitle id="oyun-tercihleri-baslik">{t.title}</PanelTitle>
+      <p className="mt-1 text-sm text-muted">{t.help}</p>
       <div className="mt-4 flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-fg">{t.language}</span>
+          <LanguageSwitch className="self-start" />
+          <span className="text-xs text-muted">{t.languageHelp}</span>
+        </div>
         <Checkbox
-          label="Hamle onayı (Satranç, Dama)"
-          help="Hamle önce tahtada gösterilir; Gönder demeden iletilmez."
+          label={t.confirmMoves}
+          help={t.confirmMovesHelp}
           checked={prefs.confirmMoves}
           onChange={(e) => set({ confirmMoves: e.target.checked })}
         />
         <Checkbox
-          label="Ses efektleri"
-          help="Kart, taş, zar ve sıra sesleri. Müzik yoktur."
+          label={t.sound}
+          help={t.soundHelp}
           checked={prefs.soundEnabled}
           onChange={(e) => {
             audio.unlock();
@@ -219,7 +227,7 @@ function GameplayPrefs() {
         />
         <div className="flex flex-col gap-1.5">
           <label htmlFor="ses-seviyesi" className="text-sm font-medium text-fg">
-            Ses düzeyi: <span className="tabular-nums">{Math.round(prefs.volume * 100)}%</span>
+            {t.volume} <span className="tabular-nums">{Math.round(prefs.volume * 100)}%</span>
           </label>
           <input
             id="ses-seviyesi"
@@ -238,26 +246,26 @@ function GameplayPrefs() {
           />
         </div>
         <Checkbox
-          label="Sıra bildirimi sesi"
-          help="Sıra sana geçince kısa bir uyarı çalar."
+          label={t.turnSound}
+          help={t.turnSoundHelp}
           checked={prefs.turnSound}
           disabled={!prefs.soundEnabled}
           onChange={(e) => set({ turnSound: e.target.checked })}
         />
         <SelectField
-          label="Hareket"
-          hint={'Sistem ayarı "hareketi azalt" ise sistem seçeneği animasyonları kapatır.'}
+          label={t.motion}
+          hint={t.motionHint}
           value={prefs.motion}
           onChange={(e) => set({ motion: e.target.value as Prefs["motion"] })}
         >
-          <option value="system">Sistem ayarını izle</option>
-          <option value="on">Animasyonlar açık</option>
-          <option value="off">Animasyonlar kapalı</option>
+          <option value="system">{t.motionSystem}</option>
+          <option value="on">{t.motionOn}</option>
+          <option value="off">{t.motionOff}</option>
         </SelectField>
         {typeof navigator !== "undefined" && "vibrate" in navigator ? (
           <Checkbox
-            label="Titreşim"
-            help="Sıran geldiğinde ve oyun bitince kısa titreşim (destekleyen cihazlarda)."
+            label={t.vibration}
+            help={t.vibrationHelp}
             checked={prefs.vibration}
             onChange={(e) => set({ vibration: e.target.checked })}
           />

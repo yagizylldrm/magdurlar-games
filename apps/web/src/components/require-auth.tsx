@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router";
+import { useT } from "@/i18n/index.ts";
 import { useMe } from "@/lib/auth.ts";
 import { describeError } from "@/lib/errors.ts";
 import { SocketProvider } from "@/lib/socket.tsx";
@@ -7,13 +8,14 @@ import { Notice, Spinner } from "./ui/notice.tsx";
 
 /** Gate for signed-in routes: resolves the session, then opens the realtime connection. */
 export function RequireAuth() {
+  const t = useT();
   const me = useMe();
   const location = useLocation();
 
   if (me.isPending) {
     return (
       <div className="grid min-h-dvh place-items-center">
-        <Spinner label="Oturum kontrol ediliyor" />
+        <Spinner label={t.app.checkingSession} />
       </div>
     );
   }
@@ -22,7 +24,7 @@ export function RequireAuth() {
       <div className="mx-auto grid min-h-dvh max-w-md place-content-center gap-4 px-4">
         <Notice tone="error">{describeError(me.error)}</Notice>
         <Button variant="secondary" onClick={() => void me.refetch()}>
-          Tekrar dene
+          {t.app.retry}
         </Button>
       </div>
     );

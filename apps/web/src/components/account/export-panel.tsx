@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button.tsx";
 import { Field } from "@/components/ui/field.tsx";
 import { Notice } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
+import { useT } from "@/i18n/index.ts";
 import { describeAccountError } from "@/lib/account-errors.ts";
 import { api } from "@/lib/api.ts";
-import { accountStrings as t } from "@/lib/strings/account.ts";
 
 /** Hand the response to the browser's own download; the object URL lives only for this click. */
 function saveJson(data: unknown, filename: string): void {
@@ -21,6 +21,7 @@ function saveJson(data: unknown, filename: string): void {
 }
 
 export function ExportPanel() {
+  const { account: t } = useT();
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const download = useMutation({

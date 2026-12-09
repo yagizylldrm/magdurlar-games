@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button.tsx";
 import { Field } from "@/components/ui/field.tsx";
 import { Notice } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
+import { useT } from "@/i18n/index.ts";
 import { describeAccountError } from "@/lib/account-errors.ts";
 import { api } from "@/lib/api.ts";
 import { ME_KEY } from "@/lib/auth.ts";
-import { accountStrings as t } from "@/lib/strings/account.ts";
 
 export function UsernameForm({ current }: { current: string }) {
+  const { account: t } = useT();
   const queryClient = useQueryClient();
   const [username, setUsername] = useState(current);
   const [password, setPassword] = useState("");

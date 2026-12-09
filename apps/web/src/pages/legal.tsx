@@ -7,8 +7,10 @@ import {
   latestVersion,
   versionsOf,
 } from "@magdurlar/shared";
+import { useEffect } from "react";
 import { Link, useParams } from "react-router";
 import { Notice } from "@/components/ui/notice.tsx";
+import { currentLocale, setLocale } from "@/i18n/index.ts";
 import { CHROME } from "@/legal/chrome.ts";
 import { CONTENT } from "@/legal/documents/index.ts";
 import { docFromSlug, LEGAL_INDEX, legalPath, otherLocale } from "@/legal/paths.ts";
@@ -19,9 +21,21 @@ import { NotFoundPage } from "./not-found.tsx";
 const formatDate = (iso: string | null, locale: LegalLocale): string | null =>
   iso ? new Date(iso).toLocaleDateString(locale === "tr" ? "tr-TR" : "en-GB", { dateStyle: "long" }) : null;
 
+/**
+ * A language-specific legal URL is an explicit language choice: the interface follows it once, when the route's
+ * language changes. It does not re-run when the interface language changes, so the language switch is not undone
+ * while it navigates to the sibling page.
+ */
+function useAdoptRouteLocale(locale: LegalLocale): void {
+  useEffect(() => {
+    if (currentLocale() !== locale) setLocale(locale);
+  }, [locale]);
+}
+
 /** One legal document in one language. Public: no account, and available while registration is closed. */
 export function LegalDocumentPage({ locale, doc: fixed }: { locale: LegalLocale; doc?: LegalDocumentId }) {
   const params = useParams();
+  useAdoptRouteLocale(locale);
   const doc = fixed ?? docFromSlug(locale, params.slug);
   const version = doc
     ? findVersion(LEGAL_REGISTRY, doc, params.version ?? latestVersion(LEGAL_REGISTRY, doc).version)
@@ -48,6 +62,7 @@ export function LegalDocumentPage({ locale, doc: fixed }: { locale: LegalLocale;
           to={legalPath(doc, sibling, params.version)}
           lang={CHROME[sibling].lang}
           hrefLang={CHROME[sibling].lang}
+          onClick={() => setLocale(sibling)}
           className="rounded-sm text-accent underline underline-offset-4"
         >
           {c.switchTo.label}
@@ -124,6 +139,7 @@ export function LegalDocumentPage({ locale, doc: fixed }: { locale: LegalLocale;
 /** List of every document with its newest version and status. */
 export function LegalIndexPage({ locale }: { locale: LegalLocale }) {
   const c = CHROME[locale];
+  useAdoptRouteLocale(locale);
   usePageTitle(c.indexTitle);
   return (
     <div lang={c.lang} className="mx-auto flex max-w-3xl flex-col gap-6">
@@ -132,6 +148,7 @@ export function LegalIndexPage({ locale }: { locale: LegalLocale }) {
           to={LEGAL_INDEX[otherLocale(locale)]}
           lang={CHROME[otherLocale(locale)].lang}
           hrefLang={CHROME[otherLocale(locale)].lang}
+          onClick={() => setLocale(otherLocale(locale))}
           className="rounded-sm text-accent underline underline-offset-4"
         >
           {c.switchTo.label}

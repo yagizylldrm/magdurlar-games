@@ -7,13 +7,14 @@ import { Dialog } from "@/components/ui/dialog.tsx";
 import { Field } from "@/components/ui/field.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
+import { type Messages, useT } from "@/i18n/index.ts";
 import { describeAccountError } from "@/lib/account-errors.ts";
 import { api } from "@/lib/api.ts";
 import { ME_KEY } from "@/lib/auth.ts";
 import { useSocket } from "@/lib/socket.tsx";
-import { accountStrings as t } from "@/lib/strings/account.ts";
 
 export function DeletePanel({ username }: { username: string }) {
+  const { account: t } = useT();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
@@ -31,13 +32,14 @@ export function DeletePanel({ username }: { username: string }) {
   );
 }
 
-function roomEffect(room: NonNullable<DeletionPreview["room"]>): string {
+function roomEffect(t: Messages["account"], room: NonNullable<DeletionPreview["room"]>): string {
   if (room.inGame) return t.remove.inGame(room.name);
   if (room.otherPlayers === 0) return t.remove.waitingAlone(room.name);
   return room.isOwner ? t.remove.waitingOwner(room.name) : t.remove.waitingMember(room.name);
 }
 
 function DeleteForm(props: { username: string; onBusy: (busy: boolean) => void; onCancel: () => void }) {
+  const { account: t } = useT();
   const { socket, reconnect } = useSocket();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -86,7 +88,7 @@ function DeleteForm(props: { username: string; onBusy: (busy: boolean) => void; 
       </ul>
       {preview.isPending ? <Spinner /> : null}
       {preview.isError ? <Notice tone="warning">{t.remove.previewFailed}</Notice> : null}
-      {preview.data?.room ? <Notice tone="warning">{roomEffect(preview.data.room)}</Notice> : null}
+      {preview.data?.room ? <Notice tone="warning">{roomEffect(t, preview.data.room)}</Notice> : null}
       <Field
         label={t.remove.confirmLabel(props.username)}
         name="confirmation"

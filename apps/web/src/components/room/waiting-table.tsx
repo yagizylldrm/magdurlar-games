@@ -1,5 +1,7 @@
 import type { GameListItem, RoomMemberView, RoomSnapshot } from "@magdurlar/shared";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
+import { gameName } from "@/lib/games.ts";
 import { TeamMark } from "../game/team-mark.tsx";
 import { Avatar } from "../ui/avatar.tsx";
 import { CheckIcon, CrownIcon } from "../ui/icons.tsx";
@@ -155,6 +157,7 @@ export function SeatChip({
   isSelf: boolean;
   team: number | null;
 }) {
+  const t = useT().room.seat;
   return (
     <div
       className="flex w-24 flex-col items-center gap-1 text-center sm:w-32"
@@ -177,7 +180,7 @@ export function SeatChip({
         {isOwner ? (
           <span
             role="img"
-            aria-label="Oda sahibi"
+            aria-label={t.owner}
             className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-accent text-canvas"
           >
             <CrownIcon className="size-3.5" />
@@ -194,22 +197,22 @@ export function SeatChip({
       </div>
       <p className="max-w-full truncate text-sm font-semibold text-fg" title={member.displayName}>
         {member.displayName}
-        {isSelf ? <span className="font-normal text-muted"> (sen)</span> : null}
+        {isSelf ? <span className="font-normal text-muted"> {t.you}</span> : null}
       </p>
       <p className="hidden max-w-full truncate text-xs text-muted sm:block">@{member.username}</p>
       {member.online ? (
         member.ready ? (
           <StatusLabel tone="success" className="text-xs">
-            Hazır
+            {t.ready}
           </StatusLabel>
         ) : (
-          <span className="text-xs text-secondary">Bekliyor</span>
+          <span className="text-xs text-secondary">{t.waiting}</span>
         )
       ) : (
         <StatusLabel tone="danger" className="text-xs">
-          <span className="sr-only sm:not-sr-only">bağlantı koptu</span>
+          <span className="sr-only sm:not-sr-only">{t.offline}</span>
           <span className="sm:hidden" aria-hidden="true">
-            koptu
+            {t.offlineShort}
           </span>
         </StatusLabel>
       )}
@@ -219,6 +222,7 @@ export function SeatChip({
 }
 
 function EmptySeat() {
+  const t = useT().room.seat;
   return (
     <div className="flex w-24 flex-col items-center gap-1 text-center sm:w-32" data-testid="empty-seat">
       <span
@@ -227,7 +231,7 @@ function EmptySeat() {
       >
         +
       </span>
-      <p className="text-sm text-muted">Boş koltuk</p>
+      <p className="text-sm text-muted">{t.empty}</p>
     </div>
   );
 }
@@ -247,6 +251,7 @@ export function WaitingTable({
   myId: string | undefined;
   heading: string;
 }) {
+  const m = useT();
   const bySeat = new Map(room.members.map((m) => [m.seat, m]));
   const mySeat = room.members.find((m) => m.userId === myId)?.seat ?? 0;
   const n = room.capacity;
@@ -267,11 +272,11 @@ export function WaitingTable({
 
   const centre = (
     <div className="flex flex-col items-center gap-0.5 text-center">
-      <p className="max-w-40 truncate text-xs text-muted">{game?.name ?? room.gameId}</p>
+      <p className="max-w-40 truncate text-xs text-muted">{game ? gameName(m, game) : room.gameId}</p>
       <p className="tabular-nums text-3xl font-black tracking-tight">
         {room.members.length}/{room.capacity}
       </p>
-      <p className="text-xs text-secondary">oyuncu</p>
+      <p className="text-xs text-secondary">{m.room.players}</p>
     </div>
   );
 

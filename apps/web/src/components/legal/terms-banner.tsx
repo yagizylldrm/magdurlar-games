@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { Notice } from "@/components/ui/notice.tsx";
+import { useT } from "@/i18n/index.ts";
 import { useLegalStatus } from "./use-legal-status.ts";
 
 /**
@@ -8,6 +9,7 @@ import { useLegalStatus } from "./use-legal-status.ts";
  * Nothing appears while only drafts exist (requiredTermsVersion is null).
  */
 export function TermsBanner() {
+  const t = useT();
   const status = useLegalStatus();
   const data = status.data;
   if (!data?.requiredTermsVersion || data.termsSatisfied) return null;
@@ -15,11 +17,9 @@ export function TermsBanner() {
     <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6">
       <Notice tone="info">
         <p>
-          Kullanım Koşulları güncellendi (sürüm {data.currentTermsVersion ?? data.requiredTermsVersion}). Masa kurmak
-          veya masaya katılmak için yeni koşulları kabul etmen gerekiyor. Verilerini indirme, hesabını silme ve çıkış
-          yapma bu kabule bağlı değildir.{" "}
+          {t.app.legal.bannerText(data.currentTermsVersion ?? data.requiredTermsVersion)}{" "}
           <Link to="/profil#kosullar" className="font-medium underline underline-offset-4">
-            Gözden geçir
+            {t.app.legal.bannerLink}
           </Link>
         </p>
       </Notice>

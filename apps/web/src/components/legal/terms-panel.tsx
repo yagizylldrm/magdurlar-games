@@ -6,15 +6,17 @@ import { Button } from "@/components/ui/button.tsx";
 import { Checkbox } from "@/components/ui/field.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
 import { Panel, PanelTitle } from "@/components/ui/panel.tsx";
-import { legalPath } from "@/legal/paths.ts";
+import { setLocale, useFormat, useLocale, useT } from "@/i18n/index.ts";
+import { LEGAL_INDEX, legalPath } from "@/legal/paths.ts";
 import { api } from "@/lib/api.ts";
 import { describeError } from "@/lib/errors.ts";
 import { LEGAL_STATUS_KEY, useLegalStatus } from "./use-legal-status.ts";
 
-const dateFormat = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long" });
-
 /** Legal documents, and (only when an approved version is in force) the Terms acceptance. */
 export function TermsPanel() {
+  const t = useT();
+  const locale = useLocale();
+  const { date } = useFormat();
   const status = useLegalStatus();
   const queryClient = useQueryClient();
   const [accepted, setAccepted] = useState(false);
@@ -42,52 +44,42 @@ export function TermsPanel() {
       adultConfirmed: adult,
       privacyNoticeVersion: latestVersion(LEGAL_REGISTRY, "privacy").version,
       kvkkNoticeVersion: latestVersion(LEGAL_REGISTRY, "kvkk").version,
-      locale: "tr",
+      locale,
     });
   };
 
   return (
     <Panel aria-labelledby="kosullar-baslik" id="kosullar">
-      <PanelTitle id="kosullar-baslik">Yasal metinler</PanelTitle>
+      <PanelTitle id="kosullar-baslik">{t.app.legal.panelTitle}</PanelTitle>
       <ul className="mt-3 flex flex-col gap-1 text-sm">
-        {(
-          [
-            ["privacy", "Gizlilik Politikası"],
-            ["kvkk", "KVKK Aydınlatma Metni"],
-            ["terms", "Kullanım Koşulları"],
-            ["cookies", "Çerez ve Tarayıcı Depolama Politikası"],
-            ["community", "Topluluk Kuralları"],
-          ] as const
-        ).map(([doc, label]) => (
+        {(["privacy", "kvkk", "terms", "cookies", "community"] as const).map((doc) => (
           <li key={doc}>
-            <Link to={legalPath(doc, "tr")} className="rounded-sm text-accent underline underline-offset-4">
-              {label}
+            <Link to={legalPath(doc, locale)} className="rounded-sm text-accent underline underline-offset-4">
+              {t.app.legal.docNames[doc]}
             </Link>
           </li>
         ))}
         <li>
-          <Link to="/en/legal" lang="en" hrefLang="en" className="rounded-sm text-accent underline underline-offset-4">
-            English
+          <Link
+            to={LEGAL_INDEX[locale === "tr" ? "en" : "tr"]}
+            lang={locale === "tr" ? "en" : "tr"}
+            hrefLang={locale === "tr" ? "en" : "tr"}
+            onClick={() => setLocale(locale === "tr" ? "en" : "tr")}
+            className="rounded-sm text-accent underline underline-offset-4"
+          >
+            {t.app.legal.english}
           </Link>
         </li>
       </ul>
-      <p className="mt-3 text-muted text-xs">
-        Gizlilik Politikası ve KVKK Aydınlatma Metni bilgilendirme metinleridir; onay istenmez.
-      </p>
+      <p className="mt-3 text-muted text-xs">{t.app.legal.noticesInfo}</p>
       <div className="mt-4 flex flex-col gap-3 text-sm text-secondary">
         {status.isPending ? <Spinner /> : null}
-        {data && !data.requiredTermsVersion ? (
-          <p>Şu anda kabul etmen gereken onaylı bir Kullanım Koşulları sürümü yok.</p>
-        ) : null}
+        {data && !data.requiredTermsVersion ? <p>{t.app.legal.noApproved}</p> : null}
         {data?.acceptedTermsVersion && data.acceptedAt ? (
-          <p>
-            Kabul ettiğin sürüm: {data.acceptedTermsVersion} ({dateFormat.format(new Date(data.acceptedAt))}).
-          </p>
+          <p>{t.app.legal.acceptedVersion(data.acceptedTermsVersion, date(data.acceptedAt))}</p>
         ) : null}
-        {data?.requiredTermsVersion && !data.acceptedTermsVersion ? (
-          <p>Bu hesap için kayıtlı bir koşullar kabulü yok.</p>
-        ) : null}
-        {data?.termsSatisfied && data.requiredTermsVersion ? <p>Güncel koşullar kabul edilmiş.</p> : null}
+        {data?.requiredTermsVersion && !data.acceptedTermsVersion ? <p>{t.app.legal.noRecord}</p> : null}
+        {data?.termsSatisfied && data.requiredTermsVersion ? <p>{t.app.legal.satisfied}</p> : null}
         {needs ? (
           <form onSubmit={submit} className="flex flex-col gap-1" noValidate>
             <Checkbox
@@ -96,10 +88,11 @@ export function TermsPanel() {
               onChange={(e) => setAccepted(e.target.checked)}
               label={
                 <>
-                  <Link to={legalPath("terms", "tr", data.currentTermsVersion ?? undefined)} className="underline">
-                    Kullanım Koşulları
+                  {t.app.legal.acceptTermsBefore}
+                  <Link to={legalPath("terms", locale, data.currentTermsVersion ?? undefined)} className="underline">
+                    {t.app.legal.acceptTermsLinkText}
                   </Link>
-                  'nı (sürüm {data.currentTermsVersion}) okudum ve kabul ediyorum.
+                  {t.app.legal.acceptTermsAfter(data.currentTermsVersion ?? "")}
                 </>
               }
             />
@@ -107,12 +100,12 @@ export function TermsPanel() {
               name="adult"
               checked={adult}
               onChange={(e) => setAdult(e.target.checked)}
-              label="En az 18 yaşında olduğumu beyan ederim."
-              help="Bu bir beyandır; yaşın doğrulanmaz."
+              label={t.app.auth.adult}
+              help={t.app.auth.adultHelp}
             />
             {error ? <Notice tone="error">{error}</Notice> : null}
             <Button type="submit" busy={accept.isPending} className="mt-2 self-start">
-              Kabul et
+              {t.app.legal.accept}
             </Button>
           </form>
         ) : null}
