@@ -7,7 +7,8 @@
  *   bun apps/api/src/privacy/ledger-cli.ts import-journal <file|->   add authenticated lines the journal lacks
  *   bun apps/api/src/privacy/ledger-cli.ts status                    state for monitoring, no secrets
  *   bun apps/api/src/privacy/ledger-cli.ts mark-restore-pending <reason>
- *   bun apps/api/src/privacy/ledger-cli.ts reconcile <file|-> [options]
+ *   bun apps/api/src/privacy/ledger-cli.ts quarantine-journal   set a damaged journal aside, keep its verified lines
+ *   bun apps/api/src/privacy/ledger-cli.ts reconcile <file|-> [options]  (--holds-only: only restore legal holds)
  *
  * reconcile (alias: replay) deletes again every restored account the sources list, restores legal holds, and
  * only then lifts the restore marker. Options:
@@ -34,7 +35,7 @@ const EXIT_REFUSED = 4;
 
 function usage(): never {
   console.error(
-    "usage: ledger-cli.ts export | verify <file|-> | verify-journal <file|-> | import-journal <file|-> | status | mark-restore-pending <reason> | reconcile <file|-> [options]",
+    "usage: ledger-cli.ts export | verify <file|-> | verify-journal <file|-> | import-journal <file|-> | quarantine-journal | status | mark-restore-pending <reason> | reconcile <file|-> [options]",
   );
   process.exit(2);
 }
@@ -147,6 +148,36 @@ if (command === "verify") {
   }
   journal.markRestorePending(reason.slice(0, 200));
   console.log(JSON.stringify({ restorePending: true }));
+} else if (command === "quarantine-journal") {
+  if (!journal) {
+    console.error("needs LEDGER_JOURNAL_DIR and DELETION_LEDGER_KEY");
+    process.exit(2);
+  }
+  // Keeps the damaged file next to the new one for evidence; the lines that verified carry over.
+  console.log(JSON.stringify(journal.quarantine()));
+} else if ((command === "reconcile" || command === "replay") && flag(rest.slice(1), "--holds-only")) {
+  // First pass of a restore: put every source's legal holds back before any source deletes anything.
+  const [path] = rest;
+  if (!path) usage();
+  const prisma = createPrismaClient(env.DATABASE_URL);
+  const redis = createRedis(env.REDIS_URL);
+  try {
+    let file: ReturnType<typeof LedgerFileSchema.parse>;
+    try {
+      file = LedgerFileSchema.parse(await readFileArg(path));
+      verifyLedgerFile(file, env.DELETION_LEDGER_KEY);
+    } catch (error) {
+      refuse(error);
+    }
+    await redis.connect();
+    const server = await createAppServer({ env, prisma, redis, logger: false });
+    await replayLedger(prisma, server.accounts, env.DELETION_LEDGER_KEY, file, [], true);
+    console.log(JSON.stringify({ holdsRestored: file.holds.length }));
+    await server.close();
+  } finally {
+    await prisma.$disconnect();
+    await redis.quit().catch(() => undefined);
+  }
 } else if (command === "reconcile" || command === "replay") {
   const [path, ...options] = rest;
   if (!path) usage();
@@ -181,10 +212,17 @@ if (command === "verify") {
     try {
       const covers = option(options, "--covers-until");
       const maxAge = option(options, "--max-age-hours");
+      // A typo must refuse, not silently switch the check off (NaN and Invalid Date compare false).
+      const coversDate = covers === undefined ? undefined : new Date(covers);
+      if (coversDate && Number.isNaN(coversDate.getTime())) throw new Error(`--covers-until is not a date: ${covers}`);
+      const maxAgeHours = maxAge === undefined ? undefined : Number(maxAge);
+      if (maxAgeHours !== undefined && !(Number.isFinite(maxAgeHours) && maxAgeHours > 0)) {
+        throw new Error(`--max-age-hours is not a positive number: ${maxAge}`);
+      }
       coversUntil = assertFresh(file, read, {
         acceptStale: flag(options, "--accept-stale"),
-        ...(covers ? { requireCoversUntil: new Date(covers) } : {}),
-        ...(maxAge ? { maxAgeHours: Number(maxAge) } : {}),
+        ...(coversDate ? { requireCoversUntil: coversDate } : {}),
+        ...(maxAgeHours !== undefined ? { maxAgeHours } : {}),
       });
     } catch (error) {
       refuse(error);

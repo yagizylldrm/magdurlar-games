@@ -65,11 +65,18 @@ acquire_lock() {
   local lock="$BACKUP_DIR/.lock" holder
   if ! mkdir "$lock" 2>/dev/null; then
     holder=$(cat "$lock/pid" 2>/dev/null || true)
+    if [[ -z "$holder" ]]; then
+      # The owner may be between mkdir and writing its pid: wait, and never take over a lock without a pid.
+      for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5; holder=$(cat "$lock/pid" 2>/dev/null || true); [[ -n "$holder" ]] && break; done
+      [[ -n "$holder" ]] || die "the lock has no owner pid; if no backup or restore is running, remove $lock by hand" 75
+    fi
     if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
       die "another backup or restore is running (pid $holder)" 75
     fi
     log "taking over a stale lock (pid ${holder:-unknown} is gone)"
-    rm -rf "$lock"
+    # rename is atomic: of two processes that both see the stale lock, only one gets to remove it
+    mv "$lock" "$lock.stale.$$" 2>/dev/null || die "another process took over the stale lock first" 75
+    rm -rf "$lock.stale.$$"
     mkdir "$lock" || die "cannot take the lock" 75
   fi
   echo $$ >"$lock/pid"

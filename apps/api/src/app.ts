@@ -30,7 +30,7 @@ import { RoomService } from "./lobby/room-service.ts";
 import { registerLobbyRoutes } from "./lobby/routes.ts";
 import { AccountLifecycle } from "./privacy/account-lifecycle.ts";
 import { ActivityTracker } from "./privacy/activity.ts";
-import { checkLedger, type LedgerCheck } from "./privacy/ledger-guard.ts";
+import { checkLedger, type LedgerCheck, syncJournalFromDatabase } from "./privacy/ledger-guard.ts";
 import { LedgerJournal } from "./privacy/ledger-journal.ts";
 import { createEventBinder } from "./realtime/events.ts";
 import { createRealtime, type Realtime } from "./realtime/server.ts";
@@ -259,18 +259,20 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
       if (journal) {
         lastLedgerCheck = await checkLedger(prisma, journal, env.DELETION_LEDGER_KEY, app.log);
         maintenance = lastLedgerCheck.maintenance;
-        journal.checkpoint();
-        // Proves the journal is current up to here, which is what a restore reconciliation relies on.
-        checkpointTimer = setInterval(
-          () => {
-            try {
-              journal.checkpoint();
-            } catch (error) {
-              app.log.error({ err: error }, "journal checkpoint failed");
-            }
-          },
-          60 * 60 * 1000,
-        );
+        // A checkpoint claims the journal is complete up to now, which a restore reconciliation relies on. It is
+        // only written after the database ledger was copied in (a deletion whose journal write failed is caught
+        // here), and never over a journal that does not verify.
+        const heartbeat = async () => {
+          try {
+            await syncJournalFromDatabase(prisma, journal);
+            const read = journal.read();
+            if (read.invalid === 0 && !read.keyMismatch) journal.checkpoint();
+          } catch (error) {
+            app.log.error({ err: error }, "journal checkpoint failed");
+          }
+        };
+        await heartbeat();
+        checkpointTimer = setInterval(() => void heartbeat(), 60 * 60 * 1000);
         checkpointTimer.unref();
       }
       await lobby.start();

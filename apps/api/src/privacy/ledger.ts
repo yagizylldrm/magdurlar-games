@@ -133,6 +133,8 @@ export async function replayLedger(
   file: LedgerFile,
   /** Authenticated journal entries that add to the file (deletions made after it was exported). */
   journal: readonly JournalEntry[] = [],
+  /** Only put the file's legal holds back; delete nothing. Run for every source before any deleting run. */
+  holdsOnly = false,
 ): Promise<{ listed: number; deleted: number; held: number }> {
   verifyLedgerFile(file, ledgerKey);
   const entries = [...new Map([...file.entries, ...journal].map((e) => [e.userIdHmac, e])).values()];
@@ -151,6 +153,7 @@ export async function replayLedger(
           update: releasedAt ? { releasedAt } : {},
         });
       }
+      if (holdsOnly) return;
       await tx.accountDeletion.createMany({
         data: entries.map((e) => ({
           userIdHmac: e.userIdHmac,
@@ -162,6 +165,7 @@ export async function replayLedger(
     },
     { isolationLevel: "ReadCommitted", timeout: 60_000 },
   );
+  if (holdsOnly) return { listed: 0, deleted: 0, held: 0 };
   const listed = new Set(entries.map((e) => e.userIdHmac));
   let deleted = 0;
   let held = 0;

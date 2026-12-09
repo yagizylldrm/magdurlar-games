@@ -38,6 +38,10 @@ server {
   server_name _;
   server_tokens off;
   access_log /dev/stdout ops;
+  # nginx's own error log prints the full request URI and referrer of a failed request (query strings, room
+  # codes), which cannot be redacted. Only critical conditions are logged; upstream failures show as 502/504 in
+  # the access log above.
+  error_log /dev/stderr crit;
   client_max_body_size 64k;
 
   location = /healthz {

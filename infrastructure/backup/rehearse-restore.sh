@@ -97,6 +97,8 @@ run_code cli reconcile - --accept-stale <"$WORK/tampered.json"
 head -c 200 "$DIR/ledger.json" >"$WORK/cut.json"
 run_code cli reconcile - --accept-stale <"$WORK/cut.json"
 [[ $code == 4 ]] && ok "an incomplete ledger is refused (exit 4)" || bad "incomplete ledger gave exit $code"
+run_code cli reconcile - --max-age-hours typo <"$DIR/ledger.json"
+[[ $code == 4 ]] && ok "a malformed --max-age-hours is refused, not ignored (exit 4)" || bad "malformed option gave exit $code"
 USERS_AFTER_REFUSALS=$(psql_q 'SELECT count(*) FROM "user"')
 [[ "$USERS_AFTER_REFUSALS" == "$USERS_BEFORE" ]] && ok "refused attempts changed nothing" || bad "a refused attempt changed the database"
 

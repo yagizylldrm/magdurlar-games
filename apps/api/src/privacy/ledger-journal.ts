@@ -59,8 +59,10 @@ export function macMatches(ledgerKey: string, text: string, given: string): bool
   return have.length === want.length && timingSafeEqual(have, want);
 }
 
-const entryText = (e: JournalEntry) => `d|${e.userIdHmac}|${e.deletedAt}`;
-const checkpointText = (at: string) => `c|${at}`;
+/** Each line signs the previous line's MAC too, so a removed, reordered or inserted line breaks the chain. */
+const GENESIS = "";
+const entryText = (e: JournalEntry, prev: string) => `${prev}|d|${e.userIdHmac}|${e.deletedAt}`;
+const checkpointText = (at: string, prev: string) => `${prev}|c|${at}`;
 
 /** Pure: parse and authenticate journal text. */
 export function parseJournal(text: string, ledgerKey: string): JournalRead {
@@ -69,6 +71,7 @@ export function parseJournal(text: string, ledgerKey: string): JournalRead {
   const endsClean = text === "" || text.endsWith("\n");
   if (lines.at(-1) === "") lines.pop();
   let authentic = 0;
+  let prev = GENESIS;
   lines.forEach((line, index) => {
     if (!line) return;
     try {
@@ -80,9 +83,11 @@ export function parseJournal(text: string, ledgerKey: string): JournalRead {
         at?: string;
         mac?: string;
       };
-      if (row.v !== 1 || typeof row.mac !== "string" || !/^[0-9a-f]{64}$/.test(row.mac)) throw new Error("shape");
+      if (row.v !== 2 || typeof row.mac !== "string" || !/^[0-9a-f]{64}$/.test(row.mac)) throw new Error("shape");
       if (row.t === "checkpoint" && typeof row.at === "string") {
-        if (!macMatches(ledgerKey, checkpointText(row.at), row.mac)) throw new Error("mac");
+        const good = macMatches(ledgerKey, checkpointText(row.at, prev), row.mac);
+        prev = row.mac; // continue the chain from what the line claims, so one bad line does not condemn the rest
+        if (!good) throw new Error("mac");
         if (!out.checkpoint || row.at > out.checkpoint) out.checkpoint = row.at;
       } else if (
         row.t === "deletion" &&
@@ -91,7 +96,9 @@ export function parseJournal(text: string, ledgerKey: string): JournalRead {
         typeof row.deletedAt === "string"
       ) {
         const entry = { userIdHmac: row.userIdHmac, deletedAt: row.deletedAt };
-        if (!macMatches(ledgerKey, entryText(entry), row.mac)) throw new Error("mac");
+        const good = macMatches(ledgerKey, entryText(entry, prev), row.mac);
+        prev = row.mac;
+        if (!good) throw new Error("mac");
         out.entries.push(entry);
       } else {
         throw new Error("shape");
@@ -116,8 +123,33 @@ export class LedgerJournal {
     return join(this.dir, JOURNAL_FILE);
   }
 
-  private appendLine(row: Record<string, unknown>): void {
+  /** Text of the file, with a torn last line (a crash mid-write, never acknowledged) cut off. */
+  private readRepaired(): string {
+    if (!existsSync(this.file)) return "";
+    const text = readFileSync(this.file, "utf8");
+    if (text === "" || text.endsWith("\n")) return text;
+    const kept = text.slice(0, text.lastIndexOf("\n") + 1);
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, kept, { mode: 0o600 });
+    renameSync(tmp, this.file);
+    return kept;
+  }
+
+  /** MAC of the last line, which the next line signs. */
+  private lastMac(text: string): string {
+    const last = text.trimEnd().split("\n").at(-1);
+    if (!last) return GENESIS;
+    try {
+      const row = JSON.parse(last) as { mac?: unknown };
+      return typeof row.mac === "string" ? row.mac : GENESIS;
+    } catch {
+      return GENESIS;
+    }
+  }
+
+  private appendLine(build: (prev: string) => Record<string, unknown>): void {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    const row = build(this.lastMac(this.readRepaired()));
     const fd = openSync(this.file, "a", 0o600);
     try {
       writeSync(fd, `${JSON.stringify(row)}\n`);
@@ -128,12 +160,35 @@ export class LedgerJournal {
   }
 
   append(entry: JournalEntry): void {
-    this.appendLine({ v: 1, t: "deletion", ...entry, mac: mac(this.ledgerKey, entryText(entry)) });
+    this.appendLine((prev) => ({
+      v: 2,
+      t: "deletion",
+      ...entry,
+      mac: mac(this.ledgerKey, entryText(entry, prev)),
+    }));
   }
 
   checkpoint(at: Date = new Date()): void {
     const iso = at.toISOString();
-    this.appendLine({ v: 1, t: "checkpoint", at: iso, mac: mac(this.ledgerKey, checkpointText(iso)) });
+    this.appendLine((prev) => ({
+      v: 2,
+      t: "checkpoint",
+      at: iso,
+      mac: mac(this.ledgerKey, checkpointText(iso, prev)),
+    }));
+  }
+
+  /**
+   * Sets a damaged journal aside (kept for evidence, never deleted) and starts a new chain holding every line that
+   * still verified. Used by the operator after deciding how to treat the damage.
+   */
+  quarantine(now: Date = new Date()): { moved: string | null; kept: number } {
+    if (!existsSync(this.file)) return { moved: null, kept: 0 };
+    const keep = this.read().entries;
+    const moved = `${this.file}.damaged-${now.toISOString().replace(/[:.]/g, "")}`;
+    renameSync(this.file, moved);
+    for (const entry of keep) this.append(entry);
+    return { moved, kept: keep.length };
   }
 
   read(): JournalRead {

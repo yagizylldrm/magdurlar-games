@@ -5,17 +5,17 @@ was read or changed. This is an engineering assessment, not a compliance certifi
 
 ## Gates (registration stays closed unless all are true)
 
-| Gate | Enforced by | Verified |
-| --- | --- | --- |
-| Legal configuration complete (operator file, documents approved) | `env.ts` fails closed; open registration without it is forced closed | tests (6D, unchanged) |
-| Draft legal policies cannot open registration | `env.ts` | tests |
-| `DELETION_LEDGER_KEY` set in production | `env.ts` forces `closed` when missing | new test; `ops-status.sh` reports it |
-| `LEDGER_JOURNAL_DIR` set in production | listed as a launch warning; the compose file sets it | env test |
-| Restored database is reconciled | API 503 (all but health), no sockets, until `RESTORE_PENDING` is lifted and no journalled account is present | integration tests and the Docker rehearsal |
-| Destructive retention | stays off; dry-run only; 6F.1 adds no executor | tests (6D) |
-| Existing users keep privacy controls | 6D tests | unchanged |
-| No analytics, tracking, mandatory email, new processor | nothing added | review |
-| Owner-approved legal texts, vendor contracts, L-8 answer | **not engineering** | open |
+| Gate                                                             | Enforced by                                                                                                  | Verified                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| Legal configuration complete (operator file, documents approved) | `env.ts` fails closed; open registration without it is forced closed                                         | tests (6D, unchanged)                      |
+| Draft legal policies cannot open registration                    | `env.ts`                                                                                                     | tests                                      |
+| `DELETION_LEDGER_KEY` set in production                          | `env.ts` forces `closed` when missing                                                                        | new test; `ops-status.sh` reports it       |
+| `LEDGER_JOURNAL_DIR` set in production                           | listed as a launch warning; the compose file sets it                                                         | env test                                   |
+| Restored database is reconciled                                  | API 503 (all but health), no sockets, until `RESTORE_PENDING` is lifted and no journalled account is present | integration tests and the Docker rehearsal |
+| Destructive retention                                            | stays off; dry-run only; 6F.1 adds no executor                                                               | tests (6D)                                 |
+| Existing users keep privacy controls                             | 6D tests                                                                                                     | unchanged                                  |
+| No analytics, tracking, mandatory email, new processor           | nothing added                                                                                                | review                                     |
+| Owner-approved legal texts, vendor contracts, L-8 answer         | **not engineering**                                                                                          | open                                       |
 
 ## What was demonstrated (isolated Docker stack, test mode)
 

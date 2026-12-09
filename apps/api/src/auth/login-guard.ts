@@ -61,32 +61,33 @@ export class LoginGuard {
     };
   }
 
-  /** Count one attempt and say whether it may proceed. Throws when Redis is unavailable (fail closed). */
+  /**
+   * Count one attempt and say whether it may proceed. Throws when Redis is unavailable (fail closed).
+   * The account counter only counts attempts that got past the address limits, i.e. that reach password
+   * verification: otherwise one address could push the account over its ceiling with requests that are
+   * refused anyway, and keep the owner out of every unfamiliar network.
+   */
   async admit(username: string, ip: string | undefined): Promise<LoginVerdict> {
     const k = this.keys(username, ip);
     const { source, pair, account } = LOGIN_LIMITS;
-    const result = await this.redis
+    const first = await this.redis
       .multi()
       .incr(k.source)
       .expire(k.source, source.windowSec, "NX")
       .incr(k.pair)
       .expire(k.pair, pair.windowSec, "NX")
-      .incr(k.account)
-      .expire(k.account, account.windowSec, "NX")
       .zscore(k.known, k.knownMember)
       .exec();
-    const count = (i: number) => {
+    const count = (result: typeof first, i: number) => {
       const value = result?.[i]?.[1];
       if (typeof value !== "number") throw new Error("login limiter unavailable");
       return value;
     };
-    const sourceCount = count(0);
-    const pairCount = count(2);
-    const accountCount = count(4);
-    const knownUntil = result?.[6]?.[1];
-    if (sourceCount > source.max) return "source";
-    if (pairCount > pair.max) return "pair";
-    if (accountCount > account.max && !(typeof knownUntil === "string" && Number(knownUntil) > this.clock())) {
+    if (count(first, 0) > source.max) return "source";
+    if (count(first, 2) > pair.max) return "pair";
+    const second = await this.redis.multi().incr(k.account).expire(k.account, account.windowSec, "NX").exec();
+    const knownUntil = first?.[4]?.[1];
+    if (count(second, 0) > account.max && !(typeof knownUntil === "string" && Number(knownUntil) > this.clock())) {
       return "account";
     }
     return "allowed";

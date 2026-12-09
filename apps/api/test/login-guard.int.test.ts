@@ -161,6 +161,18 @@ describe("storage", () => {
     }
   });
 
+  test("refused requests from one address do not count against the account", async () => {
+    const guard = new LoginGuard(ctx.redis, "unit-test-secret-unit-test-secret-1234");
+    const attacker = "198.51.100.77";
+    const verdicts: string[] = [];
+    for (let i = 0; i < 40; i++) verdicts.push(await guard.admit("victim", attacker));
+    expect(verdicts.filter((v) => v === "allowed")).toHaveLength(LOGIN_LIMITS.pair.max);
+    const [key] = await ctx.redis.keys("rl:login-acct:*");
+    expect(Number(await ctx.redis.get(key as string))).toBe(LOGIN_LIMITS.pair.max);
+    // The owner from an address nobody has seen is still let through.
+    expect(await guard.admit("victim", "203.0.113.9")).toBe("allowed");
+  });
+
   test("the remembered addresses are capped", async () => {
     const guard = new LoginGuard(ctx.redis, "unit-test-secret-unit-test-secret-1234");
     for (let i = 0; i < LOGIN_LIMITS.known.max + 15; i++) await guard.succeeded("capped", `192.0.2.${i}`);

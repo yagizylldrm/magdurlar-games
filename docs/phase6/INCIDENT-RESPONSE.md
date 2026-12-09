@@ -18,19 +18,20 @@ Commands run from `/srv/magdurlar-games` (fish). `ledger-cli` = `docker compose 
 
 ## Containment tools that exist
 
-| Need | Command |
-| --- | --- |
-| Close sign-ups | set `REGISTRATION_MODE=closed` in `.env`, `docker compose up -d api` |
-| End every session | `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c "DELETE FROM session"'` (everyone signs in again), or rotate `BETTER_AUTH_SECRET` |
-| Revoke one user's sessions | the user, via Settings, or `DELETE FROM session WHERE "userId" = '<id>'` |
-| Stop the site | `docker compose stop nginx` (API stays up internally) or stop the tunnel at the Cloudflare side |
-| Check ledger and restore state | `ledger-cli status` |
+| Need                           | Command                                                                                                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Close sign-ups                 | set `REGISTRATION_MODE=closed` in `.env`, `docker compose up -d api`                                                                                              |
+| End every session              | `docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB" -c "DELETE FROM session"'` (everyone signs in again), or rotate `BETTER_AUTH_SECRET` |
+| Revoke one user's sessions     | the user, via Settings, or `DELETE FROM session WHERE "userId" = '<id>'`                                                                                          |
+| Stop the site                  | `docker compose stop nginx` (API stays up internally) or stop the tunnel at the Cloudflare side                                                                   |
+| Check ledger and restore state | `ledger-cli status`                                                                                                                                               |
 
 ## 1. A user's account is compromised
 
 Signs: reports of actions they did not take; sessions in their list they do not recognise; failed-login bursts for the name.
+
 1. Preserve evidence (above). 2. Ask the user to sign in, then use "end other sessions" and change the password (sign-in clears the limiter counters; a password change ends all sessions and gives the changing browser only its replacement). 3. If they cannot sign in: delete their sessions by SQL, they use the account recovery path you provide (none is automated: there is no email). 4. Review their rooms and chat for abuse. 5. If the account was used to attack others, remove content and consider a ban. Their game history stays.
-Not engineering: whether this is a notifiable breach (usually it concerns one account and is handled with the user).
+   Not engineering: whether this is a notifiable breach (usually it concerns one account and is handled with the user).
 
 ## 2. A session token is exposed (screenshot, log, shared device)
 

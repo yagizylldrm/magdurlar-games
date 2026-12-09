@@ -47,7 +47,13 @@ log "1/9 verifying the backup"
 
 log "2/9 collecting ledger sources (before anything is replaced)"
 LIVE=""
-if ledger_cli export >"$WORK/live-ledger.json" 2>"$WORK/live.err" && [[ -s "$WORK/live-ledger.json" ]]; then
+RESUMING=0
+if api_cli test -e "$(dirname "$JOURNAL_PATH")/RESTORE_PENDING" 2>/dev/null; then
+  # An earlier restore replaced the database and was not reconciled. What is in it now is a partly reconciled
+  # old database, not a record of the present: exporting it would manufacture a fresh-looking source.
+  RESUMING=1
+  log "an earlier restore is unreconciled (RESTORE_PENDING): the current database is NOT used as a ledger source"
+elif ledger_cli export >"$WORK/live-ledger.json" 2>"$WORK/live.err" && [[ -s "$WORK/live-ledger.json" ]]; then
   LIVE="$WORK/live-ledger.json"; log "live ledger exported"
 else
   log "the live database/ledger could not be read (a lost database is expected here)"
@@ -75,6 +81,8 @@ chmod 600 "$SAFE"/* 2>/dev/null || true
 
 log "5/9 closing the site for the restore (RESTORE_PENDING marker)"
 ledger_cli mark-restore-pending "restore of $(basename "$DIR")" >/dev/null
+# The backup's own journal copy can hold a deletion made between its ledger export and its journal copy.
+ledger_cli import-journal - <"$DIR/ledger-journal.jsonl" >/dev/null || die "importing the backup's journal failed; the API stays closed" 4
 [[ -z "$NEWER_JOURNAL" ]] || ledger_cli import-journal - <"$NEWER_JOURNAL" >/dev/null || die "importing --journal failed; the API stays closed" 4
 
 log "6/9 replacing the database"
@@ -92,6 +100,11 @@ log "9/9 reconciling the deletion ledger"
 SOURCES=("$DIR/ledger.json")
 [[ -z "$NEWER_LEDGER" ]] || SOURCES+=("$NEWER_LEDGER")
 [[ -z "$LIVE" ]] || SOURCES+=("$LIVE")
+# Legal holds from EVERY source first: a deletion run by an older source must not erase an account that a newer
+# source holds, because erased evidence cannot be brought back by restoring the hold afterwards.
+for src in "${SOURCES[@]}"; do
+  ledger_cli reconcile - --holds-only <"$src" >/dev/null || die "restoring legal holds from a source failed; the API stays closed" 4
+done
 STATUS=0
 LAST=$((${#SOURCES[@]} - 1))
 for i in "${!SOURCES[@]}"; do

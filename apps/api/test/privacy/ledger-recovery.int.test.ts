@@ -8,6 +8,7 @@ import {
   exportLedger,
   LedgerFileSchema,
   replayLedger,
+  signLedgerBody,
   verifyLedgerFile,
 } from "../../src/privacy/ledger.ts";
 import { JOURNAL_FILE, LedgerJournal, parseJournal } from "../../src/privacy/ledger-journal.ts";
@@ -159,6 +160,48 @@ describe("deletion journal", () => {
 
     expect(parseJournal("", KEY)).toMatchObject({ invalid: 0, keyMismatch: false });
     expect(parseJournal("not json\n", KEY).invalid).toBe(1);
+  });
+
+  test("removing, reordering or inserting a line breaks the chain, even with a fresh checkpoint kept", () => {
+    const dir = tmp();
+    const journal = new LedgerJournal(dir, KEY);
+    for (const c of ["1", "2", "3"]) {
+      journal.append({ userIdHmac: c.repeat(64), deletedAt: "2026-01-01T00:00:00.000Z" });
+    }
+    journal.checkpoint(new Date("2026-02-01T00:00:00.000Z"));
+    const lines = readFileSync(join(dir, JOURNAL_FILE), "utf8").trimEnd().split("\n");
+    const join_ = (l: string[]) => `${l.join("\n")}\n`;
+    const removed = parseJournal(join_([lines[0] as string, lines[2] as string, lines[3] as string]), KEY);
+    expect(removed.invalid).toBeGreaterThan(0);
+    const swapped = parseJournal(
+      join_([lines[1] as string, lines[0] as string, lines[2] as string, lines[3] as string]),
+      KEY,
+    );
+    expect(swapped.invalid).toBeGreaterThan(0);
+    // The checkpoint alone, copied from a complete journal onto an incomplete one, does not verify either.
+    const spliced = parseJournal(join_([lines[0] as string, lines[3] as string]), KEY);
+    expect(spliced.invalid).toBeGreaterThan(0);
+    expect(parseJournal(join_(lines), KEY).invalid).toBe(0);
+  });
+
+  test("a torn last line is cut off before the next append, and quarantine keeps what verified", () => {
+    const dir = tmp();
+    const journal = new LedgerJournal(dir, KEY);
+    journal.append({ userIdHmac: "a".repeat(64), deletedAt: "2026-01-01T00:00:00.000Z" });
+    writeFileSync(join(dir, JOURNAL_FILE), `${readFileSync(join(dir, JOURNAL_FILE), "utf8")}{"v":2,"t":"dele`);
+    expect(journal.read().incompleteTail).toBe(true);
+    journal.append({ userIdHmac: "b".repeat(64), deletedAt: "2026-01-02T00:00:00.000Z" });
+    expect(journal.read()).toMatchObject({ invalid: 0, incompleteTail: false });
+    expect(journal.read().entries).toHaveLength(2);
+
+    const text = readFileSync(join(dir, JOURNAL_FILE), "utf8");
+    writeFileSync(join(dir, JOURNAL_FILE), text.replace("a".repeat(64), "c".repeat(64)));
+    expect(journal.read().invalid).toBe(1);
+    const { moved, kept } = journal.quarantine();
+    expect(moved).not.toBeNull();
+    expect(kept).toBe(1);
+    expect(journal.read()).toMatchObject({ invalid: 0 });
+    expect(readFileSync(moved as string, "utf8")).toContain("c".repeat(64));
   });
 
   test("file and directory are private, and sync adds only what is missing", () => {
@@ -378,5 +421,74 @@ describe("maintenance mode", () => {
     truncateSync(join(dir, JOURNAL_FILE), 5);
     writeFileSync(join(dir, JOURNAL_FILE), "{");
     expect(new LedgerJournal(dir, KEY).read().incompleteTail).toBe(true);
+  });
+});
+
+describe("review findings", () => {
+  test("a journal with a line that does not verify keeps the API closed", async () => {
+    const dir = tmp();
+    const journal = new LedgerJournal(dir, KEY);
+    journal.append({ userIdHmac: "a".repeat(64), deletedAt: "2026-03-01T00:00:00.000Z" });
+    const text = readFileSync(join(dir, JOURNAL_FILE), "utf8");
+    writeFileSync(join(dir, JOURNAL_FILE), text.replace("a".repeat(64), "d".repeat(64)));
+    const server = await startTestServer({ LEDGER_JOURNAL_DIR: dir });
+    try {
+      expect(server.server.ledgerCheck()).toMatchObject({ maintenance: "journal_damaged" });
+      expect((await http(server, "POST", "/api/register", { body: {} })).status).toBe(503);
+    } finally {
+      await server.stop();
+    }
+    // The operator sets the damaged file aside; what verified carries over and the API opens.
+    new LedgerJournal(dir, KEY).quarantine();
+    const again = await startTestServer({ LEDGER_JOURNAL_DIR: dir });
+    try {
+      expect(again.server.ledgerCheck()?.maintenance).toBeNull();
+    } finally {
+      await again.stop();
+    }
+  });
+
+  test("a deletion whose journal write failed is added before the next checkpoint", async () => {
+    const dir = tmp();
+    const journal = new LedgerJournal(dir, KEY);
+    const user = await createUser(ctx, "missedwrite");
+    await ctx.server.accounts.deleteAccount(user.id);
+    expect(journal.read().entries).toHaveLength(0);
+    const { syncJournalFromDatabase } = await import("../../src/privacy/ledger-guard.ts");
+    expect(await syncJournalFromDatabase(ctx.prisma, journal)).toBeGreaterThan(0);
+    expect(journal.read().entries.map((e) => e.userIdHmac)).toContain(ledgerHash(KEY, user.id));
+  });
+
+  test("a restored account under an active hold does not keep the API closed after acknowledgement", async () => {
+    const dir = tmp();
+    const user = await createUser(ctx, "heldopen");
+    await ctx.prisma.legalHold.create({
+      data: { id: crypto.randomUUID(), subjectType: "USER", subjectId: user.id, reference: "case-x" },
+    });
+    const journal = new LedgerJournal(dir, KEY);
+    journal.append({ userIdHmac: ledgerHash(KEY, user.id), deletedAt: new Date().toISOString() });
+    const server = await startTestServer({ LEDGER_JOURNAL_DIR: dir });
+    try {
+      expect(server.server.ledgerCheck()).toMatchObject({ maintenance: null, resurrected: 0, held: 1 });
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("holds-only replay restores a hold and deletes nothing", async () => {
+    const user = await createUser(ctx, "holdsonly");
+    await ctx.prisma.legalHold.create({
+      data: { id: crypto.randomUUID(), subjectType: "USER", subjectId: user.id, reference: "case-y" },
+    });
+    const withHold = await parsed();
+    await ctx.prisma.legalHold.deleteMany();
+    const file = signLedgerBody(KEY, {
+      ...withHold,
+      entries: [{ userIdHmac: ledgerHash(KEY, user.id), deletedAt: new Date().toISOString() }],
+    });
+    const result = await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file, [], true);
+    expect(result).toEqual({ listed: 0, deleted: 0, held: 0 });
+    expect(await ctx.prisma.legalHold.count()).toBe(1);
+    expect(await ctx.prisma.user.count({ where: { id: user.id } })).toBe(1);
   });
 });
