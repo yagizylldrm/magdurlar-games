@@ -63,7 +63,7 @@ Per game:
 - [ ] **Eşli Batak:** team identification without colour alone, team totals only.
 - [ ] Long Turkish names (Ç Ğ İ Ö Ş Ü) in lobby, seat plates and results.
 
-## Deployment checklist (Nitro Docker Compose + Cloudflare Tunnel)
+## Deployment checklist (production host: Docker Compose + Cloudflare Tunnel)
 
 Not executed. See also `docs/DEPLOYMENT.md`.
 

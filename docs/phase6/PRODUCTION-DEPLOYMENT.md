@@ -1,10 +1,12 @@
-# Nitro deployment procedure (restricted release: Phase 6, registration closed)
+# Production deployment procedure (restricted release: Phase 6, registration closed)
 
-One sequential procedure for the operator. **Written from the repository and from the facts reported for Nitro. Nothing in it was run on Nitro.** Every command was checked against the installer and scripts in this commit (`infrastructure/ops-install/magdurlar-release`, `infrastructure/backup/*`, `compose.yaml`); the application upgrade and its code rollback were rehearsed in an isolated Docker project (`upgrade-rehearsal.sh`), the permission model in a throwaway Linux container (`permission-rehearsal.sh`). Systemd execution, the real Docker daemon on Nitro and the Compose forms below with `--project-directory` were not rehearsed on Nitro.
+> **Status: BLOCKED by owner decision D-1 (2026-12-09).** Do not run this procedure until independent off-host deletion-journal durability exists and its legal basis is decided (`RESTRICTED-RELEASE.md` §2, stop condition B2). The procedure is kept ready and checked so that it can be used once that is closed.
+
+One sequential procedure for the operator. **Written from the repository and from the facts reported for the production host. Nothing in it was run on the production host.** Every command was checked against the installer and scripts in this commit (`infrastructure/ops-install/magdurlar-release`, `infrastructure/backup/*`, `compose.yaml`); the application upgrade and its code rollback were rehearsed in an isolated Docker project (`upgrade-rehearsal.sh`), the permission model in a throwaway Linux container (`permission-rehearsal.sh`). Systemd execution, the real Docker daemon on the production host and the Compose forms below with `--project-directory` were not rehearsed on the production host.
 
 This is a deployment of an **engineering checkpoint**, not a launch. It does not open registration, approve any legal text, enable destructive retention or enable off-host copies. It claims no GDPR or KVKK compliance.
 
-Which privacy features and pages are suitable for this restricted release, and the owner decisions D-1 to D-3 that gate it: `RESTRICTED-RELEASE.md`. Read first: `RESTRICTED-RELEASE.md`, `NITRO-INSTALL.md` (installer, ownership, limits), `BACKUP-RUNBOOK.md`, `SECRET-MANAGEMENT.md`, `MIGRATION-RECOVERY.md`, `PRODUCTION-READINESS.md`, `OPERATOR-CHECKLIST.md`.
+Which privacy features and pages are suitable for this restricted release, and the owner decisions D-1 to D-4 that gate it: `RESTRICTED-RELEASE.md`. Read first: `RESTRICTED-RELEASE.md`, `PRODUCTION-INSTALL.md` (installer, ownership, limits), `BACKUP-RUNBOOK.md`, `SECRET-MANAGEMENT.md`, `MIGRATION-RECOVERY.md`, `PRODUCTION-READINESS.md`, `OPERATOR-CHECKLIST.md`.
 
 ## 0. Stop conditions (read before starting)
 
@@ -13,7 +15,7 @@ Do not start, or stop and ask, if any of these is true. They are not risks to ac
 | #   | Condition                                                                                                                                                                                                                                                                                          | Why                                                                                                                                                                                                                                                                    |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | B1  | The existing Kopia/R2 job snapshots anything that holds this application's data: `/srv/backups` or `/srv/backups/magdurlar`, `/srv/magdurlar-games`, `/var/lib/docker/volumes`, or the future ledger directory. Check `kopia policy list` and `kopia snapshot list --all` (OPERATOR-CHECKLIST §C). | That is an off-host copy of the database and journal. Phase 6's off-host transfer basis (L-22 to L-26) is not answered and the journal's off-host freshness is not solved (BACKUP-RUNBOOK §5). Remove the path from the source first, or stop and decide with counsel. |
-| B2  | The owner has not recorded decisions D-1 (self-service account deletion) and D-2 (privacy mailbox) from `RESTRICTED-RELEASE.md` §2.                                                                                                                                                                | Deletion is the one privacy operation whose guarantee depends on the unsolved journal durability; the contact page must not point at an unchecked mailbox.                                                                                                             |
+| B2  | **Independent off-host durability and freshness of the deletion journal does not exist yet (owner decision D-1: wait for it).**                                                                                                                                                                    | Without it, deletions do not survive the loss of the host and a restore from an older copy can bring deleted people back. The owner decided not to deploy until it exists; local snapshots do not count.                                                               |
 | B3  | The registration state on the live site is not what you expect, or `/api/config` does not answer.                                                                                                                                                                                                  | The post-deploy check compares against it.                                                                                                                                                                                                                             |
 | B4  | The Compose network `magdurlar_edge` has a subnet or gateway different from `EDGE_SUBNET` / `EDGE_GATEWAY` / `NGINX_REAL_IP_FROM` in the environment you are about to use (§6).                                                                                                                    | A mismatch makes nginx trust the wrong source for `CF-Connecting-IP` or fail to recreate the network.                                                                                                                                                                  |
 | B5  | `sudo magdurlar-release verify` fails at any point.                                                                                                                                                                                                                                                | Nothing may run from a release that does not verify.                                                                                                                                                                                                                   |
@@ -85,7 +87,7 @@ The dump is unencrypted and holds everything. It stays on this host in a root-on
 
 ## 5. Release identification and the root-owned operational installation
 
-Follow `NITRO-INSTALL.md` §3 exactly: archive the commit, read the installer, install `/usr/local/sbin/magdurlar-release` yourself, then install the release.
+Follow `PRODUCTION-INSTALL.md` §3 exactly: archive the commit, read the installer, install `/usr/local/sbin/magdurlar-release` yourself, then install the release.
 
 ```fish
 cd /srv/magdurlar-games
@@ -120,10 +122,12 @@ sudo $MGC images
 
 ### 6.1 stack.env and the ledger key
 
-`/etc/magdurlar-games/stack.env` is a root-only copy of the production environment; from now on the stack is deployed from it. Create it (and `backup.env`) as in `NITRO-INSTALL.md` §3, **then**:
+`/etc/magdurlar-games/stack.env` is a root-only copy of the production environment; from now on the stack is deployed from it. Create it (and `backup.env`) as in `PRODUCTION-INSTALL.md` §3, **then**:
 
 ```fish
-sudo install -m 0640 -o root -g yagizylldrm /opt/magdurlar-ops/releases/$COMMIT/infrastructure/systemd/backup.env.example /etc/magdurlar-games/backup.env
+set -g OPGROUP (id -gn)      # the operator group that may READ backups; check it: echo $OPGROUP
+sudo install -m 0640 -o root -g $OPGROUP /opt/magdurlar-ops/releases/$COMMIT/infrastructure/systemd/backup.env.example /etc/magdurlar-games/backup.env
+sudo sed -i "s/^BACKUP_GROUP=.*/BACKUP_GROUP=$OPGROUP/" /etc/magdurlar-games/backup.env
 sudo install -m 0600 -o root -g root /srv/magdurlar-games/.env /etc/magdurlar-games/stack.env
 sudoedit /etc/magdurlar-games/backup.env      # check every path; MG_HTTP_PORT must equal HTTP_PORT of the stack
 ```
@@ -184,7 +188,7 @@ ss -ltn | grep ":$PORT "          # published on 127.0.0.1 only
 
 ## 7. Backup directory and activation (no timers)
 
-Follow `NITRO-INSTALL.md` §3 for the backup directory (look before you change it; move existing backups aside rather than handing a directory with old contents to root), then:
+Follow `PRODUCTION-INSTALL.md` §3 for the backup directory (look before you change it; move existing backups aside rather than handing a directory with old contents to root), then:
 
 ```fish
 sudo install -d -m 0700 -o root -g root /var/lib/magdurlar-ops
@@ -257,14 +261,14 @@ Run the real scripts **by hand** through the verified wrapper before any timer e
 sudo magdurlar-release run backup-run.sh
 sudo magdurlar-release run ledger-snapshot.sh
 sudo magdurlar-release run ops-status.sh
-sudo ls -la /srv/backups/magdurlar                     # root:yagizylldrm 2750; files 640
+sudo ls -la /srv/backups/magdurlar                     # root:<operator-group> 2750; files 640
 ls /srv/backups/magdurlar                              # as the operator: readable
 touch /srv/backups/magdurlar/x                         # as the operator: must fail (permission denied)
 ```
 
 `ops-status.sh` must exit 0 (or 1 with only the "no backup older than..." style warnings you understand). Registration `closed` matches `EXPECT_REGISTRATION=closed` in `backup.env`.
 
-**Systemd sandbox against real Docker.** The container permission rehearsal could not prove that the four-capability set (`CAP_CHOWN CAP_FSETID CAP_DAC_OVERRIDE CAP_FOWNER`), `ProtectSystem=strict` and the private `DOCKER_CONFIG` are enough for the full `pg_dump` through Docker. Prove it on Nitro by starting the service once, by hand, through systemd, and reading its result; this runs a real backup but enables no timer:
+**Systemd sandbox against real Docker.** The container permission rehearsal could not prove that the four-capability set (`CAP_CHOWN CAP_FSETID CAP_DAC_OVERRIDE CAP_FOWNER`), `ProtectSystem=strict` and the private `DOCKER_CONFIG` are enough for the full `pg_dump` through Docker. Prove it on the production host by starting the service once, by hand, through systemd, and reading its result; this runs a real backup but enables no timer:
 
 ```fish
 sudo systemctl start magdurlar-backup.service
@@ -274,7 +278,7 @@ sudo systemctl start magdurlar-ledger-snapshot.service; sudo systemctl start mag
 systemctl --failed --no-pager
 ```
 
-All three must finish successfully. If a unit fails on a permission or capability error, **stop**: do not widen the sandbox on the spot and do not add anything to the `docker` group. Report the exact journal lines; the units are adjusted in the repository and reinstalled as a new release (`NITRO-INSTALL.md` §6). Until all three pass, no timer is enabled.
+All three must finish successfully. If a unit fails on a permission or capability error, **stop**: do not widen the sandbox on the spot and do not add anything to the `docker` group. Report the exact journal lines; the units are adjusted in the repository and reinstalled as a new release (`PRODUCTION-INSTALL.md` §6). Until all three pass, no timer is enabled.
 
 Test restore on a **copy** at least once before relying on the backups: `sudo magdurlar-release run rehearse-restore.sh /srv/backups/magdurlar/backup-<UTC> --ledger ... --journal ...` (BACKUP-RUNBOOK §5). It does not touch the live database.
 
@@ -349,7 +353,7 @@ Order enforced by the script: verify the backup, check the sources are newer tha
 
 ## 13. What this deployment does not provide
 
-- **Off-host durability of the deletion journal.** Nothing leaves Nitro. The 15-minute snapshots write a second copy to the same disk; they do **not** make a deletion survive the loss of the host, and a restore from an older copy brings deleted people back until the request register is used to delete them again. Treat "deletion survives host loss" as not guaranteed.
+- **Off-host durability of the deletion journal.** Nothing leaves the production host. The 15-minute snapshots write a second copy to the same disk; they do **not** make a deletion survive the loss of the host, and a restore from an older copy brings deleted people back until the request register is used to delete them again. Treat "deletion survives host loss" as not guaranteed.
 - Kopia/R2 upload, any new processor, any transfer.
 - Real systemd/Docker verification of the sandbox until §10 passes.
 - Legal approval of any text, operator identities, a verified privacy mailbox, joint-controller arrangements, backup retention periods, VERBIS and Turkish/international obligations.

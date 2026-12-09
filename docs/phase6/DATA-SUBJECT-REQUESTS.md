@@ -1,6 +1,6 @@
 # Data subject requests (manual process, draft for legal review)
 
-Channel: `privacy@magdurlar.dev`. The operator states the mailbox exists; **end-to-end delivery has not been verified**. Before launch: send a message from an outside address, confirm it arrives, reply, and confirm the reply arrives.
+Channel: `privacy@magdurlar.dev`. The owner states that the mailbox exists and that delivery to it and a reply from it were verified (D-2, 2026-12-09; an owner statement, not checked by the repository). Repeat the check whenever the mail setup changes, and before launch confirm that someone reads the mailbox and that replies leave it.
 
 No ticket system or database is added. Keep a private register (mailbox folder or a file with restricted access): date received, username, kind of request, steps taken, date answered. No identity documents are collected or kept.
 

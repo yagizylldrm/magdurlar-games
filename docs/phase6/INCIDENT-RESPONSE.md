@@ -67,7 +67,7 @@ See "Lost or changed key" in `BACKUP-RUNBOOK.md`. Summary: stop treating ledger 
 
 ## 10. Cloudflare outage
 
-The site is unreachable from outside; the host is unaffected. Check `curl http://127.0.0.1:8110/api/health/ready` on Nitro. Nothing in the application needs changing. Do not expose the origin directly to "work around" it: the edge protections (rate limiting by `CF-Connecting-IP`, TLS) assume the tunnel. Announce on whatever channel you already use. Not an application incident unless the tunnel credentials were exposed (SECRET-MANAGEMENT).
+The site is unreachable from outside; the host is unaffected. Check `curl http://127.0.0.1:8110/api/health/ready` on the production host. Nothing in the application needs changing. Do not expose the origin directly to "work around" it: the edge protections (rate limiting by `CF-Connecting-IP`, TLS) assume the tunnel. Announce on whatever channel you already use. Not an application incident unless the tunnel credentials were exposed (SECRET-MANAGEMENT).
 
 ## 11. Data-subject requests
 

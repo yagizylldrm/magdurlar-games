@@ -143,6 +143,8 @@
 - [x] Backup, verify, restore, rehearse scripts; ops-status; systemd examples (not installed)
 - [x] Restore and upgrade rehearsals on isolated stacks; Codex High review, findings fixed
 - [x] Security closure: Codex High re-review of the 11 fixes, confirmed findings fixed with regression tests (`docs/reviews/phase6f.md`), runbooks cover off-host journal durability, recovery point, hold register, restore gate, key-loss limits
-- [x] 6F.2 compatibility patch: root-owned versioned install (`NITRO-INSTALL.md`), units for a root-only Docker host, group-readable backup output, hold register applied before erasure, off-host gap documented
-- [x] 6G.1: final release verification, `NITRO-DEPLOYMENT.md` and `RESTRICTED-RELEASE.md`, pull request (not merged)
-- [ ] 6F.2: run `OPERATOR-CHECKLIST.md` on Nitro, install timers, first real backup and off-host copy, answer L-8, L-22–L-26
+- [x] 6F.2 compatibility patch: root-owned versioned install (`PRODUCTION-INSTALL.md`), units for a root-only Docker host, group-readable backup output, hold register applied before erasure, off-host gap documented
+- [ ] **Blocker (D-1): independent off-host deletion-journal durability; deployment waits for it** (`docs/phase6/RESTRICTED-RELEASE.md`)
+- [x] 6G.2: pre-deployment documentation cleanup (owner decisions D-1 to D-4, host-specific details removed)
+- [x] 6G.1: final release verification, `PRODUCTION-DEPLOYMENT.md` and `RESTRICTED-RELEASE.md`, pull request (not merged)
+- [ ] 6F.2: run `OPERATOR-CHECKLIST.md` on the production host, install timers, first real backup and off-host copy, answer L-8, L-22–L-26

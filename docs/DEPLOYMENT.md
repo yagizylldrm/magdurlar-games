@@ -1,6 +1,6 @@
-# Production deployment checklist (Nitro + Cloudflare Tunnel)
+# Production deployment checklist (production host + Cloudflare Tunnel)
 
-**Not executed.** Nothing here has been run against Nitro, Oracle, DNS or Cloudflare.
+**Not executed.** Nothing here has been run against the production host, any cloud VM, DNS or Cloudflare.
 
 ## Before deploying
 

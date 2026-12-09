@@ -1,6 +1,6 @@
 # Phase 6F.1 review and results
 
-Base `783dcec`, branch `feat/phase6-privacy-compliance`. Engineering results only; no production system, Nitro host, Kopia, R2, Cloudflare or systemd was touched.
+Base `783dcec`, branch `feat/phase6-privacy-compliance`. Engineering results only; no production system, the production host, Kopia, R2, Cloudflare or systemd was touched.
 
 ## Results
 
@@ -49,7 +49,7 @@ The re-review of these fixes was run in the closure checkpoint (below). Fix 5 wa
 - The journal is only as safe as its off-host copies (frequency is the owner's choice).
 - No rotation procedure for `DELETION_LEDGER_KEY` (deliberately not built).
 - Better Auth, PostgreSQL and Redis logs not audited line by line.
-- `migrate resolve` was not run in Docker; nothing ran on production-sized data or on Nitro.
+- `migrate resolve` was not run in Docker; nothing ran on production-sized data or on the production host.
 - Not claimed: GDPR or KVKK certification; backups erased on deletion.
 
 ## Security closure checkpoint (re-review of the 11 fixes)
@@ -111,11 +111,11 @@ Firefox and WebKit were not re-run (no web code changed); the Firefox axe crash 
 - **R-3** One in-flight room event of a just-revoked socket can still commit.
 - **R-4** The API trusts forwarded addresses from peers on the internal Compose networks.
 - **R-5** Possible username-existence timing under concurrent admitted sign-ins.
-- Power-loss ordering of the marker and heartbeat-coverage fixes are reviewed, not simulated or separately tested. Nothing ran on Nitro or production.
+- Power-loss ordering of the marker and heartbeat-coverage fixes are reviewed, not simulated or separately tested. Nothing ran on the production host or production.
 
 ## 6F.2 operational compatibility patch
 
-Adapts the operational tooling to the facts reported for Nitro (root-only Docker, operator uid 1000 outside `docker`, operator-owned checkout and backup directory). Procedure and assumptions: `docs/phase6/NITRO-INSTALL.md`.
+Adapts the operational tooling to the facts reported for the production host (root-only Docker, operator uid 1000 outside `docker`, operator-owned checkout and backup directory). Procedure and assumptions: `docs/phase6/PRODUCTION-INSTALL.md`.
 
 | Area         | Change                                                                                                                                                                                                                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,6 +125,6 @@ Adapts the operational tooling to the facts reported for Nitro (root-only Docker
 | Restore      | `--holds-register FILE` (or explicit `--no-holds-register`) required; register validated before the database is replaced and applied before any account is erased; `ledger-cli.ts check-holds`/`apply-holds`                           |
 | Docs         | Restore ordering corrected; off-host journal gap documented as open; Kopia/R2 stays disabled                                                                                                                                           |
 
-Verification: `infrastructure/scripts/permission-rehearsal.sh` (throwaway Debian container, stand-in `docker`, `systemd-analyze verify`), 73 checks including the operator being unable to write the release, units, environment files or backups, nine tamper cases detected by `verify`, output readable by the group and not by others. Not exercised: real systemd execution, real Docker under the capability set, CachyOS, Nitro.
+Verification: `infrastructure/scripts/permission-rehearsal.sh` (throwaway Debian container, stand-in `docker`, `systemd-analyze verify`), 73 checks including the operator being unable to write the release, units, environment files or backups, nine tamper cases detected by `verify`, output readable by the group and not by others. Not exercised: real systemd execution, real Docker under the capability set, the production host's Linux distribution, the production host.
 
 Results for this patch: unit tests 661 pass (incl. lock tests); API integration tests 321 pass (adds the hold-register tests); typecheck, Biome and `git diff --check` clean; restore rehearsal (`recovery-rehearsal.sh`) passed with 51 checks, now including the refusal without a register statement, a register-only hold applied, and a register hold stopping the erasure of a journal-listed account (exit 3); permission rehearsal passed with 73 checks. Smoke, upgrade rehearsal and E2E were not re-run: the application image behaviour, nginx and web code did not change (API changes are the two new operator CLI commands and `applyHoldRegister`).

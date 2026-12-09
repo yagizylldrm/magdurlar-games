@@ -30,7 +30,7 @@ Why not just drop the account scope: a distributed attacker would then face only
 
 ### Trusted proxy
 
-`TRUST_PROXY=true` is for the compose stack only: nginx replaces `X-Forwarded-For` with the connection address after `real_ip_header CF-Connecting-IP` from the tunnel's gateway only (`NGINX_REAL_IP_FROM`). Anything else that can reach the API container can forge the header, which is why the API is on the `edge` network only for nginx. With `TRUST_PROXY=false` a forged header is ignored (tested). The tunnel gateway value must be checked on Nitro (OPERATOR-CHECKLIST).
+`TRUST_PROXY=true` is for the compose stack only: nginx replaces `X-Forwarded-For` with the connection address after `real_ip_header CF-Connecting-IP` from the tunnel's gateway only (`NGINX_REAL_IP_FROM`). Anything else that can reach the API container can forge the header, which is why the API is on the `edge` network only for nginx. With `TRUST_PROXY=false` a forged header is ignored (tested). The tunnel gateway value must be checked on the production host (OPERATOR-CHECKLIST).
 
 ### Reauthentication (sensitive actions)
 

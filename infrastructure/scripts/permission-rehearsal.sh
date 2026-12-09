@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rehearses the Nitro permission model in an isolated, throwaway Linux container (Debian): a root-owned versioned
+# Rehearses the production host permission model in an isolated, throwaway Linux container (Debian): a root-owned versioned
 # install of this working tree, an unprivileged operator (uid 1000, not in any docker group), tamper detection,
 # group-readable backup output, and the systemd unit files checked with systemd-analyze. Nothing on the host is
 # touched; the container is removed at the end. Needs Docker and network (apt) once per run.

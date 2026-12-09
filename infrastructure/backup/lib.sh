@@ -80,8 +80,8 @@ require_backup_dir() {
   if [[ -n "${BACKUP_GROUP:-}" ]]; then getent group "$BACKUP_GROUP" >/dev/null 2>&1 || die "BACKUP_GROUP $BACKUP_GROUP is not a group on this host" 2; fi
   if [[ "$(id -u)" == 0 ]]; then
     # root writes here: a directory an unprivileged user can write to would let them plant symlinks that root follows.
-    [[ -d "$BACKUP_DIR" && ! -L "$BACKUP_DIR" ]] || die "BACKUP_DIR must be an existing directory, not a symlink (create it root-owned: docs/phase6/NITRO-INSTALL.md)" 2
-    [[ "$(owner_of "$BACKUP_DIR")" == 0 ]] || die "BACKUP_DIR must be owned by root when run as root (an operator-owned directory lets that user redirect root's writes); see docs/phase6/NITRO-INSTALL.md" 2
+    [[ -d "$BACKUP_DIR" && ! -L "$BACKUP_DIR" ]] || die "BACKUP_DIR must be an existing directory, not a symlink (create it root-owned: docs/phase6/PRODUCTION-INSTALL.md)" 2
+    [[ "$(owner_of "$BACKUP_DIR")" == 0 ]] || die "BACKUP_DIR must be owned by root when run as root (an operator-owned directory lets that user redirect root's writes); see docs/phase6/PRODUCTION-INSTALL.md" 2
     case "$(mode_of "$BACKUP_DIR")" in *[2367][0-7] | *[0-7][2367]) die "BACKUP_DIR is writable by group or others" 2 ;; esac
   else
     (umask 077 && mkdir -p "$BACKUP_DIR")

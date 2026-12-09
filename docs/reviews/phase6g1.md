@@ -1,6 +1,6 @@
 # Phase 6G.1: final release verification
 
-Date: 2026-12-09. Branch `feat/phase6-privacy-compliance`, product revision `84dc221` (production base `dd47a9c`). This was a verification task: **no product code changed**; this commit adds documentation only. Nothing was deployed, merged, tagged or run on Nitro; no timer, systemd unit, Cloudflare or Kopia setting was touched. This is an engineering verification, not a legal or compliance approval.
+Date: 2026-12-09. Branch `feat/phase6-privacy-compliance`, product revision `84dc221` (production base `dd47a9c`). This was a verification task: **no product code changed**; this commit adds documentation only. Nothing was deployed, merged, tagged or run on the production host; no timer, systemd unit, Cloudflare or Kopia setting was touched. This is an engineering verification, not a legal or compliance approval.
 
 ## 1. Repository audit
 
@@ -47,7 +47,7 @@ These are the **known Firefox axe crashes** recorded in `phase6c.md`, `phase6d.m
 
 ### What was not verified
 
-Real systemd, real Docker on Nitro, CachyOS, a production-sized dataset, a Kopia or R2 restore, Safari with the "all controls" Tab setting, the Nitro Cloudflare Tunnel, and mail delivery to the privacy mailbox.
+Real systemd, real Docker on the production host, the production host's Linux distribution, a production-sized dataset, a Kopia or R2 restore, Safari with the "all controls" Tab setting, the production host Cloudflare Tunnel, and mail delivery to the privacy mailbox.
 
 ## 2a. GitHub CI findings and fixes (test-only)
 
@@ -60,13 +60,13 @@ Real systemd, real Docker on Nitro, CachyOS, a production-sized dataset, a Kopia
 
 ## 3. Release preparation
 
-- `docs/phase6/NITRO-DEPLOYMENT.md`: one sequential operator procedure (pre-checks, log preservation, protected backups, release identification, root-owned installation and tarball verification, `stack.env` and trusted Compose, ledger key generation without printing, offline key backup, edge-gateway check, migration, deployment, post-deployment and privacy checks, direct confirmation that registration is rejected, manual backup and snapshot, real-Docker sandbox check through systemd before any timer, timer activation, rollback with code rollback and database restoration distinguished). Every command was compared with `magdurlar-release`, the backup scripts, `ledger-cli.ts`, `compose.yaml` and the API routes. One ordering defect was found and fixed while checking: the first draft ran `verify` before the environment files existed.
+- `docs/phase6/PRODUCTION-DEPLOYMENT.md`: one sequential operator procedure (pre-checks, log preservation, protected backups, release identification, root-owned installation and tarball verification, `stack.env` and trusted Compose, ledger key generation without printing, offline key backup, edge-gateway check, migration, deployment, post-deployment and privacy checks, direct confirmation that registration is rejected, manual backup and snapshot, real-Docker sandbox check through systemd before any timer, timer activation, rollback with code rollback and database restoration distinguished). Every command was compared with `magdurlar-release`, the backup scripts, `ledger-cli.ts`, `compose.yaml` and the API routes. One ordering defect was found and fixed while checking: the first draft ran `verify` before the environment files existed.
 - `docs/phase6/RESTRICTED-RELEASE.md`: suitability of each user-facing item for the restricted deployment, the owner decisions D-1 (account deletion without independent journal durability), D-2 (privacy mailbox) and D-3 (operator identity), and the restricted-deployment and global-launch blockers.
 - Rollback never restores the database to fix an application fault; code rollback leaves deleted accounts deleted and holds in place; a database restore goes through `restore.sh` with the independent hold register.
 
 ## 4. Remaining blockers
 
-Restricted deployment: no existing off-host copy of the application's data; D-1 recorded; D-2 checked; the unit sandbox proven against real Docker before any timer; the offline key copy. Global launch: independent off-host deletion-journal durability and freshness; hold register operations; operator legal identities and postal contact; joint-controller arrangements; privacy mailbox as an operated channel; approval of the legal policies; Cloudflare and R2 transfer assessments; Turkish and international obligations; backup retention approval; actual Nitro systemd verification. None is resolved here; no launch flag was set.
+Restricted deployment: no existing off-host copy of the application's data; D-1 recorded; D-2 checked; the unit sandbox proven against real Docker before any timer; the offline key copy. Global launch: independent off-host deletion-journal durability and freshness; hold register operations; operator legal identities and postal contact; joint-controller arrangements; privacy mailbox as an operated channel; approval of the legal policies; Cloudflare and R2 transfer assessments; Turkish and international obligations; backup retention approval; actual the production host systemd verification. None is resolved here; no launch flag was set.
 
 ## 5. Difference between tested and final code
 

@@ -78,7 +78,7 @@ Contacts, the notification forms, and who decides are owner inputs (O-1, O-2, O-
 | Rate limits on new privacy routes; per-user `KeyedQueue` serialization                                            | Abuse and races                                  | 6C            |
 | Admin access: named accounts, SSH keys only, MFA on Cloudflare and hosting accounts, access list in a private doc | Accountability (KVKK Art. 12, GDPR Art. 32)      | 6F            |
 | No production data in development, CI or screenshots                                                              | Already the practice; write it down              | 6F            |
-| Encrypted disk on the production host (owner to confirm)                                                          | Physical theft of "Nitro"                        | 6F            |
+| Encrypted disk on the production host (owner to confirm)                                                          | Physical theft of the production host            | 6F            |
 | Database least privilege: app role without `DROP`/superuser; separate migration role                              | Limit blast radius                               | 6F (optional) |
 
 ## 7. Data minimisation decisions to take

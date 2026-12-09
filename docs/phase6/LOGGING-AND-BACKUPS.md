@@ -1,6 +1,6 @@
 # Logging and backups
 
-Status after Phase 6F.1: **implemented in the repository, not deployed and not applied on Nitro.** This file covers
+Status after Phase 6F.1: **implemented in the repository, not deployed and not applied on the production host.** This file covers
 logging; backups are in `BACKUP-RUNBOOK.md`.
 
 ## What each log holds now
@@ -29,7 +29,7 @@ call (28 sites) found only error objects, ids and event names.
   Whether 5651 applies to this site, which fields, how long and who may read them is **open (question L-8)**. Until it
   is answered:
   - nginx's rotation is **not** enabled (`compose.logging.yaml` is an opt-in file, not used by default);
-  - nothing is shortened or deleted, and historical logs on Nitro are not touched;
+  - nothing is shortened or deleted, and historical logs on the production host are not touched;
   - if the answer is "yes", copy the access log to its own protected store (owner-only directory, append-only if the
     filesystem supports it, integrity-protected, access limited to named operators) before enabling any rotation.
     Do not ship it to a third party.

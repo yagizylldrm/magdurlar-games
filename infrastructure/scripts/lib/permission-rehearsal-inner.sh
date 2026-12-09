@@ -15,14 +15,16 @@ COMMIT=$(cat "$SRC/commit")
 SHA=$(sha256sum "$SRC/release.tar.gz" | awk '{print $1}')
 
 echo "== host model: operator uid 1000 (no docker group), another user, root-owned locations"
-groupadd -g 1000 yagizylldrm; useradd -u 1000 -g 1000 -m yagizylldrm
+groupadd -g 1000 opuser; useradd -u 1000 -g 1000 -m opuser
 groupadd docker; useradd -u 1001 -m intruder
 mkdir -p /opt/magdurlar-ops /etc/magdurlar-games /srv/backups/magdurlar /var/lib/magdurlar-ops /srv/magdurlar-games
-chmod 755 /opt/magdurlar-ops; chown root:yagizylldrm /etc/magdurlar-games; chmod 750 /etc/magdurlar-games
-chown root:yagizylldrm /srv/backups/magdurlar; chmod 2750 /srv/backups/magdurlar
+chmod 755 /opt/magdurlar-ops; chown root:opuser /etc/magdurlar-games; chmod 750 /etc/magdurlar-games
+chown root:opuser /srv/backups/magdurlar; chmod 2750 /srv/backups/magdurlar
 chmod 700 /var/lib/magdurlar-ops
-chown -R yagizylldrm:yagizylldrm /srv/magdurlar-games   # the operator-writable checkout
+chown -R opuser:opuser /srv/magdurlar-games   # the operator-writable checkout
 install -m 0644 -o root -g root "$SRC/backup.env.example" /etc/magdurlar-games/backup.env
+# The example ships a placeholder group; the documented procedure replaces it with the operator's group.
+sed -i 's/^BACKUP_GROUP=.*/BACKUP_GROUP=opuser/' /etc/magdurlar-games/backup.env
 printf 'POSTGRES_PASSWORD=not-a-real-secret\n' >/etc/magdurlar-games/stack.env; chown root:root /etc/magdurlar-games/stack.env; chmod 600 /etc/magdurlar-games/stack.env
 
 # A stub docker: just enough of `compose ps/exec/run` for ledger-snapshot.sh. root-owned, like the real one.
@@ -67,7 +69,7 @@ expect "operator cannot replace the installer" "$(succeeds as_op sh -c "echo x >
 expect "operator cannot read the secret environment file" "$(succeeds as_op cat /etc/magdurlar-games/stack.env)" no
 expect "other users cannot read it either" "$(succeeds as_other cat /etc/magdurlar-games/stack.env)" no
 expect "operator can read the non-secret paths file" "$(succeeds as_op cat /etc/magdurlar-games/backup.env)" yes
-expect "operator cannot use the docker socket group" "$(id -nG yagizylldrm | grep -c docker | tr -d ' ')" 0
+expect "operator cannot use the docker socket group" "$(id -nG opuser | grep -c docker | tr -d ' ')" 0
 
 echo "== tampering is detected before root runs anything"
 cp "$R/infrastructure/backup/lib.sh" /tmp/lib.sh.orig
@@ -78,13 +80,13 @@ expect "restoring the file makes verify pass again" "$(succeeds magdurlar-releas
 touch "$R/extra.sh"; expect "an added file fails verify" "$(succeeds magdurlar-release verify)" no; rm "$R/extra.sh"
 ln -s /etc/passwd "$R/link"; expect "a symlink inside the release fails verify" "$(succeeds magdurlar-release verify)" no; rm "$R/link"
 chmod g+w "$R/compose.yaml"; expect "a group-writable file fails verify" "$(succeeds magdurlar-release verify)" no; chmod 644 "$R/compose.yaml"
-chown yagizylldrm "$R/infrastructure"; expect "an operator-owned directory fails verify" "$(succeeds magdurlar-release verify)" no; chown root "$R/infrastructure"
+chown opuser "$R/infrastructure"; expect "an operator-owned directory fails verify" "$(succeeds magdurlar-release verify)" no; chown root "$R/infrastructure"
 cp /etc/systemd/system/magdurlar-backup.service /tmp/unit.orig; echo '# x' >>/etc/systemd/system/magdurlar-backup.service
 expect "a changed installed unit fails verify" "$(succeeds magdurlar-release verify)" no; cp /tmp/unit.orig /etc/systemd/system/magdurlar-backup.service
-install -m 755 -o yagizylldrm /dev/null /usr/local/bin/curl; expect "a program the scripts use that the operator can write fails verify" "$(succeeds magdurlar-release verify)" no; rm /usr/local/bin/curl
+install -m 755 -o opuser /dev/null /usr/local/bin/curl; expect "a program the scripts use that the operator can write fails verify" "$(succeeds magdurlar-release verify)" no; rm /usr/local/bin/curl
 chmod 644 /etc/magdurlar-games/stack.env; expect "a world-readable secret file fails verify" "$(succeeds magdurlar-release verify)" no; chmod 600 /etc/magdurlar-games/stack.env
-chown yagizylldrm /etc/magdurlar-games/backup.env; expect "an operator-owned env file fails verify" "$(succeeds magdurlar-release verify)" no; chown root /etc/magdurlar-games/backup.env
-chown yagizylldrm /srv/backups/magdurlar; expect "an operator-owned backup directory fails verify" "$(succeeds magdurlar-release verify)" no; chown root /srv/backups/magdurlar
+chown opuser /etc/magdurlar-games/backup.env; expect "an operator-owned env file fails verify" "$(succeeds magdurlar-release verify)" no; chown root /etc/magdurlar-games/backup.env
+chown opuser /srv/backups/magdurlar; expect "an operator-owned backup directory fails verify" "$(succeeds magdurlar-release verify)" no; chown root /srv/backups/magdurlar
 expect "verify passes after every repair" "$(succeeds magdurlar-release verify)" yes
 
 echo "== backup output: readable by the operator group, nothing else; lock and state stay private"
@@ -96,9 +98,9 @@ setpriv --bounding-set "$CAPS" --inh-caps -all bash /opt/magdurlar-ops/current/i
 tail -3 /tmp/snap.out | sed 's/^/      /'
 OUT=/srv/backups/magdurlar/ledger
 expect "ledger directory mode" "$(stat -c %a "$OUT")" 2750
-expect "ledger directory group" "$(stat -c %G "$OUT")" yagizylldrm
-for f in "$OUT"/ledger-2*.json "$OUT"/journal-2*.jsonl "$OUT/status.json"; do expect "$(basename "$f") is 640 group yagizylldrm" "$(stat -c '%a %G' "$f")" "640 yagizylldrm"; done
-expect "the backup directory itself is 2750 root:yagizylldrm" "$(stat -c '%a %U:%G' /srv/backups/magdurlar)" "2750 root:yagizylldrm"
+expect "ledger directory group" "$(stat -c %G "$OUT")" opuser
+for f in "$OUT"/ledger-2*.json "$OUT"/journal-2*.jsonl "$OUT/status.json"; do expect "$(basename "$f") is 640 group opuser" "$(stat -c '%a %G' "$f")" "640 opuser"; done
+expect "the backup directory itself is 2750 root:opuser" "$(stat -c '%a %U:%G' /srv/backups/magdurlar)" "2750 root:opuser"
 expect "operator can read the snapshot (unprivileged Kopia can)" "$(succeeds as_op cat "$OUT/ledger-latest.json")" yes
 expect "operator can list the directory" "$(succeeds as_op ls "$OUT")" yes
 expect "operator cannot write into the backup directory" "$(succeeds as_op touch "$OUT/x")" no
@@ -117,14 +119,14 @@ rm -rf /srv/backups/magdurlar/ledger
 echo "== running a script by hand through the verified wrapper"
 rm -rf /srv/backups/magdurlar/ledger
 magdurlar-release run ledger-snapshot.sh >/tmp/run.out 2>&1; expect "magdurlar-release run ledger-snapshot.sh works" "$?" 0
-expect "and produces group-readable output" "$(stat -L -c '%a %G' "$OUT/ledger-latest.json")" "640 yagizylldrm"
+expect "and produces group-readable output" "$(stat -L -c '%a %G' "$OUT/ledger-latest.json")" "640 opuser"
 expect "a path is refused" "$(succeeds magdurlar-release run ../../bin/sh)" no
 expect "lib.sh cannot be run" "$(succeeds magdurlar-release run lib.sh)" no
 expect "an unknown script is refused" "$(succeeds magdurlar-release run nothing.sh)" no
 rm -rf /srv/backups/magdurlar/ledger
 
 echo "== root refuses an operator-owned or group-writable backup directory (no symlink planting)"
-chown yagizylldrm /srv/backups/magdurlar
+chown opuser /srv/backups/magdurlar
 out=$(bash /opt/magdurlar-ops/current/infrastructure/backup/ledger-snapshot.sh 2>&1); rc=$?
 expect "ledger-snapshot refuses an operator-owned BACKUP_DIR" "$rc" 2
 case "$out" in *"owned by root"*) ok "the message says why" ;; *) bad "unexpected message: $out" ;; esac

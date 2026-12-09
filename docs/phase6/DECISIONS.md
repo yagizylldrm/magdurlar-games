@@ -19,16 +19,16 @@ Product decisions approved by the owner on 2026-12-08. They are product policy *
 
 Recorded as given; not legal certification.
 
-| ID    | Statement or decision                                                                                                | Verification state                                     |
-| ----- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| P6-11 | `privacy@magdurlar.dev` was created by the operator                                                                  | End-to-end mail delivery not yet verified              |
-| P6-12 | Registration on production was set to closed by the operator                                                         | Runtime config and direct rejection not verified by us |
-| P6-13 | 1 h expired-session cleanup, 24 h closed-room and 7 day raw-event retention are accepted as product-policy proposals | Legal review open                                      |
-| P6-14 | 12 month history and 24 month inactive-account retention remain accepted                                             | Legal review open                                      |
-| P6-15 | Destructive automatic retention stays disabled pending legal and operational approval                                | —                                                      |
-| P6-16 | Legal-hold scope is unresolved                                                                                       | —                                                      |
-| P6-17 | Account deletion uses the existing leave and game-termination rules                                                  | Implemented in 6C                                      |
-| P6-18 | No identity documents, mandatory email, analytics, advertising or tracking                                           | —                                                      |
+| ID    | Statement or decision                                                                                                | Verification state                                       |
+| ----- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| P6-11 | `privacy@magdurlar.dev` was created by the operator                                                                  | Verified by the owner (D-2, 2026-12-09); owner statement |
+| P6-12 | Registration on production was set to closed by the operator                                                         | Runtime config and direct rejection not verified by us   |
+| P6-13 | 1 h expired-session cleanup, 24 h closed-room and 7 day raw-event retention are accepted as product-policy proposals | Legal review open                                        |
+| P6-14 | 12 month history and 24 month inactive-account retention remain accepted                                             | Legal review open                                        |
+| P6-15 | Destructive automatic retention stays disabled pending legal and operational approval                                | —                                                        |
+| P6-16 | Legal-hold scope is unresolved                                                                                       | —                                                        |
+| P6-17 | Account deletion uses the existing leave and game-termination rules                                                  | Implemented in 6C                                        |
+| P6-18 | No identity documents, mandatory email, analytics, advertising or tracking                                           | —                                                        |
 
 ## Still unresolved (launch blockers)
 
@@ -109,6 +109,17 @@ Operational note (6D): `GLOBAL_RATE_LIMIT_MAX` (default 300 requests per minute 
 
 ## D-6F2 — Root-owned operational installation for a root-only Docker host (2026-12-09)
 
-**Decision (engineering, repository only):** on Nitro, where only root may use Docker, the backup/ledger/status units run as root from a root-owned, versioned, hash-verified release under `/opt/magdurlar-ops`, with root-owned environment files and a root-owned, group-readable (`2750`) backup directory. No `docker` group membership, no service account, no passwordless sudo, no execution from the operator-writable checkout. Legal holds from the operator's own register are applied before any erasure in a restore (`restore.sh` requires `--holds-register` or an explicit `--no-holds-register`).
+**Decision (engineering, repository only):** on the production host, where only root may use Docker, the backup/ledger/status units run as root from a root-owned, versioned, hash-verified release under `/opt/magdurlar-ops`, with root-owned environment files and a root-owned, group-readable (`2750`) backup directory. No `docker` group membership, no service account, no passwordless sudo, no execution from the operator-writable checkout. Legal holds from the operator's own register are applied before any erasure in a restore (`restore.sh` requires `--holds-register` or an explicit `--no-holds-register`).
 **Not decided:** Kopia/R2 upload (stays disabled, L-22 to L-26); closing the off-host journal durability gap (needs a mechanism and a legal decision).
-**Why:** Docker access is root-equivalent, so root must not run anything unprivileged users can change. See `NITRO-INSTALL.md`.
+**Why:** Docker access is root-equivalent, so root must not run anything unprivileged users can change. See `PRODUCTION-INSTALL.md`.
+
+## D-6G2: Owner decisions before deployment (2026-12-09, recorded in 6G.2)
+
+Recorded from the owner's statement; not independently verified by engineering.
+
+| Id  | Decision                                                                                                                                                  | Effect                                                                                                                                                                                                                                                                                      |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-1 | **Wait for independent off-host deletion-journal durability before deployment.** Self-service account deletion is not offered on a deployment without it. | Independent journal durability is a **restricted-deployment blocker**: Phase 6 is not deployed until a mechanism exists and its legal basis is decided. Nothing in the repository provides it; periodic local snapshots do not (BACKUP-RUNBOOK).                                            |
+| D-2 | The owner verified delivery to and reply from the privacy mailbox.                                                                                        | Owner statement only; the repository cannot check it. Mailbox verification is no longer a pre-deployment step, but it stays a launch item as an operated, monitored channel.                                                                                                                |
+| D-3 | The legal documents remain **unapproved drafts**.                                                                                                         | No approval flag or text change. Registration stays closed.                                                                                                                                                                                                                                 |
+| D-4 | Remove unnecessary infrastructure-specific information from the public documentation.                                                                     | Done in 6G.2: host nickname, distribution, operator account and group names, Docker version replaced by placeholders or generic wording. Generic paths, configuration and commands are kept. Git history is not rewritten; earlier published commits may still contain the removed details. |

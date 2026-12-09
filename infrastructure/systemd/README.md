@@ -1,6 +1,6 @@
-# systemd units for Nitro
+# systemd units for the production host
 
-Written for a host where **only root may use Docker** (no `docker` group membership for anyone, no new service account, no passwordless sudo). **Nothing here is installed or enabled by the repository.** The procedure, ownership table, update and integrity steps and the limitations are in `docs/phase6/NITRO-INSTALL.md`; read that first.
+Written for a host where **only root may use Docker** (no `docker` group membership for anyone, no new service account, no passwordless sudo). **Nothing here is installed or enabled by the repository.** The procedure, ownership table, update and integrity steps and the limitations are in `docs/phase6/PRODUCTION-INSTALL.md`; read that first.
 
 | Unit                        | Runs (from the root-owned release)      | When             |
 | --------------------------- | --------------------------------------- | ---------------- |

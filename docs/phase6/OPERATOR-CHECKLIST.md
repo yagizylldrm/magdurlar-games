@@ -1,7 +1,7 @@
-# Operator checklist (for the 6F.2 checkpoint on Nitro)
+# Operator checklist (for the 6F.2 checkpoint on the production host)
 
-The single sequential deployment procedure is `NITRO-DEPLOYMENT.md`; the restricted-release decisions are in `RESTRICTED-RELEASE.md`. Installation of the timers and backup tooling is a separate, root-owned procedure: `NITRO-INSTALL.md` (not read-only; read it first). Everything below is **read-only**, fish-compatible and safe to paste. None of it changes Docker, systemd, Kopia, R2 or
-Cloudflare. Run it on Nitro, copy the output into the 6F.2 notes, and redact anything that looks like a secret
+**Deployment is on hold (owner decision D-1: waiting for independent off-host deletion-journal durability).** The single sequential deployment procedure is `PRODUCTION-DEPLOYMENT.md`; the restricted-release decisions are in `RESTRICTED-RELEASE.md`. Installation of the timers and backup tooling is a separate, root-owned procedure: `PRODUCTION-INSTALL.md` (not read-only; read it first). Everything below is **read-only**, fish-compatible and safe to paste. None of it changes Docker, systemd, Kopia, R2 or
+Cloudflare. Run it on the production host, copy the output into the 6F.2 notes, and redact anything that looks like a secret
 first (these commands print none by design; check anyway).
 
 ## A. Where things are
@@ -48,12 +48,12 @@ systemctl list-unit-files | grep -iE 'kopia|backup|magdurlar'
 systemctl --failed
 ```
 
-## E. Monitoring (Beszel) and Cloudflare Tunnel
+## E. Monitoring agent and Cloudflare Tunnel
 
 ```fish
-systemctl status beszel-agent --no-pager 2>&1 | head -10
-docker ps --format '{{.Names}} {{.Image}}' | grep -iE 'beszel|cloudflared'
-ss -ltnp 2>/dev/null | grep -E ':8110|:45876'
+systemctl status <monitoring-agent-unit> --no-pager 2>&1 | head -10   # your monitoring agent, if any
+docker ps --format '{{.Names}} {{.Image}}' | grep -iE '<monitoring-agent>|cloudflared'
+ss -ltnp 2>/dev/null | grep -E ':8110'
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8110/api/health/ready
 curl -sS http://127.0.0.1:8110/api/config
 ```

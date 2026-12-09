@@ -1,7 +1,7 @@
 # Backup, restore and deletion-ledger runbook
 
 Engineering procedure for the Docker Compose deployment (`/srv/magdurlar-games`, project `magdurlar`). **Rehearsed
-only on isolated stacks built from this repository; nothing was run on Nitro or against production.** Not legal
+only on isolated stacks built from this repository; nothing was run on the production host or against production.** Not legal
 advice and not a compliance certification.
 
 ## 1. The problem this design solves
@@ -72,7 +72,7 @@ infrastructure/backup/rehearse-restore.sh $BACKUP_DIR/backup-20261210T023000Z \
     --ledger $BACKUP_DIR/ledger/ledger-latest.json --journal $BACKUP_DIR/ledger/journal-latest.jsonl
 ```
 
-Then, for the real restore (destructive: the live database is dropped; a safety dump is taken first when readable). On Nitro, where only root may use Docker, run it through the verified wrapper: `sudo magdurlar-release run restore.sh <same arguments>` (NITRO-INSTALL.md). Either `--holds-register FILE` (your independently recorded current legal holds, see below) or `--no-holds-register` (you state there are none) is **required**; the script refuses to start without one:
+Then, for the real restore (destructive: the live database is dropped; a safety dump is taken first when readable). On the production host, where only root may use Docker, run it through the verified wrapper: `sudo magdurlar-release run restore.sh <same arguments>` (PRODUCTION-INSTALL.md). Either `--holds-register FILE` (your independently recorded current legal holds, see below) or `--no-holds-register` (you state there are none) is **required**; the script refuses to start without one:
 
 ```fish
 infrastructure/backup/restore.sh $BACKUP_DIR/backup-20261210T023000Z --confirm-replace-database \
@@ -145,7 +145,7 @@ The deletion record exists to outlive the database, so it is only as durable as 
 
 Taking a snapshot every 15 minutes **does not make the journal durable**: it only writes a copy onto the same machine, and the copy ends at the moment it was taken.
 
-- **Nothing leaves Nitro yet.** Kopia/R2 upload of this directory is disabled pending legal approval (L-22 to L-26). Until some off-host copy exists, the backup directory, the snapshots and the live journal share one disk and one failure: losing the host loses every deletion record.
+- **Nothing leaves the production host yet.** Kopia/R2 upload of this directory is disabled pending legal approval (L-22 to L-26). Until some off-host copy exists, the backup directory, the snapshots and the live journal share one disk and one failure: losing the host loses every deletion record.
 - **Even with an off-host copy there is a window.** A deletion made after the last copy that left the host exists only on the host. If the host and its disk are lost in that window, the person is restored by the next restore from an older copy, and only the request register can say who to erase again. The window is the interval of the **off-host** copy (not of the local snapshot) plus the time it takes to upload.
 - **A copy that stopped updating still verifies.** An off-host journal is valid at any earlier end; you notice staleness only by checking its newest heartbeat (`verify-journal`), not by its presence.
 - **Closing it needs a decision and a mechanism this repository does not contain:** a second location or processor that receives each deletion record soon after it is made (before the user is told it succeeded), which has data-protection consequences (a recipient of pseudonymous identifiers, a possible transfer) and is a legal question. Until then, treat "deletion survives host loss" as **not guaranteed**, and keep the data-subject request register as the second source.
@@ -194,13 +194,13 @@ A restored database is, by construction, **older than the world**: it contains a
 ## 6. Scheduling (examples, not installed)
 
 `infrastructure/systemd/` has services and timers for the backup (daily 02:30), ledger snapshot (every 15 minutes) and
-status check (every 5 minutes). They run as **root** from a **root-owned, versioned installation** (not from the Git checkout), because Docker is root-only on Nitro: see NITRO-INSTALL.md for the installation, integrity checks and the security assumptions. Install and enable them yourself.
+status check (every 5 minutes). They run as **root** from a **root-owned, versioned installation** (not from the Git checkout), because Docker is root-only on the production host: see PRODUCTION-INSTALL.md for the installation, integrity checks and the security assumptions. Install and enable them yourself.
 
 ## 7. Offsite copies and Kopia
 
-Facts: Nitro already runs Kopia to Cloudflare R2 as the operator user; whether this application is in those snapshots is **unverified** (OPERATOR-CHECKLIST has the read-only commands). **No Kopia, R2 or other upload of this application's data is configured by this repository, and none should be enabled until the legal questions are answered (L-22 to L-26: backup retention, transfer abroad, recipients).**
+Facts: the production host already runs Kopia to Cloudflare R2 as the operator user; whether this application is in those snapshots is **unverified** (OPERATOR-CHECKLIST has the read-only commands). **No Kopia, R2 or other upload of this application's data is configured by this repository, and none should be enabled until the legal questions are answered (L-22 to L-26: backup retention, transfer abroad, recipients).**
 
-The permission model is built for it, so enabling it later needs no change of privileges: root-run units write `BACKUP_DIR` (root-owned, group `yagizylldrm`, `2750`, files `640`), and a Kopia snapshot running as the **unprivileged** operator user reads it through the group. The operator can read and copy but cannot modify or delete a backup, and unrelated users see nothing (NITRO-INSTALL.md).
+The permission model is built for it, so enabling it later needs no change of privileges: root-run units write `BACKUP_DIR` (root-owned, the operator group, `2750`, files `640`), and a Kopia snapshot running as the **unprivileged** operator user reads it through the group. The operator can read and copy but cannot modify or delete a backup, and unrelated users see nothing (PRODUCTION-INSTALL.md).
 
 Proposal, to decide with the owner once legal has answered:
 

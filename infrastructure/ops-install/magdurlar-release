@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # magdurlar-release: root-owned, versioned installation of the operational tooling (backup scripts, compose
-# definitions, systemd units) for a host where only root may use Docker. docs/phase6/NITRO-INSTALL.md
+# definitions, systemd units) for a host where only root may use Docker. docs/phase6/PRODUCTION-INSTALL.md
 #
 # This file is meant to live at /usr/local/sbin/magdurlar-release, installed by a human after reading it. It is
 # the trust anchor: it never runs code from a Git checkout and never follows links out of a release.
@@ -187,7 +187,7 @@ cmd_activate() {
   ln -sfn "$dir" "$OPS_ROOT/.current.new"
   mv -T "$OPS_ROOT/.current.new" "$OPS_ROOT/current"
   if command -v systemctl >/dev/null 2>&1 && [[ "$UNIT_DIR" == /etc/systemd/system ]]; then systemctl daemon-reload || echo "note: run systemctl daemon-reload yourself"; fi
-  okay "release $commit is active; unit files installed. Timers are NOT enabled: see docs/phase6/NITRO-INSTALL.md"
+  okay "release $commit is active; unit files installed. Timers are NOT enabled: see docs/phase6/PRODUCTION-INSTALL.md"
 }
 
 # Run one of the backup scripts by hand (restore, a one-off backup) in the same clean environment the timers use:

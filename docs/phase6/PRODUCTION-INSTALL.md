@@ -1,16 +1,16 @@
-# Nitro operational installation (root-owned, versioned)
+# Production host operational installation (root-owned, versioned)
 
-Procedure for the home server. **Written from the facts reported for Nitro; nothing here was run on Nitro.** The permission model was rehearsed in a throwaway Linux container (`infrastructure/scripts/permission-rehearsal.sh`, results in `docs/reviews/phase6f.md`), with a stand-in `docker`. Not legal advice.
+Procedure for the home server. **Written from the facts reported for the production host; nothing here was run on the production host.** The permission model was rehearsed in a throwaway Linux container (`infrastructure/scripts/permission-rehearsal.sh`, results in `docs/reviews/phase6f.md`), with a stand-in `docker`. Not legal advice.
 
 ## 1. Facts and the model they force
 
-| Fact (reported)                                                                               | Consequence                                                                                                                                       |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Docker 29.10.0; socket `root:docker` 0660; the operator (uid/gid 1000) is **not** in `docker` | Whoever can use Docker is root-equivalent. The timers therefore run as **root**; no service account is created and nobody is added to `docker`.   |
-| `/srv/magdurlar-games` is the checkout, writable by the operator                              | Root must **never execute or read definitions from it**: scripts, `compose.yaml`, nginx template, environment.                                    |
-| `/srv/backups/magdurlar` is `yagizylldrm:yagizylldrm` 0700                                    | Root must not write into a directory an unprivileged user owns (they could plant symlinks that root follows). It becomes `root:yagizylldrm` 2750. |
-| `/etc/magdurlar-games` is `root:yagizylldrm` 0750                                             | Good: the operator can read, not write. Environment files inside are root-owned.                                                                  |
-| Kopia runs as `yagizylldrm`; privileged preparation is separate from snapshots                | Root writes backups group-readable for `yagizylldrm`; the unprivileged Kopia run (disabled for now) reads them.                                   |
+| Fact (reported)                                                                                        | Consequence                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a current Docker Engine; socket `root:docker` 0660; the operator (uid/gid 1000) is **not** in `docker` | Whoever can use Docker is root-equivalent. The timers therefore run as **root**; no service account is created and nobody is added to `docker`.        |
+| `/srv/magdurlar-games` is the checkout, writable by the operator                                       | Root must **never execute or read definitions from it**: scripts, `compose.yaml`, nginx template, environment.                                         |
+| `/srv/backups/magdurlar` is `<operator>:<operator-group>` 0700                                         | Root must not write into a directory an unprivileged user owns (they could plant symlinks that root follows). It becomes `root:<operator-group>` 2750. |
+| `/etc/magdurlar-games` is `root:<operator-group>` 0750                                                 | Good: the operator can read, not write. Environment files inside are root-owned.                                                                       |
+| Kopia runs as the operator user; privileged preparation is separate from snapshots                     | Root writes backups group-readable for the operator group; the unprivileged Kopia run (disabled for now) reads them.                                   |
 
 Security assumptions (the limits are in §8):
 
@@ -26,11 +26,11 @@ Security assumptions (the limits are in §8):
 | `/opt/magdurlar-ops/`                            | root:root             | 0755                       |                                                                                        |
 | `/opt/magdurlar-ops/releases/<40-hex commit>/`   | root:root (all files) | dirs 0755, files 0644/0755 | one immutable release: `compose.yaml`, `infrastructure/`, `MANIFEST.sha256`, `RELEASE` |
 | `/opt/magdurlar-ops/current`                     | root:root symlink     |                            | the active release                                                                     |
-| `/etc/magdurlar-games/`                          | root:yagizylldrm      | 0750                       | existing                                                                               |
-| `/etc/magdurlar-games/backup.env`                | root:yagizylldrm      | 0640                       | paths and flags only, no secrets                                                       |
+| `/etc/magdurlar-games/`                          | root:<operator-group> | 0750                       | existing                                                                               |
+| `/etc/magdurlar-games/backup.env`                | root:<operator-group> | 0640                       | paths and flags only, no secrets                                                       |
 | `/etc/magdurlar-games/stack.env`                 | root:root             | 0600                       | root-owned copy of the production `.env` (secrets)                                     |
 | `/etc/systemd/system/magdurlar-*.service/.timer` | root:root             | 0644                       | copied from the active release by `activate`                                           |
-| `/srv/backups/magdurlar/`                        | root:yagizylldrm      | **2750** (setgid)          | backups; files 0640, group `yagizylldrm`                                               |
+| `/srv/backups/magdurlar/`                        | root:<operator-group> | **2750** (setgid)          | backups; files 0640, the operator group                                                |
 | `/var/lib/magdurlar-ops/`                        | root:root             | 0700                       | the backup lock and `ops-status` state (kept out of the readable backup tree)          |
 
 ## 3. One-time installation
@@ -65,9 +65,11 @@ sudo magdurlar-release install ~/mg-release/release.tar.gz --commit $COMMIT --sh
 Environment files (from the root-owned release, not from the checkout):
 
 ```fish
-sudo install -m 0640 -o root -g yagizylldrm /opt/magdurlar-ops/releases/$COMMIT/infrastructure/systemd/backup.env.example /etc/magdurlar-games/backup.env
+set -g OPGROUP (id -gn)      # the operator group that may READ backups; check it: echo $OPGROUP
+sudo install -m 0640 -o root -g $OPGROUP /opt/magdurlar-ops/releases/$COMMIT/infrastructure/systemd/backup.env.example /etc/magdurlar-games/backup.env
+sudo sed -i "s/^BACKUP_GROUP=.*/BACKUP_GROUP=$OPGROUP/" /etc/magdurlar-games/backup.env
 sudo install -m 0600 -o root -g root /srv/magdurlar-games/.env /etc/magdurlar-games/stack.env
-sudoedit /etc/magdurlar-games/backup.env     # check every path; BACKUP_GROUP must be your group
+sudoedit /etc/magdurlar-games/backup.env     # check every path; BACKUP_GROUP must be your group (set above)
 ```
 
 `stack.env` is a **copy** of the production `.env`. Keep them identical: after any `.env` change, copy it again the same way, and deploy from the root-owned release (`docker compose -p magdurlar --project-directory /opt/magdurlar-ops/current --env-file /etc/magdurlar-games/stack.env -f /opt/magdurlar-ops/current/compose.yaml ...`) so the root tools and the running stack share one definition. Root-run one-off containers (`compose run`) use the release's `compose.yaml`; a stack started from a different, older definition would differ.
@@ -81,7 +83,7 @@ ls -la /srv/backups/magdurlar
 If it is empty (or holds only things you have decided to discard), hand it to root:
 
 ```fish
-sudo chown root:yagizylldrm /srv/backups/magdurlar
+sudo chown root:$OPGROUP /srv/backups/magdurlar
 sudo chmod 2750 /srv/backups/magdurlar
 sudo install -d -m 0700 -o root -g root /var/lib/magdurlar-ops
 ```
@@ -100,7 +102,7 @@ First backup by hand, then read the result before any timer exists:
 
 ```fish
 sudo magdurlar-release run backup-run.sh
-sudo ls -la /srv/backups/magdurlar          # root:yagizylldrm 2750, files 640
+sudo ls -la /srv/backups/magdurlar          # root:<operator-group> 2750, files 640
 ls /srv/backups/magdurlar                   # as the operator: readable
 touch /srv/backups/magdurlar/x              # as the operator: must fail
 ```
@@ -120,7 +122,7 @@ systemctl list-timers 'magdurlar-*'
 - **Output location:** the scripts refuse, when run as root, a `BACKUP_DIR` that is a symlink, not root-owned, or group/other-writable.
 - **Check before every run:** each service starts with `ExecStartPre=/usr/local/sbin/magdurlar-release verify`. A failure shows in `systemctl --failed` and the journal, and nothing runs.
 - **Sandbox:** `ProtectSystem=strict`, `ReadWritePaths=` the backup directory only, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`, a four-capability bounding set (`CAP_CHOWN`, `CAP_FSETID`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`), `UMask=0027`. `systemd-analyze security` rates the backup unit about 5.7 "MEDIUM": it must talk to Docker, which is root-equivalent, so it cannot be locked down further.
-- **Backup output:** `BACKUP_GROUP` makes directories `2750` and files `0640` in group `yagizylldrm`; nobody gets write access; unrelated users get nothing. Without `BACKUP_GROUP` everything is owner-only. Secrets are not in backups; the ledger snapshot names legal-hold subjects, so the group is trusted with that.
+- **Backup output:** `BACKUP_GROUP` makes directories `2750` and files `0640` in the operator group; nobody gets write access; unrelated users get nothing. Without `BACKUP_GROUP` everything is owner-only. Secrets are not in backups; the ledger snapshot names legal-hold subjects, so the group is trusted with that.
 
 ## 5. Integrity verification
 
@@ -163,7 +165,7 @@ sudo magdurlar-release run restore.sh /srv/backups/magdurlar/backup-<UTC> --conf
 
 - Root-owned installation does not defend against root, against the operator's sudo password, or against anyone who can persuade the operator to run `sudo` on a changed file. A same-user attacker may also reuse the sudo timestamp; consider `Defaults timestamp_timeout=0` for the operator (your decision; not changed here).
 - The Compose definition in the release must match the running stack. Nothing here compares them.
-- `systemd-analyze verify` and the permission rehearsal ran on Debian in a container with a stand-in `docker`; **the units were not run by systemd, and nothing was run against real Docker, CachyOS or Nitro.** Capability sufficiency (four capabilities) was exercised through `setpriv` on the ledger snapshot only; the full backup (`pg_dump` through Docker) under that bounding set is first proven by your first manual run.
-- If your CachyOS paths differ (`/bin`, Docker plugin directories), `verify` will say so.
+- `systemd-analyze verify` and the permission rehearsal ran on Debian in a container with a stand-in `docker`; **the units were not run by systemd, and nothing was run against real Docker, the production host's Linux distribution or the production host.** Capability sufficiency (four capabilities) was exercised through `setpriv` on the ledger snapshot only; the full backup (`pg_dump` through Docker) under that bounding set is first proven by your first manual run.
+- If the production host's paths differ (`/bin`, Docker plugin directories), `verify` will say so.
 - Kopia/R2 upload is **not** configured and stays disabled pending L-22 to L-26. The off-host durability gap of the deletion journal is **open** (BACKUP-RUNBOOK §5, "The remaining off-host durability gap").
 - Registration stays closed; nothing here touches the application's launch gates.

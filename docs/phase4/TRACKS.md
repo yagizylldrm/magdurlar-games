@@ -12,7 +12,7 @@ Status: **UI-4 tracks done and integrated** (merges `78f6a67`, `4a10732`, `78428
 | C · Tile                             | `uitiles`  | `mg-uitiles`    | 55450 / 56390 / 8100    | 18200 / 18300    | 10.93.160.0/24 (dev), 10.93.164.0/24 (e2e) |
 
 - Every worktree has its own `.env` and `.env.isolation` from `bun run worktree:env <key>` (fresh random credentials, never copied), its own test database `magdurlar_<key>_test` and compose project. Subnets come from `infrastructure/scripts/lib/subnets.ts` (tracks 7–10), never Docker's default pools.
-- Heavy work (Docker builds, `bun run test:e2e`, `bun run smoke`) takes the shared lock automatically (`heavy_lock_acquire` in `infrastructure/scripts/lib/isolation.sh`, `~/.cache/magdurlar/docker-heavy.lock`). Run them one at a time and never bypass the lock. Never `docker system prune`, never touch another project, production, Nitro, Cloudflare or DNS.
+- Heavy work (Docker builds, `bun run test:e2e`, `bun run smoke`) takes the shared lock automatically (`heavy_lock_acquire` in `infrastructure/scripts/lib/isolation.sh`, `~/.cache/magdurlar/docker-heavy.lock`). Run them one at a time and never bypass the lock. Never `docker system prune`, never touch another project, production, the production host, Cloudflare or DNS.
 - Worktrees: `~/Coding_Stuff/mg-ui-cards` (`feat/phase4-ui-cards`), `~/Coding_Stuff/mg-ui-boards` (`feat/phase4-ui-boards`), `~/Coding_Stuff/mg-ui-tiles` (`feat/phase4-ui-tiles`), all created from the UI-4P0 head.
 
 ## 2. File ownership (no overlap)
