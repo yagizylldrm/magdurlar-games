@@ -6,6 +6,7 @@
  *   bun apps/api/src/privacy/ledger-cli.ts verify-journal <file|->  authenticate journal lines, no database
  *   bun apps/api/src/privacy/ledger-cli.ts import-journal <file|->   add authenticated lines the journal lacks
  *   bun apps/api/src/privacy/ledger-cli.ts check-sources <file|-> [--newer-than ISO] [--extra-checkpoint ISO] [options]
+ *   bun apps/api/src/privacy/ledger-cli.ts check-holds|apply-holds <file|->   the operator's own hold register
  *   bun apps/api/src/privacy/ledger-cli.ts status                    state for monitoring, no secrets
  *   bun apps/api/src/privacy/ledger-cli.ts mark-restore-pending <reason>
  *   bun apps/api/src/privacy/ledger-cli.ts quarantine-journal   set a damaged journal aside, keep its verified lines
@@ -29,8 +30,10 @@ import { loadEnv } from "../env.ts";
 import { createRedis } from "../infra/redis.ts";
 import { ledgerHash } from "./account-lifecycle.ts";
 import {
+  applyHoldRegister,
   assertFresh,
   exportLedger,
+  HoldRegisterSchema,
   type LedgerFile,
   LedgerFileSchema,
   replayLedger,
@@ -138,6 +141,30 @@ if (command === "verify") {
     );
   } catch (error) {
     refuse(error);
+  }
+} else if (command === "check-holds" || command === "apply-holds") {
+  // The operator's independent case register of legal holds ({"holds": [...]}), applied before any erasure.
+  const [path] = rest;
+  if (!path) usage();
+  let register: ReturnType<typeof HoldRegisterSchema.parse>;
+  try {
+    register = HoldRegisterSchema.parse(await readFileArg(path));
+  } catch (error) {
+    refuse(
+      error instanceof Error && error.name === "ZodError"
+        ? new Error("the hold register is not valid; nothing was changed")
+        : error,
+    );
+  }
+  if (command === "check-holds") {
+    console.log(JSON.stringify({ ok: true, holds: register.holds.length }));
+  } else {
+    const prisma = createPrismaClient(env.DATABASE_URL);
+    try {
+      console.log(JSON.stringify(await applyHoldRegister(prisma, register)));
+    } finally {
+      await prisma.$disconnect();
+    }
   }
 } else if (command === "check-sources") {
   // Pre-flight of a restore, before the database is replaced: are the supplied sources newer and fresh enough?

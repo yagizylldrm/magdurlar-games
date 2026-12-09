@@ -128,23 +128,32 @@ echo "== 6. destroy the database and the journal (host loss), then refuse a rest
 "${COMPOSE[@]}" run --rm --no-deps -T api rm -f /var/lib/magdurlar/ledger/deletions.jsonl
 sql_postgres() { "${COMPOSE[@]}" exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" -d postgres -c \"$1\""; }
 sql_postgres 'DROP DATABASE "recov" WITH (FORCE)' >/dev/null
-set +e; "$BK/restore.sh" "$B1" --confirm-replace-database >"$BACKUPS/refused.txt" 2>&1; CODE=$?; set -e
+set +e; "$BK/restore.sh" "$B1" --confirm-replace-database --no-holds-register >"$BACKUPS/refused.txt" 2>&1; CODE=$?; set -e
 expect "restore without newer ledger sources is refused (exit 4)" "$CODE" 4
 sql_postgres 'CREATE DATABASE "recov"' >/dev/null || true
 
-echo "== 7. restore from the backup plus off-host ledger and journal copies"
-set +e; "$BK/restore.sh" "$B1" --confirm-replace-database --ledger "$SNAP" --journal "$JOURNAL_COPY" --max-age-hours 1 >"$BACKUPS/restore-b.txt" 2>&1; CODE=$?; set -e
+echo "== 6b. a restore without any statement about the hold register is refused (exit 2)"
+set +e; "$BK/restore.sh" "$B1" --confirm-replace-database --ledger "$SNAP" >/dev/null 2>&1; CODE=$?; set -e
+expect "restore without --holds-register or --no-holds-register is refused" "$CODE" 2
+
+echo "== 7. restore from the backup plus off-host ledger and journal copies, with the independent hold register"
+newid() { bun -e 'console.log(crypto.randomUUID())'; }
+cat >"$BACKUPS/register.json" <<REG
+{"holds":[{"id":"$(newid)","subjectType":"USER","subjectId":"register-rehearsal-subject","reference":"register-only-case","createdAt":"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)","releasedAt":null}]}
+REG
+set +e; "$BK/restore.sh" "$B1" --confirm-replace-database --holds-register "$BACKUPS/register.json" --ledger "$SNAP" --journal "$JOURNAL_COPY" --max-age-hours 1 >"$BACKUPS/restore-b.txt" 2>&1; CODE=$?; set -e
 tail -5 "$BACKUPS/restore-b.txt"
 expect "restore B finished reconciled (exit 0)" "$CODE" 0
 for n in alice dave erin; do expect "$n is deleted again (restore B)" "$(exists "$n")" 0; done
 for n in bob carol; do expect "$n still exists (restore B)" "$(exists "$n")" 1; done
+expect "the register-only hold (placed after every snapshot) is applied" "$(sql "SELECT count(*) FROM legal_hold WHERE reference = 'register-only-case' AND \\\"releasedAt\\\" IS NULL")" 1
 expect "the legal hold is back" "$(sql "SELECT count(*) FROM legal_hold WHERE reference = 'rehearsal-case' AND \\\"releasedAt\\\" IS NULL")" 1
 expect "the finished game is still there" "$(sql "SELECT count(*) FROM game_session")" "$GAME_ROWS_BEFORE"
 expect "no restored session is valid" "$(sql "SELECT count(*) FROM session WHERE \\\"expiresAt\\\" > now() AT TIME ZONE 'utc'")" 0
 
 echo "== 8. restore again with the live ledger readable (deletions after the backup come from the live sources)"
 "${COMPOSE[@]}" up -d api >/dev/null
-set +e; "$BK/restore.sh" "$B1" --confirm-replace-database >"$BACKUPS/restore-a.txt" 2>&1; CODE=$?; set -e
+set +e; "$BK/restore.sh" "$B1" --confirm-replace-database --no-holds-register >"$BACKUPS/restore-a.txt" 2>&1; CODE=$?; set -e
 tail -4 "$BACKUPS/restore-a.txt"
 expect "restore A finished reconciled (exit 0)" "$CODE" 0
 for n in alice dave erin; do expect "$n is deleted again (restore A)" "$(exists "$n")" 0; done
@@ -161,6 +170,15 @@ expect "login answers 503 too" "$(settled seed login bob)" 503
 "${COMPOSE[@]}" up -d --wait api >/dev/null
 expect "after reconciliation the API serves again" "$(settled seed login bob)" 200
 expect "a deleted account cannot sign in" "$(settled seed login alice)" 401
+
+echo "== 10. a register hold protects an account the journal lists as deleted: it is NOT erased, the restore reports it (exit 3)"
+cat >"$BACKUPS/register2.json" <<REG
+{"holds":[{"id":"$(newid)","subjectType":"USER","subjectId":"$(uid erin)","reference":"register-erin","createdAt":"$(date -u +%Y-%m-%dT%H:%M:%S.000Z)","releasedAt":null}]}
+REG
+set +e; "$BK/restore.sh" "$B1" --confirm-replace-database --holds-register "$BACKUPS/register2.json" >"$BACKUPS/restore-c.txt" 2>&1; CODE=$?; set -e
+tail -3 "$BACKUPS/restore-c.txt"
+expect "restore with a register hold on a listed account exits 3 (held, not erased)" "$CODE" 3
+expect "erin still exists because the register held her before any erasure" "$(exists erin)" 1
 
 echo
 if ((FAILS > 0)); then echo "RECOVERY REHEARSAL FAILED ($FAILS check(s))"; exit 1; fi

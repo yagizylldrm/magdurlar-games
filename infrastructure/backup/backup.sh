@@ -32,6 +32,7 @@ write_status() { # result, detail
   tmp=$(mktemp "$BACKUP_DIR/.status.XXXXXX")
   printf '{"result": "%s", "step": "%s", "lastAttemptAt": "%s", "lastSuccessAt": "%s", "latest": "%s", "dumpBytes": %s}\n' \
     "$1" "$STEP" "$STARTED" "${last_success}" "$(json_str "${2:-}")" "${DUMP_BYTES:-0}" >"$tmp"
+  harden "$tmp"
   mv "$tmp" "$BACKUP_DIR/status.json"
 }
 on_exit() {
@@ -126,10 +127,10 @@ DIRTY=false
 } >"$TMP/manifest.json"
 
 STEP="finalize"
-chmod 600 "$TMP"/*
+harden "$TMP"/*
 mv "$TMP" "$BACKUP_DIR/$NAME"
 TMP=""
-chmod 700 "$BACKUP_DIR/$NAME"
+harden "$BACKUP_DIR/$NAME"
 STEP="done"
 write_status success "$NAME"
 

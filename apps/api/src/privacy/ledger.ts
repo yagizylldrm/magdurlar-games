@@ -32,6 +32,49 @@ export const LedgerFileSchema = z.strictObject({
 });
 export type LedgerFile = z.infer<typeof LedgerFileSchema>;
 
+const HoldSchema = LedgerFileSchema.shape.holds.element;
+
+/**
+ * Legal holds as the operator's own, independent case register records them (BACKUP-RUNBOOK, "Legal holds").
+ * Written by hand, so it carries no signature: it is validated strictly and applied by an operator command.
+ */
+export const HoldRegisterSchema = z.strictObject({ holds: z.array(HoldSchema).max(10_000) });
+export type HoldRegister = z.infer<typeof HoldRegisterSchema>;
+
+/**
+ * Makes the database's holds match the register: a hold the register lists is created, and a listed hold's release
+ * state is set exactly as the register says (a lifted hold is released, an active one is re-activated). The register
+ * is the authority for the holds it lists; holds it does not list are left alone. Runs before any account is erased
+ * again, so an account the register protects is never erased by an older source. Returns counts only.
+ */
+export async function applyHoldRegister(
+  prisma: PrismaClient,
+  register: HoldRegister,
+): Promise<{ listed: number; created: number; released: number; activated: number }> {
+  let created = 0;
+  let released = 0;
+  let activated = 0;
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('magdurlar:legal-hold'))`;
+      for (const hold of register.holds) {
+        const releasedAt = hold.releasedAt ? new Date(hold.releasedAt) : null;
+        const existing = await tx.legalHold.findUnique({ where: { id: hold.id } });
+        if (!existing) {
+          await tx.legalHold.create({ data: { ...hold, createdAt: new Date(hold.createdAt), releasedAt } });
+          created++;
+          continue;
+        }
+        if (existing.releasedAt && !releasedAt) activated++;
+        if (!existing.releasedAt && releasedAt) released++;
+        await tx.legalHold.update({ where: { id: hold.id }, data: { reference: hold.reference, releasedAt } });
+      }
+    },
+    { isolationLevel: "ReadCommitted", timeout: 60_000 },
+  );
+  return { listed: register.holds.length, created, released, activated };
+}
+
 type LedgerBody = Omit<LedgerFile, "mac">;
 
 /** Fixed key order, so the same content always signs the same. */

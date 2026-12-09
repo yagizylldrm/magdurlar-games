@@ -21,7 +21,7 @@ while (($#)); do
 done
 require_backup_dir
 OUT="$BACKUP_DIR/ledger"
-(umask 077 && mkdir -p "$OUT") && chmod 700 "$OUT"
+(umask 077 && mkdir -p "$OUT") && harden "$OUT"
 case "$(restore_state)" in
   clear) ;;
   pending) log "an earlier restore is unreconciled (RESTORE_PENDING): no snapshot is taken, it would sign a partly restored database"; exit 0 ;;
@@ -39,12 +39,13 @@ if api_cli test -f "$JOURNAL_PATH" 2>/dev/null; then
 else
   : >"$TMP/journal.jsonl"
 fi
-chmod 600 "$TMP"/*
+harden "$TMP"/*
 mv "$TMP/ledger.json" "$OUT/ledger-$TS.json"
 mv "$TMP/journal.jsonl" "$OUT/journal-$TS.jsonl"
 ln -sf "ledger-$TS.json" "$OUT/ledger-latest.json"
 ln -sf "journal-$TS.jsonl" "$OUT/journal-latest.jsonl"
 printf '{"lastLedgerSnapshotAt": "%s", "file": "ledger-%s.json"}\n' "$(now_iso)" "$TS" >"$OUT/status.json"
+harden "$OUT/status.json"
 if ((KEEP > 0)); then
   # Our own files only, oldest first.
   ls -1 "$OUT"/ledger-2*.json 2>/dev/null | sort | awk -v k="$KEEP" '{ a[NR] = $0 } END { for (i = 1; i <= NR - k; i++) print a[i] }' | while read -r old; do

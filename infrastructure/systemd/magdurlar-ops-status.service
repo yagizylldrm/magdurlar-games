@@ -2,16 +2,41 @@
 Description=Magdurlar Games operational status check
 After=docker.service
 Requires=docker.service
+ConditionPathExists=/opt/magdurlar-ops/current/infrastructure/backup
 
 [Service]
 Type=oneshot
-# A service user in the docker group, owning BACKUP_DIR. Not root.
-User=magdurlar-ops
+# Docker is root-only on this host (no docker group, and none is created), so these run as root. That is only
+# acceptable because root executes nothing an unprivileged user can change: the code, the compose definition and
+# the environment files all live in root-owned locations, and `magdurlar-release verify` checks that before every run.
+User=root
+Group=root
 EnvironmentFile=/etc/magdurlar-games/backup.env
-WorkingDirectory=/srv/magdurlar-games
-ExecStart=/srv/magdurlar-games/infrastructure/backup/ops-status.sh
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=DOCKER_CONFIG=/run/magdurlar-ops/docker
+WorkingDirectory=/opt/magdurlar-ops/current
+RuntimeDirectory=magdurlar-ops
+RuntimeDirectoryPreserve=no
+StateDirectory=magdurlar-ops
+StateDirectoryMode=0700
+ExecStartPre=/usr/local/sbin/magdurlar-release verify
+ExecStartPre=/bin/mkdir -p /run/magdurlar-ops/docker
+ExecStart=/opt/magdurlar-ops/current/infrastructure/backup/ops-status.sh
 Nice=19
 IOSchedulingClass=idle
-UMask=0077
+UMask=0027
+# Hardening. The Docker socket stays reachable (connecting does not need a writable mount).
 NoNewPrivileges=true
 PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/srv/backups/magdurlar
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+# CHOWN: hand files to the backup group. FSETID: keep setgid on directories. DAC_OVERRIDE/FOWNER: tidy root-owned leftovers.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_FSETID

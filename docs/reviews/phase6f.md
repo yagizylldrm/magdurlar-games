@@ -112,3 +112,19 @@ Firefox and WebKit were not re-run (no web code changed); the Firefox axe crash 
 - **R-4** The API trusts forwarded addresses from peers on the internal Compose networks.
 - **R-5** Possible username-existence timing under concurrent admitted sign-ins.
 - Power-loss ordering of the marker and heartbeat-coverage fixes are reviewed, not simulated or separately tested. Nothing ran on Nitro or production.
+
+## 6F.2 operational compatibility patch
+
+Adapts the operational tooling to the facts reported for Nitro (root-only Docker, operator uid 1000 outside `docker`, operator-owned checkout and backup directory). Procedure and assumptions: `docs/phase6/NITRO-INSTALL.md`.
+
+| Area         | Change                                                                                                                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Units        | Run as root from `/opt/magdurlar-ops/current` (root-owned, versioned, hash-verified); `ExecStartPre=magdurlar-release verify`; sandboxed (`ProtectSystem=strict`, four capabilities); schedules unchanged (02:30 daily, 15 min, 5 min) |
+| Install tool | `infrastructure/ops-install/magdurlar-release`: `install` (tarball + SHA-256 + commit, refuses links/devices/unsafe paths), `activate` (atomic, enables nothing), `verify`, `run`, `list`                                              |
+| Permissions  | Scripts refuse, as root, a `BACKUP_DIR` that is operator-owned, a symlink or group/other-writable; `BACKUP_GROUP` gives dirs `2750` / files `640`; lock and ops state moved out of the readable tree (`LOCK_DIR`, `STATE_DIR`)         |
+| Restore      | `--holds-register FILE` (or explicit `--no-holds-register`) required; register validated before the database is replaced and applied before any account is erased; `ledger-cli.ts check-holds`/`apply-holds`                           |
+| Docs         | Restore ordering corrected; off-host journal gap documented as open; Kopia/R2 stays disabled                                                                                                                                           |
+
+Verification: `infrastructure/scripts/permission-rehearsal.sh` (throwaway Debian container, stand-in `docker`, `systemd-analyze verify`), 73 checks including the operator being unable to write the release, units, environment files or backups, nine tamper cases detected by `verify`, output readable by the group and not by others. Not exercised: real systemd execution, real Docker under the capability set, CachyOS, Nitro.
+
+Results for this patch: unit tests 661 pass (incl. lock tests); API integration tests 321 pass (adds the hold-register tests); typecheck, Biome and `git diff --check` clean; restore rehearsal (`recovery-rehearsal.sh`) passed with 51 checks, now including the refusal without a register statement, a register-only hold applied, and a register hold stopping the erasure of a journal-listed account (exit 3); permission rehearsal passed with 73 checks. Smoke, upgrade rehearsal and E2E were not re-run: the application image behaviour, nginx and web code did not change (API changes are the two new operator CLI commands and `applyHoldRegister`).

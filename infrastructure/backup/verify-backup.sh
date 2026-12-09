@@ -31,12 +31,15 @@ for f in manifest.json SHA256SUMS database.dump ledger.json ledger-journal.jsonl
 done
 ((FAILS == 0)) || { echo "RESULT: FAILED ($FAILS)"; exit 3; }
 
-# Permissions: nothing readable by group or others.
+# Permissions: nobody but the owner may write, others get nothing; the group (BACKUP_GROUP) may read, if set.
 for p in "$DIR" "$DIR"/*; do
   m=$(mode_of "$p")
-  case "$m" in *00) ;; *) bad "$(basename "$p") has mode $m (expected owner-only)";; esac
+  other=${m: -1} group=${m: -2:1}
+  if [[ "$other" != 0 ]]; then bad "$(basename "$p") has mode $m (others have access)"; continue; fi
+  if [[ -z "${BACKUP_GROUP:-}" && "$group" != 0 ]]; then bad "$(basename "$p") has mode $m (expected owner-only)"; continue; fi
+  case "$group" in 0 | 4 | 5) ;; *) bad "$(basename "$p") has mode $m (group may not write)" ;; esac
 done
-((FAILS == 0)) && ok "permissions are owner-only"
+((FAILS == 0)) && ok "permissions: owner-only${BACKUP_GROUP:+, group read}"
 
 # Checksums.
 (cd "$DIR" && while read -r want name; do

@@ -72,17 +72,18 @@ infrastructure/backup/rehearse-restore.sh $BACKUP_DIR/backup-20261210T023000Z \
     --ledger $BACKUP_DIR/ledger/ledger-latest.json --journal $BACKUP_DIR/ledger/journal-latest.jsonl
 ```
 
-Then, for the real restore (destructive: the live database is dropped; a safety dump is taken first when readable):
+Then, for the real restore (destructive: the live database is dropped; a safety dump is taken first when readable). On Nitro, where only root may use Docker, run it through the verified wrapper: `sudo magdurlar-release run restore.sh <same arguments>` (NITRO-INSTALL.md). Either `--holds-register FILE` (your independently recorded current legal holds, see below) or `--no-holds-register` (you state there are none) is **required**; the script refuses to start without one:
 
 ```fish
 infrastructure/backup/restore.sh $BACKUP_DIR/backup-20261210T023000Z --confirm-replace-database \
+    --holds-register /path/to/holds-register.json \
     --ledger $BACKUP_DIR/ledger/ledger-latest.json --journal $BACKUP_DIR/ledger/journal-latest.jsonl \
     --covers-until 2026-12-10T09:15:00Z
 ```
 
 Order inside the script: verify the backup → read the live ledger (if the database still answers; if the marker probe itself fails the script stops instead of assuming there is no marker) → check that the supplied sources are **newer than the backup, cover `--covers-until` and are within `--max-age-hours`, before anything is replaced** (a supplied journal's heartbeat counts) →
 stop the API → safety copy → write the restore marker → drop and restore the database → apply newer migrations →
-expire **every** restored session → reconcile oldest source first (each run only adds) → lift the marker only after
+expire **every** restored session → restore legal holds from every ledger file → **apply the hold register (current truth) → only then erase accounts**, oldest source first (each run only adds) → lift the marker only after
 a clean last run. It never starts the API. Afterwards:
 
 ```fish
@@ -140,6 +141,15 @@ The deletion record exists to outlive the database, so it is only as durable as 
 4. **A valid journal can be shorter than the truth.** Each line signs the previous one, so removing or reordering interior lines is detected, but a copy that simply ends earlier is itself a valid journal. The chain cannot prove that the end is the end. What bounds this is the last heartbeat inside the copy: always give `--covers-until` (the time of the failure, when you know it) so a copy that ends before it is refused.
 5. The journal file is written and synced before the API returns success for the deletion; if that write fails the API closes (`journal_write_failed`) rather than claim durability. A crash between the database commit and the journal write is repaired from the database ledger at the next start.
 
+### The remaining off-host durability gap (not closed by the 15-minute snapshots)
+
+Taking a snapshot every 15 minutes **does not make the journal durable**: it only writes a copy onto the same machine, and the copy ends at the moment it was taken.
+
+- **Nothing leaves Nitro yet.** Kopia/R2 upload of this directory is disabled pending legal approval (L-22 to L-26). Until some off-host copy exists, the backup directory, the snapshots and the live journal share one disk and one failure: losing the host loses every deletion record.
+- **Even with an off-host copy there is a window.** A deletion made after the last copy that left the host exists only on the host. If the host and its disk are lost in that window, the person is restored by the next restore from an older copy, and only the request register can say who to erase again. The window is the interval of the **off-host** copy (not of the local snapshot) plus the time it takes to upload.
+- **A copy that stopped updating still verifies.** An off-host journal is valid at any earlier end; you notice staleness only by checking its newest heartbeat (`verify-journal`), not by its presence.
+- **Closing it needs a decision and a mechanism this repository does not contain:** a second location or processor that receives each deletion record soon after it is made (before the user is told it succeeded), which has data-protection consequences (a recipient of pseudonymous identifiers, a possible transfer) and is a legal question. Until then, treat "deletion survives host loss" as **not guaranteed**, and keep the data-subject request register as the second source.
+
 ### Recovery point when the newest journal is unavailable
 
 | What you still have                          | Deletions you can recover        | What to do                                                                                                                                                                                         |
@@ -153,12 +163,21 @@ The recovery point is therefore not a promise: it is the age of the best copy yo
 
 ### Legal holds: the independent case register
 
-The journal records **deletions**, not hold changes. A ledger snapshot carries the holds that existed when it was exported, so a hold placed or lifted **after the newest snapshot** is not in any file. If the database is lost, the register is the only authority:
+The journal records **deletions**, not hold changes. A ledger snapshot carries the holds that existed when it was exported, so a hold placed or lifted **after the newest snapshot** is in no file. If the database is lost, an independent register is the only authority, and it must be applied **before** the restore erases anything: erased evidence cannot be brought back by restoring the hold afterwards.
 
-1. Keep a private **case register** outside the application (who ordered the hold, the case reference, the subject, placed and lifted dates). It is the record the application's `legal_hold` table is checked against; the table is not the master.
-2. After a restore, before reopening, compare the register with `legal_hold` (`SELECT id, subject_type, reference, created_at, released_at FROM legal_hold`) and place or release by hand to match the register. A hold the register says is lifted but the database shows active, or the reverse, must be corrected first.
-3. Holds are restored from **every** source before any source deletes anything, so an older source cannot erase an account that a newer one holds. That protects holds the files know about; it does nothing for a hold only the register knows about. Run `ledger-snapshot.sh` right after placing or lifting a hold so the window is minutes, not a day.
-4. `--acknowledge-held` is a decision, not a convenience: it says "these restored accounts stay although the journal lists them". Make it only after step 2.
+1. Keep a private **case register** outside the application (who ordered the hold, case reference, subject, placed and lifted dates). The `legal_hold` table is checked against it; the table is not the master.
+2. Keep a machine-readable copy of the **current** holds, `holds-register.json`, updated whenever a hold is placed or lifted (same moment as running `ledger-snapshot.sh`). Format (checked strictly; unknown fields are refused):
+
+   ```json
+   {"holds": [{"id": "<uuid>", "subjectType": "USER", "subjectId": "<user id>", "reference": "case-9",
+               "createdAt": "2026-12-01T10:00:00.000Z", "releasedAt": null}]}
+   ```
+
+   `subjectType` is `USER`, `ROOM` or `GAME_SESSION`; `releasedAt` is a time for a lifted hold and `null` for an active one. The register is the authority for the holds it lists: a listed hold is created, released or **re-activated** exactly as written. Holds it does not list are left as the ledger files put them. Keep it with the case register, off the host, protected like a dump (it names hold subjects), and **not** in the same place as `DELETION_LEDGER_KEY`.
+3. Restore order (enforced by `restore.sh`, which refuses without `--holds-register` or an explicit `--no-holds-register`): holds from every ledger file → **the register** → account erasures. The register file is validated before the database is replaced (`ledger-cli.ts check-holds`). An account the register holds is **not** erased: the restore exits 3 and says so, and the API stays closed until you decide (`--acknowledge-held` records that decision).
+4. `--no-holds-register` is a statement that no hold was placed or lifted since the newest ledger file, or that there are none. The script logs a warning that holds since then are not reflected. Do not use it without checking the case register.
+5. After the restore, compare the register with `legal_hold` once more (`SELECT id, "subjectType", "subjectId", reference, "releasedAt" FROM legal_hold`), then run `ledger-snapshot.sh` so the next snapshot carries the corrected state.
+6. `--acknowledge-held` is a decision, not a convenience: "these restored accounts stay although the journal lists them". Make it only after step 5.
 
 ### Why an unreconciled restore must stay unavailable
 
@@ -174,28 +193,22 @@ A restored database is, by construction, **older than the world**: it contains a
 
 ## 6. Scheduling (examples, not installed)
 
-`infrastructure/systemd/` has services and timers for the backup (daily), ledger snapshot (every 15 minutes) and
-status check (every 5 minutes). See its README. Install and enable them yourself.
+`infrastructure/systemd/` has services and timers for the backup (daily 02:30), ledger snapshot (every 15 minutes) and
+status check (every 5 minutes). They run as **root** from a **root-owned, versioned installation** (not from the Git checkout), because Docker is root-only on Nitro: see NITRO-INSTALL.md for the installation, integrity checks and the security assumptions. Install and enable them yourself.
 
 ## 7. Offsite copies and Kopia
 
-Facts: Nitro already runs Kopia to Cloudflare R2; whether this application is in those snapshots is **unverified**
-(OPERATOR-CHECKLIST has the read-only commands). Do not assume the existing policy fits.
+Facts: Nitro already runs Kopia to Cloudflare R2 as the operator user; whether this application is in those snapshots is **unverified** (OPERATOR-CHECKLIST has the read-only commands). **No Kopia, R2 or other upload of this application's data is configured by this repository, and none should be enabled until the legal questions are answered (L-22 to L-26: backup retention, transfer abroad, recipients).**
 
-Proposal, to decide with the owner:
+The permission model is built for it, so enabling it later needs no change of privileges: root-run units write `BACKUP_DIR` (root-owned, group `yagizylldrm`, `2750`, files `640`), and a Kopia snapshot running as the **unprivileged** operator user reads it through the group. The operator can read and copy but cannot modify or delete a backup, and unrelated users see nothing (NITRO-INSTALL.md).
 
-- Make `BACKUP_DIR` a path Kopia snapshots, as **its own snapshot source** with its own policy, not folded into a
-  host-wide policy. Suggested starting point (verify against storage cost and the legal questions): daily source
-  with keep-latest 14, daily 30, monthly 6; **no annual snapshots** of personal data until a retention decision exists.
-- The ledger directory (`BACKUP_DIR/ledger`) snapshotted **more often** than the database (every 15–30 minutes), also
-  as its own source. It is the part that must be newer than the dump.
-- Backups are personal data. Everything that stays in a snapshot keeps deleted accounts for as long as the
-  snapshot lives: **do not claim that deleted data is erased from backups**; the privacy texts say backups are kept
-  for a limited period, which needs a number (legal question).
-- R2 is a transfer abroad (DATA-FLOWS T3). Kopia encrypts client-side; the repository password must not live on
-  the host in the clear or next to `.env`.
-- Do not store `DELETION_LEDGER_KEY` or `.env` in the same snapshot source. A snapshot with ledger files and the key
-  together defeats the authentication.
+Proposal, to decide with the owner once legal has answered:
+
+- Make `BACKUP_DIR` a path Kopia snapshots, as **its own snapshot source** with its own policy, not folded into a host-wide policy. Suggested starting point (verify against storage cost and the legal questions): daily source with keep-latest 14, daily 30, monthly 6; **no annual snapshots** of personal data until a retention decision exists. Schedule it after the 02:30 backup has finished (for example 03:30) so it does not read a backup in progress.
+- The ledger directory (`BACKUP_DIR/ledger`) snapshotted **more often** than the database (every 15–30 minutes), also as its own source. It is the part that must be newer than the dump. See "The remaining off-host durability gap": this narrows the window, it does not remove it.
+- Backups are personal data. Everything that stays in a snapshot keeps deleted accounts for as long as the snapshot lives: **do not claim that deleted data is erased from backups**; the privacy texts say backups are kept for a limited period, which needs a number (legal question).
+- R2 is a transfer abroad (DATA-FLOWS T3). Kopia encrypts client-side; the repository password must not live on the host in the clear or next to `.env`.
+- Do not store `DELETION_LEDGER_KEY` or `.env` in the same snapshot source. A snapshot with ledger files and the key together defeats the authentication. `/etc/magdurlar-games/stack.env` is root-only and is not in `BACKUP_DIR`.
 - Test a Kopia restore of one backup into a scratch directory, then run `verify-backup.sh` on it.
 
 Nothing here modifies Kopia, R2 or Cloudflare.

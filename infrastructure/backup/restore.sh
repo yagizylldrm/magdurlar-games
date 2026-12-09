@@ -6,6 +6,7 @@
 #
 #   infrastructure/backup/restore.sh <backup-dir> --confirm-replace-database \
 #       [--ledger <newer ledger.json>] [--journal <newer journal.jsonl>] \
+#       (--holds-register <register.json> | --no-holds-register) \
 #       [--covers-until <ISO time of the failure>] [--max-age-hours N] [--accept-stale] [--acknowledge-held]
 #
 # Deletions made after the backup come from, in this order of preference: the live database and journal (read
@@ -22,10 +23,12 @@ source "$(dirname "$0")/lib.sh"
 DIR=${1:-}
 [[ -n "$DIR" && -d "$DIR" ]] || die "usage: restore.sh <backup-dir> --confirm-replace-database [options]" 2
 shift
-CONFIRM=0 NEWER_LEDGER="" NEWER_JOURNAL="" COVERS="" MAXAGE="" STALE=0 ACK=0
+CONFIRM=0 REGISTER="" NO_REGISTER=0 NEWER_LEDGER="" NEWER_JOURNAL="" COVERS="" MAXAGE="" STALE=0 ACK=0
 while (($#)); do
   case "$1" in
     --confirm-replace-database) CONFIRM=1; shift ;;
+    --holds-register) REGISTER=$2; shift 2 ;;
+    --no-holds-register) NO_REGISTER=1; shift ;;
     --ledger) NEWER_LEDGER=$2; shift 2 ;;
     --journal) NEWER_JOURNAL=$2; shift 2 ;;
     --covers-until) COVERS=$2; shift 2 ;;
@@ -35,6 +38,13 @@ while (($#)); do
     *) die "unknown option $1" 2 ;;
   esac
 done
+# Current legal holds come from the operator's independent case register and are applied BEFORE any account is
+# erased again. Going without one must be said out loud.
+if [[ -z "$REGISTER" && $NO_REGISTER == 0 ]]; then
+  die "pass --holds-register <register.json> (your own case register of current legal holds, applied before any erasure) or --no-holds-register to state there is none" 2
+fi
+[[ -z "$REGISTER" || $NO_REGISTER == 0 ]] || die "--holds-register and --no-holds-register exclude each other" 2
+[[ -z "$REGISTER" || -f "$REGISTER" ]] || die "hold register not found: $REGISTER" 2
 ((CONFIRM)) || die "refusing: this replaces the live database. Pass --confirm-replace-database" 2
 BACKUP_DIR=${BACKUP_DIR:-$(dirname "$DIR")}
 require_backup_dir
@@ -80,12 +90,16 @@ if [[ -z "$LIVE" && $STALE == 0 ]]; then
   ledger_cli "${pre[@]}" <"$src" >/dev/null || die "the ledger sources are not newer or fresh enough; nothing was changed" 4
 fi
 
+if [[ -n "$REGISTER" ]]; then
+  ledger_cli check-holds - <"$REGISTER" >/dev/null || die "the hold register is not valid; nothing was changed" 4
+fi
+
 log "3/9 stopping the API"
 compose stop api
 
 log "4/9 safety copy of the current database and ledger (if readable)"
 SAFE="$BACKUP_DIR/pre-restore-$(stamp)"
-mkdir "$SAFE"; chmod 700 "$SAFE"
+mkdir "$SAFE"; harden "$SAFE"
 if pg_sh 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' >"$SAFE/database.dump" 2>/dev/null && [[ -s "$SAFE/database.dump" ]]; then
   log "current database saved in $(basename "$SAFE")"
 else
@@ -93,7 +107,7 @@ else
 fi
 [[ -z "$LIVE" ]] || cp "$LIVE" "$SAFE/ledger.json"
 api_cli cat "$JOURNAL_PATH" >"$SAFE/ledger-journal.jsonl" 2>/dev/null || rm -f "$SAFE/ledger-journal.jsonl"
-chmod 600 "$SAFE"/* 2>/dev/null || true
+harden "$SAFE"/* 2>/dev/null || true
 
 log "5/9 closing the site for the restore (RESTORE_PENDING marker)"
 ledger_cli mark-restore-pending "restore of $(basename "$DIR")" >/dev/null
@@ -121,6 +135,13 @@ SOURCES=("$DIR/ledger.json")
 for src in "${SOURCES[@]}"; do
   ledger_cli reconcile - --holds-only <"$src" >/dev/null || die "restoring legal holds from a source failed; the API stays closed" 4
 done
+if [[ -n "$REGISTER" ]]; then
+  # The register is the current truth: applied after the (older) holds in the files and before anything is erased.
+  out=$(ledger_cli apply-holds - <"$REGISTER") || die "applying the hold register failed; the API stays closed" 4
+  log "hold register applied: $out"
+else
+  log "WARNING: no hold register was given; holds placed or lifted since the newest ledger file are NOT reflected"
+fi
 STATUS=0
 LAST=$((${#SOURCES[@]} - 1))
 for i in "${!SOURCES[@]}"; do

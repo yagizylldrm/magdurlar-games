@@ -650,4 +650,68 @@ describe("closure review findings", () => {
       expect((await run(["--newer-than", "yesterday-ish"])).code).toBe(4);
     });
   });
+
+  describe("independent hold register", () => {
+    test("creates, releases and re-activates holds exactly as the register says, and is idempotent", async () => {
+      const { applyHoldRegister, HoldRegisterSchema } = await import("../../src/privacy/ledger.ts");
+      const user = await createUser(ctx, "registered");
+      const kept = await ctx.prisma.legalHold.create({
+        data: { subjectType: "USER", subjectId: user.id, reference: "old", releasedAt: new Date() },
+      });
+      const lifted = await ctx.prisma.legalHold.create({
+        data: { subjectType: "USER", subjectId: user.id, reference: "to-lift" },
+      });
+      const newId = crypto.randomUUID();
+      const register = HoldRegisterSchema.parse({
+        holds: [
+          {
+            id: newId,
+            subjectType: "USER",
+            subjectId: user.id,
+            reference: "new",
+            createdAt: new Date().toISOString(),
+            releasedAt: null,
+          },
+          {
+            id: kept.id,
+            subjectType: "USER",
+            subjectId: user.id,
+            reference: "old",
+            createdAt: kept.createdAt.toISOString(),
+            releasedAt: null,
+          },
+          {
+            id: lifted.id,
+            subjectType: "USER",
+            subjectId: user.id,
+            reference: "to-lift",
+            createdAt: lifted.createdAt.toISOString(),
+            releasedAt: new Date().toISOString(),
+          },
+        ],
+      });
+      expect(await applyHoldRegister(ctx.prisma, register)).toEqual({
+        listed: 3,
+        created: 1,
+        released: 1,
+        activated: 1,
+      });
+      expect((await ctx.prisma.legalHold.findUniqueOrThrow({ where: { id: kept.id } })).releasedAt).toBeNull();
+      expect((await ctx.prisma.legalHold.findUniqueOrThrow({ where: { id: lifted.id } })).releasedAt).not.toBeNull();
+      expect(await ctx.prisma.legalHold.count({ where: { id: newId, releasedAt: null } })).toBe(1);
+      expect(await applyHoldRegister(ctx.prisma, register)).toEqual({
+        listed: 3,
+        created: 0,
+        released: 0,
+        activated: 0,
+      });
+    });
+
+    test("a register with unknown fields or bad values is refused by the schema", async () => {
+      const { HoldRegisterSchema } = await import("../../src/privacy/ledger.ts");
+      expect(HoldRegisterSchema.safeParse({ holds: [], extra: 1 }).success).toBe(false);
+      expect(HoldRegisterSchema.safeParse({ holds: [{ id: "x" }] }).success).toBe(false);
+      expect(HoldRegisterSchema.safeParse({ holds: [] }).success).toBe(true);
+    });
+  });
 });

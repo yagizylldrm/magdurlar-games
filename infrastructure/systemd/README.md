@@ -1,24 +1,19 @@
-# systemd examples (not installed)
+# systemd units for Nitro
 
-Examples for the Nitro host. **Nothing here is installed or enabled by the repository**: read, adapt the paths and
-user, then install them yourself (`docs/phase6/BACKUP-RUNBOOK.md`, "Scheduling"). They run the scripts in
-`infrastructure/backup/` and need no secret of their own: the secrets stay in `/srv/magdurlar-games/.env`, which
-`docker compose` already reads.
+Written for a host where **only root may use Docker** (no `docker` group membership for anyone, no new service account, no passwordless sudo). **Nothing here is installed or enabled by the repository.** The procedure, ownership table, update and integrity steps and the limitations are in `docs/phase6/NITRO-INSTALL.md`; read that first.
 
-| Unit                        | Runs                                                  | When                                                           |
-| --------------------------- | ----------------------------------------------------- | -------------------------------------------------------------- |
-| `magdurlar-backup`          | `backup.sh` then `verify-backup.sh` on the new backup | daily, 02:30                                                   |
-| `magdurlar-ledger-snapshot` | `ledger-snapshot.sh`                                  | every 15 minutes                                               |
-| `magdurlar-ops-status`      | `ops-status.sh`                                       | every 5 minutes (a failing unit shows in `systemctl --failed`) |
+| Unit                        | Runs (from the root-owned release)      | When             |
+| --------------------------- | --------------------------------------- | ---------------- |
+| `magdurlar-backup`          | `backup-run.sh`: backup, then verify it | daily, 02:30     |
+| `magdurlar-ledger-snapshot` | `ledger-snapshot.sh`                    | every 15 minutes |
+| `magdurlar-ops-status`      | `ops-status.sh`                         | every 5 minutes  |
 
-Environment file `/etc/magdurlar-games/backup.env` (mode 600, owned by the service user; it holds paths only):
+Design points:
 
-```ini
-BACKUP_DIR=/srv/backups/magdurlar
-BACKUP_COMPOSE=docker compose -p magdurlar --env-file /srv/magdurlar-games/.env -f /srv/magdurlar-games/compose.yaml
-MG_HTTP_PORT=8110
-EXPECT_REGISTRATION=closed
-```
+- The services run as **root** and execute only `/opt/magdurlar-ops/current/...`, a root-owned, versioned, hash-verified copy installed with `/usr/local/sbin/magdurlar-release`. They never execute anything from `/srv/magdurlar-games`.
+- Every service starts with `magdurlar-release verify`; a tampered release, environment file, program or backup directory stops it.
+- Environment: `/etc/magdurlar-games/backup.env` (paths; template `backup.env.example`) and `/etc/magdurlar-games/stack.env` (root-only copy of `.env`).
+- Output goes to a root-owned `BACKUP_DIR` with group `BACKUP_GROUP` read access, so an unprivileged Kopia run could snapshot it later. No Kopia or upload unit exists here, on purpose.
+- If you change `BACKUP_DIR`, change `ReadWritePaths=` in the three services (a drop-in is cleaner).
 
-The backup directory is local. Getting it off the host (the existing Kopia to R2 workflow or anything else) is a
-separate step that the owner decides: see "Offsite copies and Kopia" in `BACKUP-RUNBOOK.md`.
+Check without installing: `infrastructure/scripts/permission-rehearsal.sh` (throwaway Debian container; needs Docker and network).

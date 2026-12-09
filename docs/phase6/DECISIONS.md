@@ -106,3 +106,9 @@ Operational note (6D): `GLOBAL_RATE_LIMIT_MAX` (default 300 requests per minute 
 5. nginx's rotation is **not** enabled by default (Law 5651, L-8); the nginx access log is redacted and its error log is `crit` only.
 6. Production without `DELETION_LEDGER_KEY` forces registration closed.
    Alternatives rejected: hold-only journal (loses deletions), backing up Redis (nothing to keep), shortening nginx logs (unknown legal duty).
+
+## D-6F2 — Root-owned operational installation for a root-only Docker host (2026-12-09)
+
+**Decision (engineering, repository only):** on Nitro, where only root may use Docker, the backup/ledger/status units run as root from a root-owned, versioned, hash-verified release under `/opt/magdurlar-ops`, with root-owned environment files and a root-owned, group-readable (`2750`) backup directory. No `docker` group membership, no service account, no passwordless sudo, no execution from the operator-writable checkout. Legal holds from the operator's own register are applied before any erasure in a restore (`restore.sh` requires `--holds-register` or an explicit `--no-holds-register`).
+**Not decided:** Kopia/R2 upload (stays disabled, L-22 to L-26); closing the off-host journal durability gap (needs a mechanism and a legal decision).
+**Why:** Docker access is root-equivalent, so root must not run anything unprivileged users can change. See `NITRO-INSTALL.md`.
