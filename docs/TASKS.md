@@ -129,4 +129,6 @@
 - [x] 6B schema, retention (dry-run), erasure foundations, registration gate, migration and recovery rehearsal, Codex review
 - [ ] Human: freeze registration on production; owner and counsel questions; push, merge, deploy
 - [x] 6C Account and Privacy Center (`docs/reviews/phase6c.md`)
-- [ ] 6D legal pages, 6E translation (not started)
+- [x] 6D legal pages (drafts), policy registry and versioning, operator configuration, registration declarations, terms transition, account-wide reauthentication limit (`docs/reviews/phase6d.md`)
+- [ ] Human (6D): counsel review of the six drafts (`docs/phase6/LEGAL-REVIEW-PACK.md`); operator identity and address; transfer safeguards; approve versions; launch approval; verify closed registration on production
+- [ ] 6E application translation (not started)

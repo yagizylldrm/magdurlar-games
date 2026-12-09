@@ -14,14 +14,15 @@ Ground rules used in this inventory:
 
 The entries below describe `main` at `dd47a9c` and are kept as the audit record. On `feat/phase6-privacy-compliance` (not deployed):
 
-| Item       | Change                                                                                                                                  |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| D1         | `lastActiveAt` added; username changeable; self-service deletion                                                                        |
-| D3         | The user sees their own sessions with IP and user agent (never the token) and can revoke them                                           |
-| D5, D7, D8 | Deletion removes the owner's room text and replaces the id in game records; retention exists but is dry-run by default                  |
-| D9         | New counters: `rl:reauth:` by session id (15 min); `rl:export:` (1 h) and `rl:username:` (24 h) by user id, removed on account deletion |
-| New        | `account_deletion` (keyed hash and date, no expiry yet) and `legal_hold` (subject id and case reference)                                |
-| Section 5  | Access/copy, correction, erasure and session control are self-service; a contact page exists; there is still no privacy notice          |
+| Item       | Change                                                                                                                                                                                                                                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1         | `lastActiveAt` added; username changeable; self-service deletion                                                                                                                                                                                                                                                                                    |
+| D3         | The user sees their own sessions with IP and user agent (never the token) and can revoke them                                                                                                                                                                                                                                                       |
+| D5, D7, D8 | Deletion removes the owner's room text and replaces the id in game records; retention exists but is dry-run by default                                                                                                                                                                                                                              |
+| D9         | New counters: `rl:reauth:` by session id (15 min); `rl:export:` (1 h) and `rl:username:` (24 h) by user id, removed on account deletion                                                                                                                                                                                                             |
+| 6D         | New table `legal_acceptance` (D18: terms version, adult self-declaration, notice versions shown, language, server time; included in the export). New counter `rl:reauth-acct:` by user id (1 h, 20 attempts), removed on deletion and cleared by a password sign-in. New setting `LEGAL_CONFIG_FILE` (operator details, not stored in the database) |
+| New        | `account_deletion` (keyed hash and date, no expiry yet) and `legal_hold` (subject id and case reference)                                                                                                                                                                                                                                            |
+| Section 5  | Access/copy, correction, erasure and session control are self-service; a contact page exists; as of 6D draft privacy and KVKK notices exist but are unapproved                                                                                                                                                                                      |
 
 ## 1. Summary table
 
@@ -44,6 +45,7 @@ The entries below describe `main` at `dd47a9c` and are kept as the audit record.
 | D15 | Database backups                      | Host filesystem (`pg_dump` in deploy docs) | Undefined                                                 | Manual                                                       |
 | D16 | CI artefacts                          | GitHub Actions                             | 7 days                                                    | Automatic                                                    |
 | D17 | User-generated text                   | `user.name`, `room.name`                   | As D1, D5                                                 | As D1, D5                                                    |
+| D18 | Terms acceptance record (6D)          | Postgres `legal_acceptance`                | As the account; period open (L-14)                        | Cascade on account deletion                                  |
 
 ## 2. Detailed entries
 

@@ -1,5 +1,7 @@
 # Phase 6B — Schema changes
 
+> **Phase 6D addition.** Migration `20261209120000_legal_acceptance`: one new table `legal_acceptance` (`id`, `userId` → `user` ON DELETE CASCADE, `termsVersion`, `adultDeclared`, `privacyNoticeVersion`, `kvkkNoticeVersion`, `locale`, `context`, `acceptedAt` default now, unique (`userId`, `termsVersion`)). Purely additive; the previous release runs on the result. No existing table changes. See `POLICY-VERSIONING.md`.
+
 Migration `packages/database/prisma/migrations/20261208120000_privacy_lifecycle/migration.sql`. Generated with `prisma migrate diff`, then reviewed. Added by hand: an explicit transaction with a 10 s lock timeout, the check constraint, and the `legal_hold_lock` trigger (neither the check nor the trigger appears in `schema.prisma`).
 
 ## What changes

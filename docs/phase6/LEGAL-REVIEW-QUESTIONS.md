@@ -67,3 +67,10 @@ These facts must appear in the Privacy Policy, KVKK notice and Terms. **None of 
 - DUAA 2025 commencement regulations and the ICO storage-and-access guidance.
 - Cloudflare's current subprocessor list and DPF status.
 - Better Auth 1.7.29: expired-session cleanup behaviour, token storage options, `listSessions` response shape.
+
+## D. Added by Phase 6D (see `LEGAL-REVIEW-PACK.md`)
+
+- The six draft texts print their own open points with the ids above. Beyond those: is a short list of informal names a sufficient automatic check for an inadequate controller identity, and what must the controller block state beyond name, form, registration number, address and representative (L-2, L-15)?
+- Is the self-declaration of being 18 plus an evidence record adequate for the stated adult-only policy (L-10, L-11, L-20)?
+- May creating and joining tables wait for acceptance of a materially changed Terms version while export, deletion, sign-out and running games stay available (L-19)?
+- Does the Cookie Policy need to name Cloudflare cookies, and does the "no banner" position hold (L-5, O-6)?

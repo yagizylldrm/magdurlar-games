@@ -45,3 +45,7 @@ Rehearsal results: config changed from open to closed; direct `POST /api/registe
 To undo: `cp -p .env.before-freeze .env`, then step 4.
 
 Keep `REGISTRATION_MODE=closed` through later upgrades and any rollback to Phase 5. From the Phase 6 release on, production also requires `COMPLIANCE_LAUNCH_APPROVED=true` to open, which is set only on the owner's launch approval.
+
+## Phase 6D: the freeze is unchanged and now has more gates
+
+Registration still opens only when **all** hold: `REGISTRATION_MODE=open`, `COMPLIANCE_LAUNCH_APPROVED=true`, and no launch blocker from the legal configuration (operator file valid, complete, no placeholders, counsel review recorded; every required document approved and in force). Today every document is a draft, so production stays closed even with the other two set. The sign-up form now also requires the two declarations (Terms, 18+). Nothing in 6D opens registration or changes a setting on any deployed system.

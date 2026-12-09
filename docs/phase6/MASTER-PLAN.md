@@ -1,6 +1,6 @@
 # Phase 6 — Privacy, Compliance & Global Launch: master plan
 
-Status: **Phase 6A checkpoint — planning only.** Baseline: `main` at `dd47a9c` (Phase 5). No product code, schema, infrastructure, vendor setting or production system was changed. This plan is not legal advice; items that depend on counsel or the owner are marked and listed in `LEGAL-REVIEW-QUESTIONS.md`.
+Status: **Phase 6A checkpoint — planning only. Implemented since: 6B (lifecycle), 6C (Privacy Center), 6D (legal pages, versioning, registration declarations; see `LEGAL-PAGES.md` — the routes and the acceptance model in §3 and §4.7 were refined there: one `legal_acceptance` row per account and Terms version rather than per document).** Baseline: `main` at `dd47a9c` (Phase 5). No product code, schema, infrastructure, vendor setting or production system was changed. This plan is not legal advice; items that depend on counsel or the owner are marked and listed in `LEGAL-REVIEW-QUESTIONS.md`.
 
 **Update 2026-12-08:** 6B is implemented on `feat/phase6-privacy-compliance` (not pushed or deployed). The findings below describe the Phase 5 baseline. What changed: `SCHEMA-CHANGES.md`, `RETENTION-IMPLEMENTATION.md`, `MIGRATION-RECOVERY.md`, `LOGGING-AND-BACKUPS.md`, `REGISTRATION-FREEZE.md`, `DECISIONS.md`. Where they differ from this plan, they describe the code.
 

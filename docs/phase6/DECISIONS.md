@@ -65,3 +65,28 @@ Recorded as given; not legal certification.
 - Counsel: L-6, L-8, L-18, L-20; the hold questions in ACCOUNT-DELETION.md; whether own moves belong in an access answer; response deadlines.
 - Deployment: set `DELETION_LEDGER_KEY` and export the ledger with each backup.
 - Engineering: legal pages and acceptance records (6D); English strings and localised API errors (6E).
+
+## Engineering decisions (Phase 6D)
+
+All of these are engineering choices inside the owner's decisions; none approves a legal text.
+
+| ID    | Decision                                                                                                                                                                                                                                                                                                        |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E6-14 | Legal documents are structured typed data with one draft version each (`2026-12-09`); the registry in `packages/shared/src/legal.ts` is the single source for pages, acceptance and the launch gate                                                                                                             |
+| E6-15 | Approved versions are immutable and carry a SHA-256 of their content; a test fails if approved text changes. Review notes show on drafts only and may not remain in approved text                                                                                                                               |
+| E6-16 | Only Terms can require renewed acceptance (`reacceptance`); notices are information and never ask for consent or acknowledgement                                                                                                                                                                                |
+| E6-17 | Operator identity comes from a validated runtime file (`LEGAL_CONFIG_FILE`), never the repository; missing, invalid, placeholder or informal details keep production registration closed                                                                                                                        |
+| E6-18 | Registration needs two separate unticked declarations (Terms, 18+) and the notice versions shown; the server validates them and rejects stale versions                                                                                                                                                          |
+| E6-19 | Acceptance evidence is a `legal_acceptance` row (user, version, server time, adult declaration, notice versions, language, context); no date of birth, ID or extra IP                                                                                                                                           |
+| E6-20 | Existing accounts get no fabricated acceptance and are never marked adult-declared. A banner (not a gate) appears only for an approved, in-force version that needs renewed acceptance; table creation and joining wait for it, running games never do; export, deletion, sign-out and session control never do |
+| E6-21 | The Privacy Policy and KVKK notice are information, not consent: no checkbox for them anywhere                                                                                                                                                                                                                  |
+| E6-22 | No cookie banner: the only storage is an essential cookie and a user-chosen local preference. If optional storage is ever added it needs a new review and a separate, withdrawable consent                                                                                                                      |
+| E6-23 | Password reauthentication has an account-wide ceiling (20 per hour per account, Redis `rl:reauth-acct:`) on top of the per-session limit (5 per 15 minutes); a password sign-in clears both; keys hold only opaque ids                                                                                          |
+
+## Phase 6D prerequisites for launch (not part of this phase)
+
+- Owner and counsel: every item in `LEGAL-REVIEW-PACK.md` §10, resolved; approve each document; set registry status, dates, hashes; fill the operator file; confirm Cloudflare cookies and transfers.
+- Deployment: `LEGAL_CONFIG_FILE` (and `compose.legal.yaml`), `DELETION_LEDGER_KEY`, verify closed registration on production, explicit `COMPLIANCE_LAUNCH_APPROVED=true` only on the owner's decision.
+- Engineering: English application strings and error messages (6E).
+
+Operational note (6D): `GLOBAL_RATE_LIMIT_MAX` (default 300 requests per minute per address) can be raised only outside production; the throwaway e2e stack uses 3000 because every browser shares one gateway address.
