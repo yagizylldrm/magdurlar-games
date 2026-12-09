@@ -10,13 +10,13 @@ Which privacy features and pages are suitable for this restricted release, and t
 
 Do not start, or stop and ask, if any of these is true. They are not risks to accept silently.
 
-| # | Condition | Why |
-| - | --------- | --- |
-| B1 | The existing Kopia/R2 job snapshots anything that holds this application's data: `/srv/backups` or `/srv/backups/magdurlar`, `/srv/magdurlar-games`, `/var/lib/docker/volumes`, or the future ledger directory. Check `kopia policy list` and `kopia snapshot list --all` (OPERATOR-CHECKLIST §C). | That is an off-host copy of the database and journal. Phase 6's off-host transfer basis (L-22 to L-26) is not answered and the journal's off-host freshness is not solved (BACKUP-RUNBOOK §5). Remove the path from the source first, or stop and decide with counsel. |
-| B2 | The owner has not recorded decisions D-1 (self-service account deletion) and D-2 (privacy mailbox) from `RESTRICTED-RELEASE.md` §2. | Deletion is the one privacy operation whose guarantee depends on the unsolved journal durability; the contact page must not point at an unchecked mailbox. |
-| B3 | The registration state on the live site is not what you expect, or `/api/config` does not answer. | The post-deploy check compares against it. |
-| B4 | The Compose network `magdurlar_edge` has a subnet or gateway different from `EDGE_SUBNET` / `EDGE_GATEWAY` / `NGINX_REAL_IP_FROM` in the environment you are about to use (§6). | A mismatch makes nginx trust the wrong source for `CF-Connecting-IP` or fail to recreate the network. |
-| B5 | `sudo magdurlar-release verify` fails at any point. | Nothing may run from a release that does not verify. |
+| #   | Condition                                                                                                                                                                                                                                                                                          | Why                                                                                                                                                                                                                                                                    |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1  | The existing Kopia/R2 job snapshots anything that holds this application's data: `/srv/backups` or `/srv/backups/magdurlar`, `/srv/magdurlar-games`, `/var/lib/docker/volumes`, or the future ledger directory. Check `kopia policy list` and `kopia snapshot list --all` (OPERATOR-CHECKLIST §C). | That is an off-host copy of the database and journal. Phase 6's off-host transfer basis (L-22 to L-26) is not answered and the journal's off-host freshness is not solved (BACKUP-RUNBOOK §5). Remove the path from the source first, or stop and decide with counsel. |
+| B2  | The owner has not recorded decisions D-1 (self-service account deletion) and D-2 (privacy mailbox) from `RESTRICTED-RELEASE.md` §2.                                                                                                                                                                | Deletion is the one privacy operation whose guarantee depends on the unsolved journal durability; the contact page must not point at an unchecked mailbox.                                                                                                             |
+| B3  | The registration state on the live site is not what you expect, or `/api/config` does not answer.                                                                                                                                                                                                  | The post-deploy check compares against it.                                                                                                                                                                                                                             |
+| B4  | The Compose network `magdurlar_edge` has a subnet or gateway different from `EDGE_SUBNET` / `EDGE_GATEWAY` / `NGINX_REAL_IP_FROM` in the environment you are about to use (§6).                                                                                                                    | A mismatch makes nginx trust the wrong source for `CF-Connecting-IP` or fail to recreate the network.                                                                                                                                                                  |
+| B5  | `sudo magdurlar-release verify` fails at any point.                                                                                                                                                                                                                                                | Nothing may run from a release that does not verify.                                                                                                                                                                                                                   |
 
 ## 1. Variables (fish)
 
@@ -292,13 +292,13 @@ Schedules: backup daily 02:30, ledger snapshot every 15 minutes, ops check every
 
 ### 12.1 Distinguish the two things
 
-| | Code rollback | Database restoration |
-| - | - | - |
-| What it does | Runs the previous (Phase 5) code against the **same, already migrated** database. | Replaces the database content with an older state. |
-| Effect on deleted accounts | None: deleted stays deleted. | **Brings every account deleted after the backup back.** |
-| Effect on legal holds | None. | **Loses holds placed after the backup** unless reapplied from an independent register. |
-| Effect on newer data | None. | Loses everything written since the backup. |
-| When | Application misbehaves, data is fine. | Data lost or damaged. A decision, not a reflex. |
+|                            | Code rollback                                                                     | Database restoration                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| What it does               | Runs the previous (Phase 5) code against the **same, already migrated** database. | Replaces the database content with an older state.                                     |
+| Effect on deleted accounts | None: deleted stays deleted.                                                      | **Brings every account deleted after the backup back.**                                |
+| Effect on legal holds      | None.                                                                             | **Loses holds placed after the backup** unless reapplied from an independent register. |
+| Effect on newer data       | None.                                                                             | Loses everything written since the backup.                                             |
+| When                       | Application misbehaves, data is fine.                                             | Data lost or damaged. A decision, not a reflex.                                        |
 
 **Never restore the database to fix an application problem.** Roll the code back first. The migration has no down script; Phase 5 runs on the migrated schema (MIGRATION-RECOVERY, "Rollback"; rehearsed).
 
@@ -343,7 +343,7 @@ sudo magdurlar-release run rehearse-restore.sh /srv/backups/magdurlar/backup-<UT
 sudo magdurlar-release run restore.sh /srv/backups/magdurlar/backup-<UTC> --confirm-replace-database --holds-register <register.json> --ledger <ledger.json> --journal <journal.jsonl> --covers-until <UTC time>
 ```
 
-   Order enforced by the script: verify the backup, check the sources are newer than the backup, take a safety dump, drop and restore, expire every restored session, restore holds from every ledger file, **apply the register**, only then erase journalled accounts; exit 3 means held accounts came back and were not erased. If you have no register, you must say so explicitly with `--no-holds-register` and the script warns (that means holds placed since the backup are lost: re-enter them from your case files before opening anything). The API is never started by the script: read `ledger-cli.ts status` (`resurrected` must be 0), then `sudo $MGC up -d api`.
+Order enforced by the script: verify the backup, check the sources are newer than the backup, take a safety dump, drop and restore, expire every restored session, restore holds from every ledger file, **apply the register**, only then erase journalled accounts; exit 3 means held accounts came back and were not erased. If you have no register, you must say so explicitly with `--no-holds-register` and the script warns (that means holds placed since the backup are lost: re-enter them from your case files before opening anything). The API is never started by the script: read `ledger-cli.ts status` (`resurrected` must be 0), then `sudo $MGC up -d api`.
 
 4. The pre-deployment dump (`$PRE/phase5.dump`) is **not** a `restore.sh` input (it has no manifest or ledger) and restoring it rolls the schema back and discards everything since the deployment. It is a last resort for a failed migration before any Phase 6 user activity, and its use is the owner's decision with the register in hand. There is no scripted command for it.
 
