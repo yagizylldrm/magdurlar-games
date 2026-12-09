@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { approvedRegistry, fictionalOperator } from "./helpers/legal.ts";
 import {
   connectSocket,
   cookieHeader,
@@ -6,6 +10,7 @@ import {
   emitOk,
   freshIp,
   http,
+  LEGAL_OK,
   resetState,
   startTestServer,
   type TestContext,
@@ -33,7 +38,7 @@ const PASSWORD = "correct-horse-battery";
 describe("registration", () => {
   test("creates the user, sets a hardened session cookie and never leaks email or token", async () => {
     const res = await http<UserBody>(ctx, "POST", "/api/register", {
-      body: { username: "Cagri_1", displayName: "  Çağrı  Öğüt ", password: PASSWORD },
+      body: { username: "Cagri_1", displayName: "  Çağrı  Öğüt ", password: PASSWORD, ...LEGAL_OK },
     });
     expect(res.status).toBe(201);
     expect(res.body.user.username).toBe("cagri_1");
@@ -52,7 +57,7 @@ describe("registration", () => {
   test("rejects duplicate usernames case-insensitively", async () => {
     const existing = await createUser(ctx, "dup");
     const again = await http<ErrorBody>(ctx, "POST", "/api/register", {
-      body: { username: existing.username.toUpperCase(), displayName: "X", password: PASSWORD },
+      body: { username: existing.username.toUpperCase(), displayName: "X", password: PASSWORD, ...LEGAL_OK },
     });
     expect(again.status).toBe(409);
     expect(again.body.error.code).toBe("USERNAME_TAKEN");
@@ -60,8 +65,8 @@ describe("registration", () => {
   });
 
   test.each([
-    [{ username: "ab", displayName: "A", password: PASSWORD }],
-    [{ username: "İsmail", displayName: "A", password: PASSWORD }],
+    [{ username: "ab", displayName: "A", password: PASSWORD, ...LEGAL_OK }],
+    [{ username: "İsmail", displayName: "A", password: PASSWORD, ...LEGAL_OK }],
     [{ username: "valid_name", displayName: "A", password: "short" }],
     [{ username: "valid_name", displayName: "\u{202E}evil", password: PASSWORD }],
     [{ username: "valid_name", displayName: "A", password: PASSWORD, email: "a@b.c" }],
@@ -77,7 +82,7 @@ describe("registration", () => {
   test.each([null, "https://evil.example"])("rejects origin %p", async (origin) => {
     const res = await http<ErrorBody>(ctx, "POST", "/api/register", {
       origin,
-      body: { username: "valid_name", displayName: "A", password: PASSWORD },
+      body: { username: "valid_name", displayName: "A", password: PASSWORD, ...LEGAL_OK },
     });
     expect(res.status).toBe(403);
     expect(await ctx.prisma.user.count()).toBe(0);
@@ -89,7 +94,7 @@ describe("registration", () => {
     for (let i = 0; i < 6; i++) {
       const res = await http(ctx, "POST", "/api/register", {
         ip,
-        body: { username: `burst${i}`, displayName: "B", password: PASSWORD },
+        body: { username: `burst${i}`, displayName: "B", password: PASSWORD, ...LEGAL_OK },
       });
       statuses.push(res.status);
     }
@@ -248,7 +253,7 @@ describe("registration policy", () => {
     const closed = await startTestServer({ REGISTRATION_MODE: "closed" });
     try {
       const res = await http<ErrorBody>(closed, "POST", "/api/register", {
-        body: { username: "closed_user", displayName: "C", password: PASSWORD },
+        body: { username: "closed_user", displayName: "C", password: PASSWORD, ...LEGAL_OK },
       });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe("REGISTRATION_CLOSED");
@@ -315,7 +320,7 @@ describe("registration policy", () => {
     const leftover = await startTestServer({ REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "dostlar-2026" });
     try {
       const res = await http<ErrorBody>(leftover, "POST", "/api/register", {
-        body: { username: "invite_user", displayName: "I", password: PASSWORD },
+        body: { username: "invite_user", displayName: "I", password: PASSWORD, ...LEGAL_OK },
       });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe("REGISTRATION_CLOSED");
@@ -328,7 +333,7 @@ describe("registration policy", () => {
     const prod = await startTestServer({ NODE_ENV: "production", ENABLE_TEST_GAMES: "false" });
     try {
       const res = await http<ErrorBody>(prod, "POST", "/api/register", {
-        body: { username: "early_user", displayName: "E", password: PASSWORD },
+        body: { username: "early_user", displayName: "E", password: PASSWORD, ...LEGAL_OK },
       });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe("REGISTRATION_CLOSED");
@@ -338,14 +343,21 @@ describe("registration policy", () => {
   });
 
   test("production cookies are Secure", async () => {
-    const prod = await startTestServer({
-      NODE_ENV: "production",
-      ENABLE_TEST_GAMES: "false",
-      COMPLIANCE_LAUNCH_APPROVED: "true",
-    });
+    // Opening in production needs the owner's approval AND approved documents with complete operator details.
+    const file = join(mkdtempSync(join(tmpdir(), "operator-")), "operator.json");
+    writeFileSync(file, JSON.stringify(fictionalOperator()));
+    const prod = await startTestServer(
+      {
+        NODE_ENV: "production",
+        ENABLE_TEST_GAMES: "false",
+        COMPLIANCE_LAUNCH_APPROVED: "true",
+        LEGAL_CONFIG_FILE: file,
+      },
+      { legalRegistry: approvedRegistry() },
+    );
     try {
       const res = await http(prod, "POST", "/api/register", {
-        body: { username: "prod_user", displayName: "P", password: PASSWORD },
+        body: { username: "prod_user", displayName: "P", password: PASSWORD, ...prod.legalOk },
       });
       expect(res.status).toBe(201);
       const cookie = res.cookies.find((c) => c.includes("session_token="));

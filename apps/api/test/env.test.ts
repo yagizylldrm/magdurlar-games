@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { deprecatedEnvWarnings, loadEnv } from "../src/env.ts";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deprecatedEnvWarnings, legalLaunchWarnings, loadEnv } from "../src/env.ts";
+import { loadOperatorConfig } from "../src/legal/config.ts";
+import { approvedRegistry, fictionalOperator } from "./helpers/legal.ts";
 
 const base = {
   PUBLIC_ORIGIN: "https://games.example.test/some/path",
@@ -53,8 +58,28 @@ describe("loadEnv", () => {
       expect(loadEnv({ ...production, COMPLIANCE_LAUNCH_APPROVED: value }).REGISTRATION_MODE).toBe("closed");
     }
     const approved = { ...production, COMPLIANCE_LAUNCH_APPROVED: "true" };
-    expect(loadEnv(approved).REGISTRATION_MODE).toBe("open");
-    expect(deprecatedEnvWarnings(approved)).toEqual([]);
+    // The owner's approval is necessary but not enough: the documents are drafts and no operator file exists.
+    const blocked = loadEnv(approved);
+    expect(blocked.REGISTRATION_MODE).toBe("closed");
+    expect(blocked.LEGAL.blockers).toContain("operator_config_missing");
+    expect(blocked.LEGAL.blockers).toContain("document_not_approved:terms");
+    expect(legalLaunchWarnings(blocked)[0]).toContain("legal readiness blockers");
+    // With approved documents and a complete operator file (fixtures) it opens, as the owner asked.
+    const dir = mkdtempSync(join(tmpdir(), "legal-config-"));
+    const file = join(dir, "operator.json");
+    writeFileSync(file, JSON.stringify(fictionalOperator()));
+    const ready = loadEnv({ ...approved, LEGAL_CONFIG_FILE: file }, { registry: approvedRegistry() });
+    expect(ready.LEGAL.blockers).toEqual([]);
+    expect(ready.REGISTRATION_MODE).toBe("open");
+    expect(legalLaunchWarnings(ready)).toEqual([]);
+    // Ready legal state without the launch approval stays closed, and so does "closed".
+    expect(
+      loadEnv({ ...production, LEGAL_CONFIG_FILE: file }, { registry: approvedRegistry() }).REGISTRATION_MODE,
+    ).toBe("closed");
+    expect(
+      loadEnv({ ...approved, REGISTRATION_MODE: "closed", LEGAL_CONFIG_FILE: file }, { registry: approvedRegistry() })
+        .REGISTRATION_MODE,
+    ).toBe("closed");
     // Approval alone does not open registration.
     expect(loadEnv({ ...approved, REGISTRATION_MODE: "closed" }).REGISTRATION_MODE).toBe("closed");
     // Development and test stacks follow REGISTRATION_MODE directly.
@@ -93,5 +118,58 @@ describe("loadEnv", () => {
     } catch (error) {
       expect(String(error)).not.toContain("tiny-secret");
     }
+  });
+});
+
+describe("operator configuration file", () => {
+  const write = (content: string) => {
+    const file = join(mkdtempSync(join(tmpdir(), "legal-config-")), "operator.json");
+    writeFileSync(file, content);
+    return file;
+  };
+
+  test("unset, unreadable, malformed and invalid files are told apart and never echo their content", () => {
+    expect(loadOperatorConfig("").state).toBe("unset");
+    expect(loadOperatorConfig("/nonexistent/operator.json").state).toBe("unreadable");
+    const malformed = loadOperatorConfig(write("{ not json"));
+    expect(malformed.state).toBe("invalid");
+    const secret = "Jane Q. Secret";
+    const invalid = loadOperatorConfig(write(JSON.stringify({ schemaVersion: 1, controller: { legalName: secret } })));
+    expect(invalid.state).toBe("invalid");
+    expect(JSON.stringify(invalid)).not.toContain(secret);
+  });
+
+  test("a valid file loads; a missing or broken file keeps registration closed in production", () => {
+    const valid = loadOperatorConfig(write(JSON.stringify(fictionalOperator())));
+    expect(valid.state).toBe("ok");
+    const production = {
+      ...base,
+      NODE_ENV: "production",
+      REGISTRATION_MODE: "open",
+      COMPLIANCE_LAUNCH_APPROVED: "true",
+    };
+    for (const LEGAL_CONFIG_FILE of ["", "/nonexistent.json", write("{}")]) {
+      const env = loadEnv({ ...production, LEGAL_CONFIG_FILE }, { registry: approvedRegistry() });
+      expect(env.REGISTRATION_MODE).toBe("closed");
+      expect(env.LEGAL.blockers.some((b) => b.startsWith("operator_config"))).toBe(true);
+    }
+  });
+
+  test("placeholders from the shipped example do not count as configured", () => {
+    const path = `${import.meta.dir}/../../../infrastructure/legal-config.example.json`;
+    const load = loadOperatorConfig(path);
+    expect(load.state).toBe("ok");
+    const env = loadEnv(
+      {
+        ...base,
+        NODE_ENV: "production",
+        REGISTRATION_MODE: "open",
+        COMPLIANCE_LAUNCH_APPROVED: "true",
+        LEGAL_CONFIG_FILE: path,
+      },
+      { registry: approvedRegistry() },
+    );
+    expect(env.LEGAL.blockers).toContain("operator_placeholder");
+    expect(env.REGISTRATION_MODE).toBe("closed");
   });
 });

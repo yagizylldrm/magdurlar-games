@@ -14,6 +14,7 @@ import {
   emitOk,
   freshIp,
   http,
+  LEGAL_OK,
   resetState,
   startTestServer,
   TEST_ORIGIN,
@@ -449,7 +450,7 @@ describe("with registration closed", () => {
     const closed = await startTestServer({ REGISTRATION_MODE: "closed" });
     try {
       const register = await http(closed, "POST", "/api/register", {
-        body: { username: "latecomer", displayName: "L", password: PASSWORD },
+        body: { username: "latecomer", displayName: "L", password: PASSWORD, ...LEGAL_OK },
       });
       expect(register.status).toBe(403);
       expect(await closed.prisma.user.count({ where: { username: "latecomer" } })).toBe(0);

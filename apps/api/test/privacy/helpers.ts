@@ -2,7 +2,17 @@ import type { PrismaClient } from "@magdurlar/database";
 import type { TavlaView } from "@magdurlar/shared/games/tavla";
 import type { GameTable } from "../helpers/game-flow.ts";
 
-const TABLES = ["user", "session", "account", "verification", "room", "room_member", "game_session", "game_event"];
+const TABLES = [
+  "legal_acceptance",
+  "user",
+  "session",
+  "account",
+  "verification",
+  "room",
+  "room_member",
+  "game_session",
+  "game_event",
+];
 const EXTRA = ["account_deletion", "legal_hold"];
 
 /** Every application row as text, in a stable order: used to prove "nothing changed" and "no trace left". */
