@@ -71,7 +71,16 @@ describe("session refresh against revocation", () => {
     expect(
       (await http(ctx, "POST", "/api/me/export", { cookie: user.cookie, body: { password: PASSWORD } })).status,
     ).toBe(401);
-    expect(errorCode(await emit(socket, "room:sync", {}))).toBe("UNAUTHENTICATED");
+    // Either answer is correct: the action is refused, or the server has already dropped the socket before the
+    // action arrives (it notices the revocation on its own; on a slow runner it can win this race).
+    const outcome = await Promise.race([
+      emit(socket, "room:sync", {}).then(
+        (reply) => errorCode(reply),
+        () => "no reply",
+      ),
+      gone.then(() => "disconnected"),
+    ]);
+    expect(["UNAUTHENTICATED", "disconnected"]).toContain(outcome);
     await gone;
     await expect(connectSocket(ctx, user.cookie)).rejects.toThrow();
   });
