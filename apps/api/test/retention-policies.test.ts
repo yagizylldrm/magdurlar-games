@@ -41,6 +41,17 @@ describe("account export allowlist", () => {
       lastActiveAt: at,
       passwordChangedAt: at,
     },
+    legalAcceptances: [
+      {
+        termsVersion: "2026-12-09",
+        adultDeclared: true,
+        privacyNoticeVersion: "2026-12-09",
+        kvkkNoticeVersion: "2026-12-09",
+        locale: "tr",
+        context: "registration",
+        acceptedAt: at,
+      },
+    ],
     currentSeat: { roomName: "n", gameId: "pisti", seat: 0, joinedAt: at },
     sessions: [{ createdAt: at, updatedAt: at, expiresAt: at, ipAddress: null, userAgent: null, current: true }],
     ownedRooms: [{ name: "n", gameId: "pisti", visibility: "PRIVATE", createdAt: at, closedAt: null }],
