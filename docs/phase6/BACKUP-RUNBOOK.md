@@ -61,8 +61,7 @@ than the backup (without `--accept-stale`); a file does not verify (wrong or los
 version); the newest source is older than `--max-age-hours` (default 72) or ends before `--covers-until` (give the
 time of the failure when you know it); the journal has lines that do not verify (override
 `--accept-journal-damage` only knowingly). It **stays closed** (the API answers 503) while: the marker exists; held
-accounts came back un-erased (exit 3) until `--acknowledge-held`; an account the journal lists as deleted exists in
-the database, whether or not the procedure was followed.
+accounts came back un-erased (exit 3) until `--acknowledge-held` (after which accounts under an active hold no longer keep it closed); an account the journal lists as deleted and that is not under hold exists in the database, whether or not the procedure was followed; **the journal has a line that does not verify** (`journal_damaged`).
 
 ## 5. Restoring
 
@@ -94,6 +93,20 @@ docker compose up -d api
 Exit 3 means held accounts came back: they were **not** erased. Decide (counsel question on hold scope), then rerun
 `ledger-cli.ts reconcile - --acknowledge-held < ledger.json`. Legal holds restored from the ledger keep their ids and
 release state; replay never re-imposes a hold lifted since.
+
+### Damaged journal
+
+Each journal line signs the one before it, so a removed, reordered, edited or foreign line is detected, and the API stays closed (`ready` answers 503 `journal_damaged`). A cut-off last line (a crash while writing) is not damage: it is removed before the next append. To go on, decide what happened (INCIDENT-RESPONSE), then:
+
+```fish
+docker compose run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts quarantine-journal
+```
+
+This renames the damaged file to `deletions.jsonl.damaged-<time>` (kept as evidence, never deleted) and starts a new journal from the lines that verified; the next start copies the database ledger in. A deletion that existed only in the removed lines is **lost from the journal**: take the off-host copies and the request register into account before relying on it. The restore script refuses (exit 4) a journal with unverifiable lines unless `--accept-journal-damage` is passed knowingly.
+
+### Retrying an interrupted restore
+
+If a restore was interrupted after the database was replaced, the marker is still set. A retry does **not** export the current (partly reconciled) database as a ledger source; give the same `--ledger`/`--journal` again. Legal holds from every source are restored first, then deletions run, so an account under a newer hold is never erased by an older source.
 
 ### Incomplete or concurrent situations
 

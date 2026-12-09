@@ -1,5 +1,7 @@
 # Phase 6B — Migration and recovery
 
+> **Updated in 6F.1.** The restore procedure below ("Restoring a backup") is superseded by `BACKUP-RUNBOOK.md` and its scripts (`infrastructure/backup/restore.sh`): the manual steps are kept as the underlying order of operations. The Phase 5 upgrade and rollback steps are unchanged and were rehearsed again with Docker (below).
+
 **Rehearsed locally only. Nothing here has been run against production.**
 
 ## Upgrade from Phase 5 (`dd47a9c`)
@@ -86,3 +88,19 @@ Source: a database written by the Phase 5 code with one running and one finished
 | All sessions expired after a restore                              | Old cookies get 401                                                                                                                                |
 
 The upgrade, Phase 6 and Phase 5 rows were repeated with the final migration file.
+
+## Rehearsal of the documented upgrade with Docker (2026-12-09, 6F.1)
+
+`infrastructure/scripts/upgrade-rehearsal.sh`: builds the Phase 5 commit (`dd47a9c`) in a temporary git worktree, creates three accounts with it, runs the documented `pg_dump`, brings the **same compose project and volumes** up on the current checkout, then rolls the code back to Phase 5. Isolated project, subnets and port; removed afterwards.
+
+| Check                                                                              | Result |
+| ---------------------------------------------------------------------------------- | ------ |
+| Accounts created and session valid on Phase 5                                      | pass   |
+| Documented dump readable                                                           | pass   |
+| `migrate` service on the existing volume                                           | exit 0 |
+| Phase 5 session valid after upgrade; sign-in works                                 | pass   |
+| `lastActiveAt` backfilled for all accounts                                         | pass   |
+| Ledger status clean, ready endpoint 200                                            | pass   |
+| Rollback: Phase 5 code accepts the old session and signs in on the migrated schema | pass   |
+
+Limits: three accounts and no games; this compose form of the failed-migration command (`migrate resolve`) was still **not** run in Docker; no production data and no timing at production size.

@@ -96,3 +96,13 @@ All of these are engineering choices inside the owner's decisions; none approves
 - Engineering: English application strings and error messages — done in 6E (`I18N.md`).
 
 Operational note (6D): `GLOBAL_RATE_LIMIT_MAX` (default 300 requests per minute per address) can be raised only outside production; the throwaway e2e stack uses 3000 because every browser shares one gateway address.
+
+## D-6F1 — Deletion journal outside the database, restore gate, layered sign-in limits (2026-12-09)
+
+1. Deletions are written to an HMAC-authenticated, hash-chained journal on its own volume, so a restored old database cannot bring deleted accounts back unnoticed. A restore is **not public** until reconciled: the API answers 503 (health excepted) and refuses sockets while a `RESTORE_PENDING` marker exists, while the database holds an account the journal lists (unless held), or while the journal does not verify.
+2. Ledger files are signed (v3) and carry an export time; a restore refuses sources that are stale, unsigned, foreign-key or tampered. Legal holds from every source are restored before any deletion runs.
+3. Backups are never pruned by the scripts and are not described as erased on deletion. Redis is not backed up.
+4. Sign-in limits are layered (source, address+name, account with a known-address exception); only attempts that pass the address limits count against the account.
+5. nginx's rotation is **not** enabled by default (Law 5651, L-8); the nginx access log is redacted and its error log is `crit` only.
+6. Production without `DELETION_LEDGER_KEY` forces registration closed.
+   Alternatives rejected: hold-only journal (loses deletions), backing up Redis (nothing to keep), shortening nginx logs (unknown legal duty).

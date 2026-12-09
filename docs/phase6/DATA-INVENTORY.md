@@ -187,6 +187,13 @@ The entries below describe `main` at `dd47a9c` and are kept as the audit record.
 - **Risks:** a backup file is a full account-takeover kit until its sessions expire; deleted accounts reappear after a restore.
 - **Remediation:** RETENTION-PROPOSAL §5 (encryption, rotation, deletion replay). Owner to confirm what exists in production (LEGAL-REVIEW-QUESTIONS O-7).
 
+### D15a — Deletion journal, ledger snapshots and backup scripts (6F.1)
+
+- **What:** `deletions.jsonl` on the `ledgerdata` volume (HMAC of the user id and deletion time, hourly heartbeat, a MAC per line; no user id, name or address); signed ledger snapshots (the same hashes **plus every legal hold: user ids and case references**); `backup-*` directories (dump, ledger, journal copy, manifest, checksums) under an owner-only directory outside the repository.
+- **Retention:** journal and snapshots are kept indefinitely by design (a deletion must outlive any backup); backups are never pruned by the scripts. **Period to be decided (legal question L-22).**
+- **Risks:** a backup is a full dump of personal data; a snapshot reveals which user ids are under hold; the journal alone reveals nothing readable without the key.
+- **Logs:** API logs now carry method and path only; nginx logs drop query strings and room codes and keep the client address (possible Law 5651 record, L-8).
+
 ### D16 — CI artefacts
 
 - `.github/workflows/ci.yml:72-80` uploads Playwright reports and test results **on failure**, kept 7 days. They contain only throwaway test accounts from the isolated e2e stack. No production data reaches CI. Low risk; keep it that way (no production dumps in fixtures).

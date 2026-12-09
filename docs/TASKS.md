@@ -133,3 +133,13 @@
 - [ ] Human (6D): counsel review of the six drafts (`docs/phase6/LEGAL-REVIEW-PACK.md`); operator identity and address; transfer safeguards; approve versions; launch approval; verify closed registration on production
 - [x] 6E Turkish/English localisation, all eight games, bilingual How to Play, tests, docs (`docs/reviews/phase6e.md`)
 - [ ] 6F remaining 6D findings and launch blockers; human: push, merge, deploy
+
+## Phase 6F.1 — infrastructure, security, operations
+
+- [x] Layered sign-in limits, reauth session cap
+- [x] Session/socket race tests, deleted-account sockets
+- [x] Log redaction (API, nginx), bounded rotation for ordinary services
+- [x] Deletion journal, signed ledger v3, restore gate, holds-first restore
+- [x] Backup, verify, restore, rehearse scripts; ops-status; systemd examples (not installed)
+- [x] Restore and upgrade rehearsals on isolated stacks; Codex High review, findings fixed
+- [ ] 6F.2: run `OPERATOR-CHECKLIST.md` on Nitro, install timers, first real backup and off-host copy, answer L-8, L-22–L-26

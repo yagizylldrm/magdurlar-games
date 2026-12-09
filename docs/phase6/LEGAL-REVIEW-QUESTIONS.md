@@ -74,3 +74,12 @@ These facts must appear in the Privacy Policy, KVKK notice and Terms. **None of 
 - Is the self-declaration of being 18 plus an evidence record adequate for the stated adult-only policy (L-10, L-11, L-20)?
 - May creating and joining tables wait for acceptance of a materially changed Terms version while export, deletion, sign-out and running games stay available (L-19)?
 - Does the Cookie Policy need to name Cloudflare cookies, and does the "no banner" position hold (L-5, O-6)?
+
+## E. Added by Phase 6F.1
+
+- **L-22.** How long may backups, ledger snapshots and the deletion journal be kept, and may the journal (pseudonymous hashes) stay indefinitely? What do the privacy texts promise about deletion from backups?
+- **L-23.** Legal-hold scope: may a hold block erasure of an account in a restore (the restored account is kept, the API stays closed until the operator acknowledges), and who may place or lift holds?
+- **L-8 (restated).** Until answered, nginx's access log is neither shortened nor rotated; after the answer, copy it to a protected record before enabling any rotation.
+- **L-24.** Is a pseudonymous HMAC of a user id, kept to prevent resurrection after a restore, personal data requiring its own legal basis and disclosure?
+- **L-25.** Incident duties: who is the controller's named contact, what the notification clock starts from, and whether any personal-data breach here is notifiable.
+- **L-26.** Offsite copies (Kopia to R2): transfer basis and whether backups there are personal data under the same retention answer.
