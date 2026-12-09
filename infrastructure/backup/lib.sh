@@ -60,9 +60,15 @@ require_backup_dir() {
   chmod 700 "$BACKUP_DIR"
 }
 
-# One backup at a time. mkdir is atomic; a lock whose process is gone is taken over, and says so.
+# Identity of a process: its pid and start time, so a reused pid does not look like the old owner.
+proc_id() { printf '%s|%s' "$1" "$(ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//')"; }
+proc_alive() { [[ -n "$1" && "$(proc_id "${1%%|*}")" == "$1" ]]; }
+
+# One backup at a time. mkdir is atomic. A lock whose owner is gone is taken over, and says so; takeovers are
+# serialised by a second mkdir lock and re-checked under it, so two processes that saw the same dead owner cannot
+# both proceed or remove each other's new lock.
 acquire_lock() {
-  local lock="$BACKUP_DIR/.lock" holder
+  local lock="$BACKUP_DIR/.lock" gate="$BACKUP_DIR/.lock.takeover" holder holder2
   if ! mkdir "$lock" 2>/dev/null; then
     holder=$(cat "$lock/pid" 2>/dev/null || true)
     if [[ -z "$holder" ]]; then
@@ -70,19 +76,38 @@ acquire_lock() {
       for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.5; holder=$(cat "$lock/pid" 2>/dev/null || true); [[ -n "$holder" ]] && break; done
       [[ -n "$holder" ]] || die "the lock has no owner pid; if no backup or restore is running, remove $lock by hand" 75
     fi
-    if [[ -n "$holder" ]] && kill -0 "$holder" 2>/dev/null; then
-      die "another backup or restore is running (pid $holder)" 75
+    if proc_alive "$holder"; then
+      die "another backup or restore is running (pid ${holder%%|*})" 75
     fi
-    log "taking over a stale lock (pid ${holder:-unknown} is gone)"
-    # rename is atomic: of two processes that both see the stale lock, only one gets to remove it
-    mv "$lock" "$lock.stale.$$" 2>/dev/null || die "another process took over the stale lock first" 75
-    rm -rf "$lock.stale.$$"
-    mkdir "$lock" || die "cannot take the lock" 75
+    mkdir "$gate" 2>/dev/null || die "another process is taking over the stale lock; try again (if none is, remove $gate by hand)" 75
+    GATE_HELD="$gate"
+    holder2=$(cat "$lock/pid" 2>/dev/null || true)
+    if [[ "$holder2" != "$holder" ]]; then
+      rmdir "$gate"; GATE_HELD=""
+      die "the lock changed hands while it was being taken over; try again" 75
+    fi
+    log "taking over a stale lock (pid ${holder%%|*} is gone)"
+    rm -rf "$lock"
+    mkdir "$lock" || { rmdir "$gate"; GATE_HELD=""; die "cannot take the lock" 75; }
+    proc_id $$ >"$lock/pid"
+    LOCK_HELD="$lock"
+    rmdir "$gate"; GATE_HELD=""
+    return 0
   fi
-  echo $$ >"$lock/pid"
+  proc_id $$ >"$lock/pid"
   LOCK_HELD="$lock"
 }
-release_lock() { if [[ -n "${LOCK_HELD:-}" ]]; then rm -rf "$LOCK_HELD"; LOCK_HELD=""; fi; }
+release_lock() {
+  if [[ -n "${GATE_HELD:-}" ]]; then rmdir "$GATE_HELD" 2>/dev/null || true; GATE_HELD=""; fi
+  if [[ -n "${LOCK_HELD:-}" ]]; then rm -rf "$LOCK_HELD"; LOCK_HELD=""; fi
+}
+
+# clear | pending | unknown (the probe itself failed: never treat that as clear).
+restore_state() {
+  local out
+  out=$(api_cli sh -c 'if [ -e "$(dirname "$1")/RESTORE_PENDING" ]; then echo pending; else echo clear; fi' sh "$JOURNAL_PATH" 2>/dev/null | tr -d '\r\n ') || out=""
+  case "$out" in pending | clear) echo "$out" ;; *) echo unknown ;; esac
+}
 
 # Free space check: at least MIN_FREE_MB (default 2048) and twice the last dump.
 assert_space() {
@@ -99,3 +124,6 @@ assert_space() {
 
 # The newest finished backup directory (backup-YYYY...), or empty.
 latest_backup() { ls -1d "$BACKUP_DIR"/backup-* 2>/dev/null | sort | tail -1; }
+
+# json_field <name> <file>: a top-level string field of a one-line JSON file, or empty.
+json_field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$2" | head -1; }

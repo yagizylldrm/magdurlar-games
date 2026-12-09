@@ -22,6 +22,11 @@ done
 require_backup_dir
 OUT="$BACKUP_DIR/ledger"
 (umask 077 && mkdir -p "$OUT") && chmod 700 "$OUT"
+case "$(restore_state)" in
+  clear) ;;
+  pending) log "an earlier restore is unreconciled (RESTORE_PENDING): no snapshot is taken, it would sign a partly restored database"; exit 0 ;;
+  *) die "could not tell whether a restore is unreconciled (Compose probe failed)" 1 ;;
+esac
 TS=$(stamp)
 TMP=$(mktemp -d "$OUT/.tmp-XXXXXX")
 trap 'rm -rf "$TMP"' EXIT

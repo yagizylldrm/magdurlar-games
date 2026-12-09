@@ -47,6 +47,12 @@ on_exit() {
 trap on_exit EXIT
 
 STEP="lock"; acquire_lock
+STEP="restore state"
+case "$(restore_state)" in
+  clear) ;;
+  pending) die "an earlier restore is unreconciled (RESTORE_PENDING): not backing up a partly restored database" 1 ;;
+  *) die "could not tell whether a restore is unreconciled (Compose probe failed)" 1 ;;
+esac
 STEP="preflight"; assert_space
 [[ -n "$(compose ps --status running -q postgres)" ]] || die "postgres is not running"
 # Leftovers of crashed runs (temporary directories are ours; finished backups are never listed here).

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ledgerHash } from "../../src/privacy/account-lifecycle.ts";
@@ -115,6 +115,7 @@ describe("freshness", () => {
     expect(() => assertFresh(file, null, { now: later, maxAgeHours: 200 })).not.toThrow();
     const journal = {
       entries: [],
+      acknowledged: [],
       checkpoint: new Date(later.getTime() - 3_600_000).toISOString(),
       invalid: 0,
       incompleteTail: false,
@@ -308,7 +309,7 @@ describe("restoring a backup that predates deletions and holds", () => {
 
     // Reconcile with the signed snapshot plus the journal.
     const result = await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file, journal.read().entries);
-    expect(result).toEqual({ listed: 2, deleted: 2, held: 0 });
+    expect(result).toEqual({ listed: 2, deleted: 2, held: 0, heldHashes: [] });
     const left = await ctx.prisma.user.findMany({ select: { id: true } });
     expect(left.map((u) => u.id).sort()).toEqual([bob?.id, carol.id].filter(Boolean).sort() as string[]);
     // The hold is back, with its original identity, and still active.
@@ -329,6 +330,7 @@ describe("restoring a backup that predates deletions and holds", () => {
       listed: 2,
       deleted: 0,
       held: 0,
+      heldHashes: [],
     });
     for (const t of COPY) await ctx.prisma.$executeRawUnsafe(`DROP TABLE IF EXISTS "bk_${t}"`);
   });
@@ -342,7 +344,7 @@ describe("restoring a backup that predates deletions and holds", () => {
     await ctx.prisma.user.create({ data: row });
     await ctx.prisma.legalHold.create({ data: { subjectType: "USER", subjectId: held.id, reference: "case-1" } });
     const result = await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file);
-    expect(result).toEqual({ listed: 1, deleted: 0, held: 1 });
+    expect(result).toEqual({ listed: 1, deleted: 0, held: 1, heldHashes: [ledgerHash(KEY, held.id)] });
     expect(await ctx.prisma.user.findUnique({ where: { id: held.id } })).not.toBeNull();
   });
 });
@@ -459,7 +461,7 @@ describe("review findings", () => {
     expect(journal.read().entries.map((e) => e.userIdHmac)).toContain(ledgerHash(KEY, user.id));
   });
 
-  test("a restored account under an active hold does not keep the API closed after acknowledgement", async () => {
+  test("an active hold row does not reopen the API: only the operator's recorded acknowledgement does", async () => {
     const dir = tmp();
     const user = await createUser(ctx, "heldopen");
     await ctx.prisma.legalHold.create({
@@ -467,9 +469,32 @@ describe("review findings", () => {
     });
     const journal = new LedgerJournal(dir, KEY);
     journal.append({ userIdHmac: ledgerHash(KEY, user.id), deletedAt: new Date().toISOString() });
+    const closed = await startTestServer({ LEDGER_JOURNAL_DIR: dir });
+    try {
+      // A restored old database can carry a hold that was lifted later: the row alone proves nothing.
+      expect(closed.server.ledgerCheck()).toMatchObject({ maintenance: "deleted_accounts_present", resurrected: 1 });
+    } finally {
+      await closed.stop();
+    }
+    journal.acknowledge([ledgerHash(KEY, user.id)]);
+    const open = await startTestServer({ LEDGER_JOURNAL_DIR: dir });
+    try {
+      expect(open.server.ledgerCheck()).toMatchObject({ maintenance: null, resurrected: 0, held: 1 });
+    } finally {
+      await open.stop();
+    }
+  });
+
+  test("an account held through a room or game (no direct user hold) can be acknowledged too", async () => {
+    const dir = tmp();
+    const user = await createUser(ctx, "roomheld");
+    const journal = new LedgerJournal(dir, KEY);
+    journal.append({ userIdHmac: ledgerHash(KEY, user.id), deletedAt: new Date().toISOString() });
+    journal.acknowledge([ledgerHash(KEY, user.id), ledgerHash(KEY, user.id)]); // twice: recorded once
+    expect(journal.read().acknowledged).toHaveLength(1);
     const server = await startTestServer({ LEDGER_JOURNAL_DIR: dir });
     try {
-      expect(server.server.ledgerCheck()).toMatchObject({ maintenance: null, resurrected: 0, held: 1 });
+      expect(server.server.ledgerCheck()?.maintenance).toBeNull();
     } finally {
       await server.stop();
     }
@@ -487,8 +512,142 @@ describe("review findings", () => {
       entries: [{ userIdHmac: ledgerHash(KEY, user.id), deletedAt: new Date().toISOString() }],
     });
     const result = await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file, [], true);
-    expect(result).toEqual({ listed: 0, deleted: 0, held: 0 });
+    expect(result).toEqual({ listed: 0, deleted: 0, held: 0, heldHashes: [] });
     expect(await ctx.prisma.legalHold.count()).toBe(1);
     expect(await ctx.prisma.user.count({ where: { id: user.id } })).toBe(1);
+  });
+});
+
+describe("closure review findings", () => {
+  test("a last line that lost only its newline but authenticates is kept, not cut off", () => {
+    const dir = tmp();
+    const journal = new LedgerJournal(dir, KEY);
+    journal.append({ userIdHmac: "a".repeat(64), deletedAt: "2026-01-01T00:00:00.000Z" });
+    journal.append({ userIdHmac: "b".repeat(64), deletedAt: "2026-01-02T00:00:00.000Z" });
+    const file = join(dir, JOURNAL_FILE);
+    writeFileSync(file, readFileSync(file, "utf8").trimEnd());
+    expect(journal.read()).toMatchObject({ invalid: 0, incompleteTail: false });
+    journal.checkpoint(new Date("2026-01-03T00:00:00.000Z"));
+    const after = journal.read();
+    expect(after.invalid).toBe(0);
+    expect(after.entries.map((e) => e.userIdHmac)).toEqual(["a".repeat(64), "b".repeat(64)]);
+  });
+
+  test("quarantine swaps the file in one step, keeps the evidence and the acknowledgements", () => {
+    const dir = tmp();
+    const journal = new LedgerJournal(dir, KEY);
+    journal.append({ userIdHmac: "a".repeat(64), deletedAt: "2026-01-01T00:00:00.000Z" });
+    journal.append({ userIdHmac: "b".repeat(64), deletedAt: "2026-01-02T00:00:00.000Z" });
+    journal.acknowledge(["a".repeat(64)]);
+    const file = join(dir, JOURNAL_FILE);
+    writeFileSync(file, readFileSync(file, "utf8").replace("b".repeat(64), "e".repeat(64)));
+    const original = readFileSync(file, "utf8");
+    const { moved, kept } = journal.quarantine();
+    expect(kept).toBe(1);
+    expect(readFileSync(moved as string, "utf8")).toBe(original);
+    const read = journal.read();
+    expect(read).toMatchObject({ invalid: 0, incompleteTail: false });
+    expect(read.acknowledged).toEqual(["a".repeat(64)]);
+    expect(Bun.spawnSync(["ls", dir]).stdout.toString()).not.toContain(".tmp");
+  });
+
+  test("a restore in progress is never signed as fresh: no checkpoint is written at start", async () => {
+    const dir = tmp();
+    new LedgerJournal(dir, KEY).markRestorePending("test restore");
+    const server = await startTestServer({ LEDGER_JOURNAL_DIR: dir });
+    try {
+      expect(server.server.ledgerCheck()).toMatchObject({ maintenance: "restore_pending" });
+      expect(new LedgerJournal(dir, KEY).read().checkpoint).toBeNull();
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("a restore marker is obeyed even when the ledger key is missing", async () => {
+    const dir = tmp();
+    new LedgerJournal(dir, KEY).markRestorePending("test restore");
+    const server = await startTestServer({ LEDGER_JOURNAL_DIR: dir, DELETION_LEDGER_KEY: "" });
+    try {
+      expect((await http(server, "GET", "/api/me")).status).toBe(503);
+      expect((await http(server, "GET", "/api/health/ready")).body).toEqual({ status: "restore_pending" });
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("while maintenance lasts the retention scheduler does not start", async () => {
+    const dir = tmp();
+    new LedgerJournal(dir, KEY).markRestorePending("test restore");
+    const closed = await startTestServer({ LEDGER_JOURNAL_DIR: dir, RETENTION_MODE: "dry-run" });
+    try {
+      expect(closed.server.retention.isScheduled()).toBe(false);
+    } finally {
+      await closed.stop();
+    }
+    new LedgerJournal(dir, KEY).clearRestorePending();
+    const open = await startTestServer({ LEDGER_JOURNAL_DIR: dir, RETENTION_MODE: "dry-run" });
+    try {
+      expect(open.server.retention.isScheduled()).toBe(true);
+    } finally {
+      await open.stop();
+    }
+  });
+
+  test("an erasure whose journal write fails closes the API (readiness 503) instead of claiming durability", async () => {
+    const dir = tmp();
+    const server = await startTestServer({ LEDGER_JOURNAL_DIR: dir });
+    try {
+      const user = await createUser(server, "nojournal");
+      const file = join(dir, JOURNAL_FILE);
+      chmodSync(file, 0o400); // the journal can no longer be written
+      try {
+        expect(await server.server.accounts.deleteAccount(user.id)).toBe("deleted");
+      } finally {
+        chmodSync(file, 0o600);
+      }
+      const ready = await http(server, "GET", "/api/health/ready");
+      expect(ready.status).toBe(503);
+      expect(ready.body).toEqual({ status: "journal_write_failed" });
+      expect((await http(server, "GET", "/api/me")).status).toBe(503);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  describe("restore pre-flight (check-sources)", () => {
+    const run = async (args: string[]) => {
+      const file = await parsed();
+      const r = Bun.spawnSync(["bun", "src/privacy/ledger-cli.ts", "check-sources", "-", ...args], {
+        stdin: new TextEncoder().encode(JSON.stringify(file)),
+        env: { ...process.env, DELETION_LEDGER_KEY: KEY },
+        cwd: join(import.meta.dir, "..", ".."),
+      });
+      return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString(), exportedAt: file.exportedAt };
+    };
+
+    test("a source that is not newer than the backup's own ledger is refused", async () => {
+      const later = new Date(Date.now() + 3_600_000).toISOString();
+      const r = await run(["--newer-than", later]);
+      expect(r.code).toBe(4);
+      expect(r.err).toContain("not after the backup");
+    });
+
+    test("a source newer than the backup passes", async () => {
+      const earlier = new Date(Date.now() - 3_600_000).toISOString();
+      expect((await run(["--newer-than", earlier])).code).toBe(0);
+    });
+
+    test("a journal heartbeat supplied separately counts as coverage", async () => {
+      const heartbeat = new Date(Date.now() + 2 * 3_600_000).toISOString();
+      const covers = new Date(Date.now() + 90 * 60_000).toISOString();
+      expect((await run(["--covers-until", covers])).code).toBe(4);
+      expect((await run(["--covers-until", covers, "--extra-checkpoint", heartbeat])).code).toBe(0);
+    });
+
+    test("an option without its value, or with a bad one, is refused instead of switching the check off", async () => {
+      expect((await run(["--covers-until"])).code).toBe(4);
+      expect((await run(["--max-age-hours", "soon"])).code).toBe(4);
+      expect((await run(["--newer-than", "yesterday-ish"])).code).toBe(4);
+    });
   });
 });

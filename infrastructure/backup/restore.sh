@@ -48,7 +48,9 @@ log "1/9 verifying the backup"
 log "2/9 collecting ledger sources (before anything is replaced)"
 LIVE=""
 RESUMING=0
-if api_cli test -e "$(dirname "$JOURNAL_PATH")/RESTORE_PENDING" 2>/dev/null; then
+STATE=$(restore_state)
+[[ "$STATE" != unknown ]] || die "could not tell whether an earlier restore is unreconciled (the Compose probe failed); nothing was changed. Fix Docker access and retry" 1
+if [[ "$STATE" == pending ]]; then
   # An earlier restore replaced the database and was not reconciled. What is in it now is a partly reconciled
   # old database, not a record of the present: exporting it would manufacture a fresh-looking source.
   RESUMING=1
@@ -58,11 +60,25 @@ elif ledger_cli export >"$WORK/live-ledger.json" 2>"$WORK/live.err" && [[ -s "$W
 else
   log "the live database/ledger could not be read (a lost database is expected here)"
 fi
-if [[ -n "$NEWER_LEDGER" ]]; then ledger_cli verify - <"$NEWER_LEDGER" >/dev/null || die "--ledger does not verify; nothing was changed" 4; fi
-if [[ -z "$LIVE" && -z "$NEWER_LEDGER" && $STALE == 0 ]]; then
-  die "no source newer than the backup: pass --ledger with the newest off-host ledger snapshot, or --accept-stale to accept losing deletions made after the backup" 4
+if [[ -n "$NEWER_LEDGER" ]]; then ledger_cli verify - <"$NEWER_LEDGER" >"$WORK/newer-ledger.info" || die "--ledger does not verify; nothing was changed" 4; fi
+if [[ -z "$LIVE" && -z "$NEWER_LEDGER" && -z "$NEWER_JOURNAL" && $STALE == 0 ]]; then
+  die "no source newer than the backup: pass --ledger (and/or --journal) with the newest off-host copies, or --accept-stale to accept losing deletions made after the backup" 4
 fi
-[[ -z "$NEWER_JOURNAL" ]] || ledger_cli verify-journal - <"$NEWER_JOURNAL" >/dev/null || die "--journal does not verify; nothing was changed" 4
+JOURNAL_CHECKPOINT=""
+if [[ -n "$NEWER_JOURNAL" ]]; then
+  ledger_cli verify-journal - <"$NEWER_JOURNAL" >"$WORK/newer-journal.info" || die "--journal does not verify; nothing was changed" 4
+  JOURNAL_CHECKPOINT=$(json_field checkpoint "$WORK/newer-journal.info")
+fi
+# Freshness is judged BEFORE anything is replaced: a stale or too-early source must not cost the live database.
+if [[ -z "$LIVE" && $STALE == 0 ]]; then
+  BACKUP_LEDGER_AT=$(ledger_cli verify - <"$DIR/ledger.json" | sed -n 's/.*"exportedAt":"\([^"]*\)".*/\1/p')
+  pre=(check-sources - --newer-than "$BACKUP_LEDGER_AT")
+  [[ -z "$JOURNAL_CHECKPOINT" ]] || pre+=(--extra-checkpoint "$JOURNAL_CHECKPOINT")
+  [[ -z "$COVERS" ]] || pre+=(--covers-until "$COVERS")
+  [[ -z "$MAXAGE" ]] || pre+=(--max-age-hours "$MAXAGE")
+  src=${NEWER_LEDGER:-$DIR/ledger.json}
+  ledger_cli "${pre[@]}" <"$src" >/dev/null || die "the ledger sources are not newer or fresh enough; nothing was changed" 4
+fi
 
 log "3/9 stopping the API"
 compose stop api
@@ -112,6 +128,7 @@ for i in "${!SOURCES[@]}"; do
   if ((i < LAST)); then args+=(--accept-stale --keep-marker --acknowledge-held); else
     [[ -z "$COVERS" ]] || args+=(--covers-until "$COVERS")
     [[ -z "$MAXAGE" ]] || args+=(--max-age-hours "$MAXAGE")
+    [[ -z "$JOURNAL_CHECKPOINT" ]] || args+=(--extra-checkpoint "$JOURNAL_CHECKPOINT")
     ((STALE)) && args+=(--accept-stale)
     ((ACK)) && args+=(--acknowledge-held)
   fi

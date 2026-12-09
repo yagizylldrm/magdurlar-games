@@ -120,6 +120,8 @@ export interface AccountLifecycleDeps {
   ledgerKey: string;
   /** Deletion journal outside the database; absent where none is configured. */
   journal?: LedgerJournal;
+  /** Called when a committed erasure could not be written to the journal (the API must stop claiming durability). */
+  onJournalFailure?: (error: unknown) => void;
   log: FastifyBaseLogger;
 }
 
@@ -196,7 +198,19 @@ export class AccountLifecycle {
         const { journal, ledgerKey, prisma } = this.deps;
         if (!journal) return;
         const row = await prisma.accountDeletion.findUnique({ where: { userIdHmac: ledgerHash(ledgerKey, userId) } });
-        if (row) journal.append({ userIdHmac: row.userIdHmac, deletedAt: row.deletedAt.toISOString() });
+        if (!row) return;
+        const entry = { userIdHmac: row.userIdHmac, deletedAt: row.deletedAt.toISOString() };
+        try {
+          try {
+            journal.append(entry);
+          } catch {
+            journal.append(entry); // one retry (a transient full disk or interrupted write)
+          }
+        } catch (error) {
+          // The erasure is committed but not yet in the journal: the API goes to maintenance until it is.
+          this.deps.onJournalFailure?.(error);
+          throw error;
+        }
       },
       () => {
         for (const sessionId of erased.sessionIds) realtime.endSession(sessionId, "signed_out");

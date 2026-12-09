@@ -135,7 +135,7 @@ export async function replayLedger(
   journal: readonly JournalEntry[] = [],
   /** Only put the file's legal holds back; delete nothing. Run for every source before any deleting run. */
   holdsOnly = false,
-): Promise<{ listed: number; deleted: number; held: number }> {
+): Promise<{ listed: number; deleted: number; held: number; heldHashes: string[] }> {
   verifyLedgerFile(file, ledgerKey);
   const entries = [...new Map([...file.entries, ...journal].map((e) => [e.userIdHmac, e])).values()];
   await prisma.$transaction(
@@ -165,16 +165,20 @@ export async function replayLedger(
     },
     { isolationLevel: "ReadCommitted", timeout: 60_000 },
   );
-  if (holdsOnly) return { listed: 0, deleted: 0, held: 0 };
+  if (holdsOnly) return { listed: 0, deleted: 0, held: 0, heldHashes: [] };
   const listed = new Set(entries.map((e) => e.userIdHmac));
   let deleted = 0;
   let held = 0;
+  const heldHashes: string[] = [];
   const users = await prisma.user.findMany({ select: { id: true } });
   for (const { id } of users) {
     if (!listed.has(ledgerHash(ledgerKey, id))) continue;
     const status = await accounts.deleteAccount(id);
     if (status === "deleted") deleted++;
-    if (status === "held") held++;
+    if (status === "held") {
+      held++;
+      heldHashes.push(ledgerHash(ledgerKey, id));
+    }
   }
-  return { listed: listed.size, deleted, held };
+  return { listed: listed.size, deleted, held, heldHashes };
 }

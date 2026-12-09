@@ -294,3 +294,28 @@ describe("cross-session reauthentication limits", () => {
     expect(await ctx.redis.keys("rl:username:*")).toEqual([]);
   });
 });
+
+describe("closure review: bounded keys and username reuse", () => {
+  test("requests refused for their address create no per-username keys", async () => {
+    const guard = new LoginGuard(ctx.redis, "closure-secret");
+    const ip = freshIp();
+    const total = LOGIN_LIMITS.source.max + 60;
+    for (let i = 0; i < total; i++) await guard.admit(`rotating-${i}`, ip);
+    const pairKeys = await ctx.redis.keys("rl:login-pair:*");
+    expect(pairKeys.length).toBeLessThanOrEqual(LOGIN_LIMITS.source.max);
+    expect(await guard.admit("one-more", ip)).toBe("source");
+  });
+
+  test("renaming an account drops the remembered addresses of the old name", async () => {
+    const user = await createUser(ctx, "oldname");
+    const ip = freshIp();
+    expect((await login(user.username, PASSWORD, ip)).status).toBe(200);
+    expect((await ctx.redis.keys("rl:login-known:*")).length).toBe(1);
+    const res = await http(ctx, "POST", "/api/me/username", {
+      cookie: user.cookie,
+      body: { username: "brand_new_name", password: PASSWORD },
+    });
+    expect(res.status).toBe(200);
+    expect((await ctx.redis.keys("rl:login-known:*")).length).toBe(0);
+  });
+});

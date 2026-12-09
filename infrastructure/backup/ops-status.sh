@@ -43,7 +43,7 @@ if body=$(curl -fsS --max-time 4 "http://127.0.0.1:$PORT/api/health/ready" 2>/de
   add 0 "api readiness" "$body"
 else
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 4 "http://127.0.0.1:$PORT/api/health/ready" 2>/dev/null || true)
-  add 2 "api readiness" "not ready (HTTP ${code:-none}); 503 with restore_pending or deleted_accounts_present means the ledger gate is closed"
+  add 2 "api readiness" "not ready (HTTP ${code:-none}); 503 with restore_pending, deleted_accounts_present, journal_damaged or journal_write_failed means the ledger gate is closed"
 fi
 
 # 2. Registration state against what the operator expects.

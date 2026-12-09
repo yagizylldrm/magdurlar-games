@@ -70,23 +70,24 @@ export class LoginGuard {
   async admit(username: string, ip: string | undefined): Promise<LoginVerdict> {
     const k = this.keys(username, ip);
     const { source, pair, account } = LOGIN_LIMITS;
-    const first = await this.redis
-      .multi()
-      .incr(k.source)
-      .expire(k.source, source.windowSec, "NX")
-      .incr(k.pair)
-      .expire(k.pair, pair.windowSec, "NX")
-      .zscore(k.known, k.knownMember)
-      .exec();
-    const count = (result: typeof first, i: number) => {
+    const count = (result: Array<[Error | null, unknown]> | null, i: number) => {
       const value = result?.[i]?.[1];
       if (typeof value !== "number") throw new Error("login limiter unavailable");
       return value;
     };
-    if (count(first, 0) > source.max) return "source";
-    if (count(first, 2) > pair.max) return "pair";
+    // The source counter first: a request refused for its address creates no per-username key, so addresses of
+    // one /64 rotating through usernames cannot grow Redis beyond the source ceiling.
+    const bySource = await this.redis.multi().incr(k.source).expire(k.source, source.windowSec, "NX").exec();
+    if (count(bySource, 0) > source.max) return "source";
+    const first = await this.redis
+      .multi()
+      .incr(k.pair)
+      .expire(k.pair, pair.windowSec, "NX")
+      .zscore(k.known, k.knownMember)
+      .exec();
+    if (count(first, 0) > pair.max) return "pair";
     const second = await this.redis.multi().incr(k.account).expire(k.account, account.windowSec, "NX").exec();
-    const knownUntil = first?.[4]?.[1];
+    const knownUntil = first?.[2]?.[1];
     if (count(second, 0) > account.max && !(typeof knownUntil === "string" && Number(knownUntil) > this.clock())) {
       return "account";
     }

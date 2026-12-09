@@ -81,10 +81,18 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   let shuttingDown = false;
   /** Set by the ledger check at start; every route but health answers 503 while it is. */
   let maintenance: string | null = null;
+  /** Set when a committed erasure could not be journaled; cleared by a successful sync from the database ledger. */
+  let journalWriteFailed = false;
+  const currentMaintenance = (): string | null => maintenance ?? (journalWriteFailed ? "journal_write_failed" : null);
   const journal =
     env.LEDGER_JOURNAL_DIR && env.DELETION_LEDGER_KEY
       ? new LedgerJournal(env.LEDGER_JOURNAL_DIR, env.DELETION_LEDGER_KEY)
       : null;
+
+  // Without the ledger key the journal cannot be read, but a restore marker next to it still must be obeyed.
+  if (!journal && env.LEDGER_JOURNAL_DIR && LedgerJournal.markerPresent(env.LEDGER_JOURNAL_DIR)) {
+    maintenance = "restore_pending";
+  }
 
   const app = Fastify({
     logger:
@@ -104,7 +112,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   });
   registerErrorHandling(app);
   app.addHook("onRequest", async (request, reply) => {
-    if (maintenance && !request.url.startsWith("/api/health/")) {
+    if (currentMaintenance() && !request.url.startsWith("/api/health/")) {
       return reply
         .status(503)
         .header("retry-after", "300")
@@ -130,7 +138,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     skipOnError: false,
   });
 
-  registerHealthRoutes(app, { prisma, redis, isShuttingDown: () => shuttingDown, maintenance: () => maintenance });
+  registerHealthRoutes(app, { prisma, redis, isShuttingDown: () => shuttingDown, maintenance: currentMaintenance });
 
   const auth = createAuth({ env, prisma });
   const activity = new ActivityTracker(prisma, app.log, deps.clock);
@@ -143,12 +151,13 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     sessions,
     activity,
     log: app.log,
-    accepting: () => !maintenance,
+    accepting: () => !currentMaintenance(),
     ...(deps.sessionRevalidateMs ? { revalidateIntervalMs: deps.sessionRevalidateMs } : {}),
   });
 
   let lastLedgerCheck: LedgerCheck | null = null;
   let checkpointTimer: ReturnType<typeof setInterval> | undefined;
+  let retryTimer: ReturnType<typeof setInterval> | undefined;
   const production = env.NODE_ENV === "production";
   const registry = createRegistry({
     production,
@@ -208,6 +217,9 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     sessionCounters: [reauthAttempts, reauthSessionHour],
     ledgerKey: env.DELETION_LEDGER_KEY,
     ...(journal ? { journal } : {}),
+    onJournalFailure: () => {
+      journalWriteFailed = true;
+    },
     log: app.log,
   });
   const retention = new RetentionScheduler(prisma, env, app.log);
@@ -242,6 +254,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     exportAttempts,
     usernameChanges,
     onProfileUpdated: (userId) => lobby.onProfileUpdated(userId),
+    forgetUsername: (username) => loginGuard.forget(username),
   });
   registerLegalRoutes(app, { env, sessions, legal });
   registerLobbyRoutes(app, { sessions, rooms, games });
@@ -264,9 +277,14 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
         // here), and never over a journal that does not verify.
         const heartbeat = async () => {
           try {
+            // Taken BEFORE the database is read: the checkpoint only claims what was committed by then, so an
+            // erasure that commits during this run (journal write still pending) is not covered by it.
+            const at = new Date();
             await syncJournalFromDatabase(prisma, journal);
+            journalWriteFailed = false; // every committed erasure is in the journal now
             const read = journal.read();
-            if (read.invalid === 0 && !read.keyMismatch) journal.checkpoint();
+            // While a restore is unreconciled the database is a partly reconciled old one: never sign it as fresh.
+            if (read.invalid === 0 && !read.keyMismatch && !journal.restorePending()) journal.checkpoint(at);
           } catch (error) {
             app.log.error({ err: error }, "journal checkpoint failed");
           }
@@ -274,15 +292,22 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
         await heartbeat();
         checkpointTimer = setInterval(() => void heartbeat(), 60 * 60 * 1000);
         checkpointTimer.unref();
+        // After a failed journal write, retry quickly instead of waiting for the hourly run.
+        retryTimer = setInterval(() => {
+          if (journalWriteFailed) void heartbeat();
+        }, 30 * 1000);
+        retryTimer.unref();
       }
       await lobby.start();
-      retention.start();
+      // Retention could delete data a restored legal hold still protects: not while the API is in maintenance.
+      if (!currentMaintenance()) retention.start();
       return app.listen({ host: env.HOST, port: env.PORT });
     },
     async close() {
       if (shuttingDown) return;
       shuttingDown = true;
       if (checkpointTimer) clearInterval(checkpointTimer);
+      if (retryTimer) clearInterval(retryTimer);
       lobby.stop();
       await retention.stop();
       await realtime.close();

@@ -42,6 +42,8 @@ export interface AccountRouteDeps {
   exportAttempts: AttemptLimiter;
   usernameChanges: AttemptLimiter;
   onProfileUpdated: (userId: string) => Promise<void>;
+  /** Drops the sign-in counters and remembered addresses of a username the account no longer holds. */
+  forgetUsername?: (username: string) => Promise<void>;
 }
 
 const SessionParams = z.strictObject({ id: z.string().min(1).max(128) });
@@ -138,6 +140,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
         if (error instanceof APIError || (error as { code?: string }).code === "P2002") throw unavailable;
         throw error;
       }
+      // The old name's remembered addresses must not become a head start for whoever claims that name next.
+      await deps.forgetUsername?.(ctx.user.username).catch(() => undefined);
       await deps.onProfileUpdated(ctx.userId);
       return { user: { ...ctx.user, username: input.username } };
     },

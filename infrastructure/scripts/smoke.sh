@@ -91,9 +91,10 @@ pass "SPA served with security headers and history fallback"
 # Logs: a room code, a query string and a same-origin referrer naming a room must not appear in any service log.
 curl -s -o /dev/null -H "Referer: ${BASE}/oda/SMKREFER1" "$BASE/oda/SMKCODE1?invite=SMKQUERY9" || true
 curl -s -o /dev/null -H "Referer: ${BASE}/oda/SMKREFER1" "$BASE/api/health/live?token=SMKTOKEN7" || true
+curl -s -o /dev/null "$BASE/ODA/SMKCODE2" "$BASE/Oda/SMKCODE3" || true # the web router matches the path case-insensitively
 sleep 1
 LOGS=$("${COMPOSE[@]}" logs --no-color nginx api 2>&1)
-for needle in SMKCODE1 SMKQUERY9 SMKTOKEN7 SMKREFER1; do
+for needle in SMKCODE1 SMKCODE2 SMKCODE3 SMKQUERY9 SMKTOKEN7 SMKREFER1; do
   if grep -q "$needle" <<<"$LOGS"; then fail "log line contains $needle"; fi
 done
 grep -q '"GET /oda/-"' <<<"$LOGS" || fail "nginx access log lacks the redacted room path"

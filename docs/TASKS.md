@@ -142,4 +142,5 @@
 - [x] Deletion journal, signed ledger v3, restore gate, holds-first restore
 - [x] Backup, verify, restore, rehearse scripts; ops-status; systemd examples (not installed)
 - [x] Restore and upgrade rehearsals on isolated stacks; Codex High review, findings fixed
+- [x] Security closure: Codex High re-review of the 11 fixes, confirmed findings fixed with regression tests (`docs/reviews/phase6f.md`), runbooks cover off-host journal durability, recovery point, hold register, restore gate, key-loss limits
 - [ ] 6F.2: run `OPERATOR-CHECKLIST.md` on Nitro, install timers, first real backup and off-host copy, answer L-8, L-22–L-26

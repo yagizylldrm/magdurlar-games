@@ -61,7 +61,7 @@ than the backup (without `--accept-stale`); a file does not verify (wrong or los
 version); the newest source is older than `--max-age-hours` (default 72) or ends before `--covers-until` (give the
 time of the failure when you know it); the journal has lines that do not verify (override
 `--accept-journal-damage` only knowingly). It **stays closed** (the API answers 503) while: the marker exists; held
-accounts came back un-erased (exit 3) until `--acknowledge-held` (after which accounts under an active hold no longer keep it closed); an account the journal lists as deleted and that is not under hold exists in the database, whether or not the procedure was followed; **the journal has a line that does not verify** (`journal_damaged`).
+accounts came back un-erased (exit 3) until the operator runs the reconcile again with `--acknowledge-held`, which **records the decision in the journal** (a hold row in the database is not proof of a decision: a restored old database can carry a hold that was lifted later, and a hold may sit on a room or game rather than on the user); an account the journal lists as deleted and that is not under hold exists in the database, whether or not the procedure was followed; **the journal has a line that does not verify** (`journal_damaged`); or **a committed erasure could not be written to the journal** (`journal_write_failed`, retried every 30 seconds and cleared by the first successful sync; free the journal volume). The retention scheduler is not started while the API is in maintenance, and no backup or ledger snapshot is taken while a restore is unreconciled (a half-restored database must not be signed as fresh).
 
 ## 5. Restoring
 
@@ -80,7 +80,7 @@ infrastructure/backup/restore.sh $BACKUP_DIR/backup-20261210T023000Z --confirm-r
     --covers-until 2026-12-10T09:15:00Z
 ```
 
-Order inside the script: verify the backup → read the live ledger (if the database still answers) → check sources →
+Order inside the script: verify the backup → read the live ledger (if the database still answers; if the marker probe itself fails the script stops instead of assuming there is no marker) → check that the supplied sources are **newer than the backup, cover `--covers-until` and are within `--max-age-hours`, before anything is replaced** (a supplied journal's heartbeat counts) →
 stop the API → safety copy → write the restore marker → drop and restore the database → apply newer migrations →
 expire **every** restored session → reconcile oldest source first (each run only adds) → lift the marker only after
 a clean last run. It never starts the API. Afterwards:
@@ -129,6 +129,48 @@ unusable evidence only. Starting a new key epoch means emptying `account_deletio
 the owner with counsel, not a routine step; this was **not** automated or rehearsed. Prevention: keep the key in
 two places apart from backups (SECRET-MANAGEMENT.md) and never rotate it while any backup or ledger made with it
 exists.
+
+### Off-host durability of the journal: what it must satisfy
+
+The deletion record exists to outlive the database, so it is only as durable as its **newest copy that is not on the same disk as the database**. Requirements:
+
+1. Copy `BACKUP_DIR/ledger/` (the 15-minute snapshots and journal copies) **off the host** at least as often as you want the recovery point to be (15–30 minutes). A copy on the same machine does not survive loss of the machine.
+2. Keep it somewhere other than `.env` and the key (SECRET-MANAGEMENT.md). The files are authenticated, not encrypted: the snapshot lists legal-hold subjects and case references, so protect it like a dump.
+3. Check regularly that the off-host copy is **recent**, not only present: `ledger-cli.ts verify-journal` shows its `checkpoint`. A copy that stopped updating still verifies.
+4. **A valid journal can be shorter than the truth.** Each line signs the previous one, so removing or reordering interior lines is detected, but a copy that simply ends earlier is itself a valid journal. The chain cannot prove that the end is the end. What bounds this is the last heartbeat inside the copy: always give `--covers-until` (the time of the failure, when you know it) so a copy that ends before it is refused.
+5. The journal file is written and synced before the API returns success for the deletion; if that write fails the API closes (`journal_write_failed`) rather than claim durability. A crash between the database commit and the journal write is repaired from the database ledger at the next start.
+
+### Recovery point when the newest journal is unavailable
+
+| What you still have                          | Deletions you can recover        | What to do                                                                                                                                                                                         |
+| -------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live database (even damaged) or live journal | all                              | The restore reads them first.                                                                                                                                                                      |
+| An off-host journal and/or snapshot          | up to its last line or heartbeat | `--ledger` / `--journal` with `--covers-until`. The restore checks this **before** it replaces the database and refuses otherwise.                                                                 |
+| Only the backup's own ledger and journal     | up to that backup                | `--accept-stale`: everything deleted after the backup **comes back**. Delete those accounts again from the data-subject request register (DATA-SUBJECT-REQUESTS.md) **before** the API is started. |
+| Nothing but the backup, and the key is lost  | none automatically               | See "Limits of key-loss recovery" below.                                                                                                                                                           |
+
+The recovery point is therefore not a promise: it is the age of the best copy you managed to keep. A restored account is a person who asked for erasure being visible again; treat that as an incident (INCIDENT-RESPONSE.md), not only as a gap.
+
+### Legal holds: the independent case register
+
+The journal records **deletions**, not hold changes. A ledger snapshot carries the holds that existed when it was exported, so a hold placed or lifted **after the newest snapshot** is not in any file. If the database is lost, the register is the only authority:
+
+1. Keep a private **case register** outside the application (who ordered the hold, the case reference, the subject, placed and lifted dates). It is the record the application's `legal_hold` table is checked against; the table is not the master.
+2. After a restore, before reopening, compare the register with `legal_hold` (`SELECT id, subject_type, reference, created_at, released_at FROM legal_hold`) and place or release by hand to match the register. A hold the register says is lifted but the database shows active, or the reverse, must be corrected first.
+3. Holds are restored from **every** source before any source deletes anything, so an older source cannot erase an account that a newer one holds. That protects holds the files know about; it does nothing for a hold only the register knows about. Run `ledger-snapshot.sh` right after placing or lifting a hold so the window is minutes, not a day.
+4. `--acknowledge-held` is a decision, not a convenience: it says "these restored accounts stay although the journal lists them". Make it only after step 2.
+
+### Why an unreconciled restore must stay unavailable
+
+A restored database is, by construction, **older than the world**: it contains accounts deleted since (people who were told their data is erased), sessions that were revoked, and lacks holds placed since. Opening it even briefly means: a deleted person can sign in or be listed; a revoked session works; registration accepts accounts on top of data that will then be partly re-deleted (and a hold missing from it lets retention remove evidence). So the API answers 503 for everything except health, refuses sockets, and does not start retention, while any of: the restore marker exists (it is a file on its own volume, written and synced before the database is dropped, so restoring a database cannot remove it); the database holds an account the journal lists as deleted and nobody acknowledged; the journal does not verify; a committed deletion is not yet in the journal. The marker is obeyed even if `DELETION_LEDGER_KEY` is missing. Only a completed `reconcile` removes it. A restore that was only partly done does not produce a "fresh" record: the API writes no heartbeat and the snapshot script and `backup.sh` refuse while the marker exists.
+
+### Limits of key-loss recovery
+
+- Entries are HMACs of user ids under a key derived from `DELETION_LEDGER_KEY`. Without the key the files cannot be verified, matched to accounts or extended: every ledger file and journal is refused, and **no automatic recovery exists**.
+- The recovery that remains is manual and incomplete: restore with the site closed, then re-delete every account the data-subject request register lists. Deletions that were **not** requested through a recorded channel (for example an admin removal) have no other source.
+- Starting a new key epoch (emptying `account_deletion`) forfeits every older deletion record; it was **not automated and not rehearsed**, and is a decision for the owner with counsel.
+- A key that exists only on the host dies with the host. Keep two copies apart from backups and from each other, and never rotate it while a backup or ledger made with it exists.
+- A weak or leaked key does not expose user ids (HMAC), but lets someone forge ledger files that this API would accept; if you suspect a leak, treat it as an incident and do not use files created after the suspected date.
 
 ## 6. Scheduling (examples, not installed)
 

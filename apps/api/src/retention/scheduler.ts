@@ -20,6 +20,11 @@ export class RetentionScheduler {
     private readonly log: FastifyBaseLogger,
   ) {}
 
+  /** True once a run is scheduled (never while the API is in maintenance). */
+  isScheduled(): boolean {
+    return this.timer !== null;
+  }
+
   start(): void {
     if (this.env.RETENTION_MODE === "off") return;
     this.schedule(FIRST_RUN_MS);

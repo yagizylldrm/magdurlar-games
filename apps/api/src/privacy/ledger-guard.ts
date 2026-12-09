@@ -3,13 +3,13 @@ import type { FastifyBaseLogger } from "fastify";
 import { ledgerHash } from "./account-lifecycle.ts";
 import type { LedgerJournal } from "./ledger-journal.ts";
 
-export type Maintenance = "restore_pending" | "deleted_accounts_present" | "journal_damaged";
+export type Maintenance = "restore_pending" | "deleted_accounts_present" | "journal_damaged" | "journal_write_failed";
 
 export interface LedgerCheck {
   maintenance: Maintenance | null;
   /** Accounts in the database that the journal says were deleted. */
   resurrected: number;
-  /** Of those, accounts under an active legal hold: they cannot be erased, and the operator has decided on them. */
+  /** Of those, accounts an operator knowingly left in place (acknowledged in the journal, for a legal hold). */
   held: number;
   /** Database ledger entries that the journal lacked and received now. */
   synced: number;
@@ -36,17 +36,15 @@ export async function checkLedger(
   const synced = await syncJournalFromDatabase(prisma, journal);
   const read = journal.read();
   const deleted = new Set(read.entries.map((e) => e.userIdHmac));
-  const holds = await prisma.legalHold.findMany({
-    where: { releasedAt: null, subjectType: "USER" },
-    select: { subjectId: true },
-  });
-  const heldIds = new Set(holds.map((h) => h.subjectId));
+  const acknowledged = new Set(read.acknowledged);
   let resurrected = 0;
   let held = 0;
   for (const { id } of await prisma.user.findMany({ select: { id: true } })) {
-    if (!deleted.has(ledgerHash(ledgerKey, id))) continue;
-    // An account under hold is kept on purpose; the restore script made the operator acknowledge it.
-    if (heldIds.has(id)) held++;
+    const hash = ledgerHash(ledgerKey, id);
+    if (!deleted.has(hash)) continue;
+    // Only an operator's recorded decision keeps such an account; a hold row in the database is not proof of one
+    // (a restored old database can carry a hold that was lifted later), and the hold may be on a room or game.
+    if (acknowledged.has(hash)) held++;
     else resurrected++;
   }
   const journalProblems = { invalid: read.invalid, incompleteTail: read.incompleteTail, keyMismatch: read.keyMismatch };

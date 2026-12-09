@@ -330,9 +330,19 @@ describe("account erasure", () => {
     }
     expect(await ctx.prisma.accountDeletion.count()).toBe(0);
     expect(await ctx.prisma.user.count()).toBe(2);
-    expect(await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file)).toEqual({ listed: 1, deleted: 1, held: 0 });
+    expect(await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file)).toEqual({
+      listed: 1,
+      deleted: 1,
+      held: 0,
+      heldHashes: [],
+    });
     expect((await ctx.prisma.user.findMany()).map((u) => u.id)).toEqual([kept.id]);
     expect(await ctx.prisma.accountDeletion.count()).toBe(1);
-    expect(await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file)).toEqual({ listed: 1, deleted: 0, held: 0 });
+    expect(await replayLedger(ctx.prisma, ctx.server.accounts, KEY, file)).toEqual({
+      listed: 1,
+      deleted: 0,
+      held: 0,
+      heldHashes: [],
+    });
   });
 });

@@ -13,7 +13,8 @@ real_ip_header CF-Connecting-IP;
 # needs for abuse handling and may also be what Law 5651 asks for, which is an open legal question
 # (docs/phase6/LOGGING-AND-BACKUPS.md). Do not shorten or ship this log until that is answered.
 map $request_uri $log_path {
-  ~^/oda/[^/?]+        "/oda/-";
+  # case-insensitive: the web router matches /ODA/<code> too
+  ~*^/oda/[^/?]+       "/oda/-";
   ~^(?<plain>[^?]*)    $plain;
   default              "-";
 }

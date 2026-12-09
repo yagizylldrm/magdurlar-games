@@ -13,6 +13,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   closeSync,
+  copyFileSync,
   existsSync,
   fsyncSync,
   mkdirSync,
@@ -20,7 +21,6 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -35,6 +35,8 @@ export interface JournalEntry {
 
 export interface JournalRead {
   entries: JournalEntry[];
+  /** Accounts an operator knowingly left in place although the journal lists them (a legal hold). */
+  acknowledged: string[];
   /** Latest heartbeat the API wrote: the journal is known to be complete up to here. */
   checkpoint: string | null;
   /** Lines that were not valid, not authentic, or written with another key. */
@@ -63,10 +65,18 @@ export function macMatches(ledgerKey: string, text: string, given: string): bool
 const GENESIS = "";
 const entryText = (e: JournalEntry, prev: string) => `${prev}|d|${e.userIdHmac}|${e.deletedAt}`;
 const checkpointText = (at: string, prev: string) => `${prev}|c|${at}`;
+const ackText = (userIdHmac: string, at: string, prev: string) => `${prev}|a|${userIdHmac}|${at}`;
 
 /** Pure: parse and authenticate journal text. */
 export function parseJournal(text: string, ledgerKey: string): JournalRead {
-  const out: JournalRead = { entries: [], checkpoint: null, invalid: 0, incompleteTail: false, keyMismatch: false };
+  const out: JournalRead = {
+    entries: [],
+    acknowledged: [],
+    checkpoint: null,
+    invalid: 0,
+    incompleteTail: false,
+    keyMismatch: false,
+  };
   const lines = text.split("\n");
   const endsClean = text === "" || text.endsWith("\n");
   if (lines.at(-1) === "") lines.pop();
@@ -89,6 +99,16 @@ export function parseJournal(text: string, ledgerKey: string): JournalRead {
         prev = row.mac; // continue the chain from what the line claims, so one bad line does not condemn the rest
         if (!good) throw new Error("mac");
         if (!out.checkpoint || row.at > out.checkpoint) out.checkpoint = row.at;
+      } else if (
+        row.t === "ack" &&
+        typeof row.userIdHmac === "string" &&
+        /^[0-9a-f]{64}$/.test(row.userIdHmac) &&
+        typeof row.at === "string"
+      ) {
+        const good = macMatches(ledgerKey, ackText(row.userIdHmac, row.at, prev), row.mac);
+        prev = row.mac;
+        if (!good) throw new Error("mac");
+        out.acknowledged.push(row.userIdHmac);
       } else if (
         row.t === "deletion" &&
         typeof row.userIdHmac === "string" &&
@@ -113,6 +133,32 @@ export function parseJournal(text: string, ledgerKey: string): JournalRead {
   return out;
 }
 
+/** write(2) may write less than asked; loop until everything is written. */
+function writeAll(fd: number, text: string): void {
+  const bytes = Buffer.from(text);
+  let offset = 0;
+  while (offset < bytes.length) offset += writeSync(fd, bytes, offset);
+}
+
+function writeDurably(path: string, text: string): void {
+  const fd = openSync(path, "w", 0o600);
+  try {
+    writeAll(fd, text);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function syncDir(dir: string): void {
+  const fd = openSync(dir, "r");
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export class LedgerJournal {
   constructor(
     readonly dir: string,
@@ -128,11 +174,20 @@ export class LedgerJournal {
     if (!existsSync(this.file)) return "";
     const text = readFileSync(this.file, "utf8");
     if (text === "" || text.endsWith("\n")) return text;
-    const kept = text.slice(0, text.lastIndexOf("\n") + 1);
-    const tmp = `${this.file}.tmp`;
-    writeFileSync(tmp, kept, { mode: 0o600 });
-    renameSync(tmp, this.file);
+    // A last line that lost only its newline but still authenticates was a complete, acknowledged write:
+    // keep it. Only a line that does not verify (a crash mid-write, never acknowledged) is cut off.
+    const complete = !parseJournal(text, this.ledgerKey).incompleteTail;
+    const kept = complete ? `${text}\n` : text.slice(0, text.lastIndexOf("\n") + 1);
+    this.replaceFile(kept);
     return kept;
+  }
+
+  /** Atomically replaces the journal: written and synced under another name, renamed, directory synced. */
+  private replaceFile(text: string): void {
+    const tmp = `${this.file}.tmp`;
+    writeDurably(tmp, text);
+    renameSync(tmp, this.file);
+    syncDir(this.dir);
   }
 
   /** MAC of the last line, which the next line signs. */
@@ -150,13 +205,16 @@ export class LedgerJournal {
   private appendLine(build: (prev: string) => Record<string, unknown>): void {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const row = build(this.lastMac(this.readRepaired()));
+    const created = !existsSync(this.file);
     const fd = openSync(this.file, "a", 0o600);
     try {
-      writeSync(fd, `${JSON.stringify(row)}\n`);
+      writeAll(fd, `${JSON.stringify(row)}\n`);
       fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
+    // A new file's directory entry is only durable once the directory itself is synced.
+    if (created) syncDir(this.dir);
   }
 
   append(entry: JournalEntry): void {
@@ -166,6 +224,23 @@ export class LedgerJournal {
       ...entry,
       mac: mac(this.ledgerKey, entryText(entry, prev)),
     }));
+  }
+
+  /** Records that an operator knowingly left these restored accounts in place (a legal hold). */
+  acknowledge(userIdHmacs: readonly string[], at: Date = new Date()): void {
+    const iso = at.toISOString();
+    const have = new Set(this.read().acknowledged);
+    for (const id of userIdHmacs) {
+      if (have.has(id)) continue;
+      this.appendLine((prev) => ({
+        v: 2,
+        t: "ack",
+        userIdHmac: id,
+        at: iso,
+        mac: mac(this.ledgerKey, ackText(id, iso, prev)),
+      }));
+      have.add(id);
+    }
   }
 
   checkpoint(at: Date = new Date()): void {
@@ -184,11 +259,26 @@ export class LedgerJournal {
    */
   quarantine(now: Date = new Date()): { moved: string | null; kept: number } {
     if (!existsSync(this.file)) return { moved: null, kept: 0 };
-    const keep = this.read().entries;
+    const read = this.read();
     const moved = `${this.file}.damaged-${now.toISOString().replace(/[:.]/g, "")}`;
-    renameSync(this.file, moved);
-    for (const entry of keep) this.append(entry);
-    return { moved, kept: keep.length };
+    // Evidence first (a copy, so the active file stays valid-or-damaged, never half-built), then one atomic swap.
+    copyFileSync(this.file, moved);
+    syncDir(this.dir);
+    let prev = GENESIS;
+    let text = "";
+    for (const entry of read.entries) {
+      const m = mac(this.ledgerKey, entryText(entry, prev));
+      text += `${JSON.stringify({ v: 2, t: "deletion", ...entry, mac: m })}\n`;
+      prev = m;
+    }
+    for (const id of read.acknowledged) {
+      const at = now.toISOString();
+      const m = mac(this.ledgerKey, ackText(id, at, prev));
+      text += `${JSON.stringify({ v: 2, t: "ack", userIdHmac: id, at, mac: m })}\n`;
+      prev = m;
+    }
+    this.replaceFile(text);
+    return { moved, kept: read.entries.length };
   }
 
   read(): JournalRead {
@@ -223,11 +313,19 @@ export class LedgerJournal {
   markRestorePending(reason: string, at: Date = new Date()): void {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const tmp = join(this.dir, `.${RESTORE_MARKER}.tmp`);
-    writeFileSync(tmp, JSON.stringify({ at: at.toISOString(), reason }), { mode: 0o600 });
+    // Synced before the caller drops the database: a power loss must not leave a restored database without it.
+    writeDurably(tmp, JSON.stringify({ at: at.toISOString(), reason }));
     renameSync(tmp, join(this.dir, RESTORE_MARKER));
+    syncDir(this.dir);
   }
 
   clearRestorePending(): void {
     rmSync(join(this.dir, RESTORE_MARKER), { force: true });
+    syncDir(this.dir);
+  }
+
+  /** True when the marker file exists; needs no key, so it also works when the key is missing. */
+  static markerPresent(dir: string): boolean {
+    return existsSync(join(dir, RESTORE_MARKER));
   }
 }
