@@ -4,7 +4,7 @@ import type { TavlaView } from "@magdurlar/shared/games/tavla";
 import { createAppServer } from "../../src/app.ts";
 import { ledgerHash } from "../../src/privacy/account-lifecycle.ts";
 import { buildAccountExport } from "../../src/privacy/export.ts";
-import { exportLedger, LedgerFileSchema, replayLedger } from "../../src/privacy/ledger.ts";
+import { exportLedger, LedgerFileSchema, replayLedger, signLedgerBody } from "../../src/privacy/ledger.ts";
 import { type GameTable, startGame, until } from "../helpers/game-flow.ts";
 import {
   connectSocket,
@@ -569,12 +569,15 @@ describe("review fixes", () => {
     expect((await remove(gone)).status).toBe(200);
     const kept = await createUser(ctx, "heldlater");
     await hold(kept.id);
-    const file = LedgerFileSchema.parse(await exportLedger(ctx.prisma, ctx.env.DELETION_LEDGER_KEY));
+    const exported = LedgerFileSchema.parse(await exportLedger(ctx.prisma, ctx.env.DELETION_LEDGER_KEY));
     // As after restoring an older backup: no hold, and the held user's later deletion is in the ledger.
     await ctx.prisma.legalHold.deleteMany();
-    file.entries.push({
-      userIdHmac: ledgerHash(ctx.env.DELETION_LEDGER_KEY, kept.id),
-      deletedAt: new Date().toISOString(),
+    const file = signLedgerBody(ctx.env.DELETION_LEDGER_KEY, {
+      ...exported,
+      entries: [
+        ...exported.entries,
+        { userIdHmac: ledgerHash(ctx.env.DELETION_LEDGER_KEY, kept.id), deletedAt: new Date().toISOString() },
+      ],
     });
     const result = await replayLedger(ctx.prisma, ctx.server.accounts, ctx.env.DELETION_LEDGER_KEY, file);
     expect(result).toMatchObject({ deleted: 0, held: 1 });

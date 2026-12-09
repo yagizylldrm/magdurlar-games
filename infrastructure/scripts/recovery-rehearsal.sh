@@ -89,6 +89,22 @@ echo "== 1. backup"
 B1=$(ls -1d "$BACKUPS"/store/backup-* | tail -1)
 "$BK/verify-backup.sh" "$B1" | tail -4
 
+echo "== 1b. verification and overlap checks"
+cp -R "$B1" "$BACKUPS/tampered"
+printf 'X' | dd of="$BACKUPS/tampered/database.dump" bs=1 seek=100 conv=notrunc 2>/dev/null
+set +e; "$BK/verify-backup.sh" "$BACKUPS/tampered" >/dev/null 2>&1; CODE=$?; set -e
+expect "a modified dump fails verification (exit 3)" "$CODE" 3
+cp -R "$B1" "$BACKUPS/incomplete"
+rm "$BACKUPS/incomplete/ledger.json"
+set +e; "$BK/verify-backup.sh" "$BACKUPS/incomplete" >/dev/null 2>&1; CODE=$?; set -e
+expect "a backup missing its ledger fails verification (exit 3)" "$CODE" 3
+"$BK/backup.sh" >/dev/null 2>&1 &
+FIRST=$!
+sleep 0.4
+set +e; "$BK/backup.sh" >/dev/null 2>&1; CODE=$?; set -e
+wait "$FIRST" || true
+expect "an overlapping backup is refused (exit 75)" "$CODE" 75
+expect "the lock is released afterwards" "$([[ -e "$BACKUPS/store/.lock" ]] && echo held || echo free)" free
 echo "== 2. deletions and a hold after the backup"
 seed delete alice >/dev/null
 seed delete dave >/dev/null

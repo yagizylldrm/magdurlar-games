@@ -5,14 +5,14 @@ logging; backups are in `BACKUP-RUNBOOK.md`.
 
 ## What each log holds now
 
-| Source | Holds | Change in 6F.1 |
-| --- | --- | --- |
-| nginx access log (stdout) | time, client address (from `CF-Connecting-IP`), method, **path without query string, room codes as `/oda/-`**, status, bytes, referrer **reduced to its origin**, user agent; `/healthz` off | New `log_format ops`. Room codes work as invitations and appeared in the path and, as a same-origin referrer, on later requests |
-| API (pino, stdout) | method and path (no query), status, request id, error type/code/frames, ids such as a game session id | Custom serializers: no headers, body, query or client address; database error messages dropped; extra redaction paths as a backstop |
-| Docker `json-file` | the above plus PostgreSQL and Redis output | api, migrate, postgres, redis: 10 MB × 5 files each. nginx: **unbounded, on purpose** (below) |
-| Better Auth | library errors only (`level: error`) | Not changed, not audited line by line |
-| PostgreSQL | server messages; statement parameters are not logged by default | Not changed |
-| Cloudflare | processes every request before it reaches the host | **Application-side redaction does not change what Cloudflare processes or logs.** Its handling is a legal/vendor matter (DATA-FLOWS) |
+| Source                    | Holds                                                                                                                                                                                        | Change in 6F.1                                                                                                                       |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| nginx access log (stdout) | time, client address (from `CF-Connecting-IP`), method, **path without query string, room codes as `/oda/-`**, status, bytes, referrer **reduced to its origin**, user agent; `/healthz` off | New `log_format ops`. Room codes work as invitations and appeared in the path and, as a same-origin referrer, on later requests      |
+| API (pino, stdout)        | method and path (no query), status, request id, error type/code/frames, ids such as a game session id                                                                                        | Custom serializers: no headers, body, query or client address; database error messages dropped; extra redaction paths as a backstop  |
+| Docker `json-file`        | the above plus PostgreSQL and Redis output                                                                                                                                                   | api, migrate, postgres, redis: 10 MB × 5 files each. nginx: **unbounded, on purpose** (below)                                        |
+| Better Auth               | library errors only (`level: error`)                                                                                                                                                         | Not changed, not audited line by line                                                                                                |
+| PostgreSQL                | server messages; statement parameters are not logged by default                                                                                                                              | Not changed                                                                                                                          |
+| Cloudflare                | processes every request before it reaches the host                                                                                                                                           | **Application-side redaction does not change what Cloudflare processes or logs.** Its handling is a legal/vendor matter (DATA-FLOWS) |
 
 Tests: `log-redaction.int.test.ts` (no password, cookie, token, query value or room code in any line, database error
 shape, token-like strings removed) and a smoke step that requests `/oda/<code>?invite=..` with a room-code

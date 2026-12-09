@@ -12,15 +12,15 @@ database it protects, newer than any backup, and the restore must refuse to go p
 
 ## 2. Parts
 
-| Part | Where | What it holds | Written |
-| --- | --- | --- | --- |
-| Database | `pgdata` volume | everything, including the in-database ledger (`account_deletion`) and holds (`legal_hold`) | continuously |
-| **Deletion journal** | `ledgerdata` volume, `/var/lib/magdurlar/ledger/deletions.jsonl` | one authenticated line per deletion (an HMAC of the user id, never the id) and an hourly heartbeat | by the API after each erasure commits; completed at every start from the database ledger |
-| **Restore marker** | same volume, `RESTORE_PENDING` | that a restore is unreconciled | by the restore script before the database is touched; removed only by a completed reconcile |
-| **Ledger snapshot** | file | all deletion hashes **and every legal hold** (user ids, case references: protect like a dump), a MAC, an export time | by `ledger-snapshot.sh` (every 15 min) and `backup.sh` |
-| **Backup** | `BACKUP_DIR/backup-<UTC>/` | `database.dump` (custom format), `ledger.json`, `ledger-journal.jsonl`, `SHA256SUMS`, `manifest.json` | by `backup.sh` |
-| Secrets | `.env` | **not in backups** (SECRET-MANAGEMENT.md) | by the owner |
-| Redis | `redisdata` | rate-limit counters only | **not backed up**: they expire by themselves; losing them resets limits, nothing else (sessions are in PostgreSQL) |
+| Part                 | Where                                                            | What it holds                                                                                                        | Written                                                                                                            |
+| -------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Database             | `pgdata` volume                                                  | everything, including the in-database ledger (`account_deletion`) and holds (`legal_hold`)                           | continuously                                                                                                       |
+| **Deletion journal** | `ledgerdata` volume, `/var/lib/magdurlar/ledger/deletions.jsonl` | one authenticated line per deletion (an HMAC of the user id, never the id) and an hourly heartbeat                   | by the API after each erasure commits; completed at every start from the database ledger                           |
+| **Restore marker**   | same volume, `RESTORE_PENDING`                                   | that a restore is unreconciled                                                                                       | by the restore script before the database is touched; removed only by a completed reconcile                        |
+| **Ledger snapshot**  | file                                                             | all deletion hashes **and every legal hold** (user ids, case references: protect like a dump), a MAC, an export time | by `ledger-snapshot.sh` (every 15 min) and `backup.sh`                                                             |
+| **Backup**           | `BACKUP_DIR/backup-<UTC>/`                                       | `database.dump` (custom format), `ledger.json`, `ledger-journal.jsonl`, `SHA256SUMS`, `manifest.json`                | by `backup.sh`                                                                                                     |
+| Secrets              | `.env`                                                           | **not in backups** (SECRET-MANAGEMENT.md)                                                                            | by the owner                                                                                                       |
+| Redis                | `redisdata`                                                      | rate-limit counters only                                                                                             | **not backed up**: they expire by themselves; losing them resets limits, nothing else (sessions are in PostgreSQL) |
 
 Ledger files and the journal are authenticated with a key derived from `DELETION_LEDGER_KEY`: an edited, truncated,
 foreign or wrong-key file is refused, not trusted. The key itself must **not** travel with them.
@@ -50,11 +50,11 @@ The manifest records release commit, schema revision, PostgreSQL version, failed
 
 ## 4. Recovery point and what a restore refuses
 
-| Loss | What survives | Recovery point |
-| --- | --- | --- |
-| Database damaged, host and volumes fine | live database ledger and journal, read before replacing | no deletion lost |
-| Database and journal lost, host fine or rebuilt | newest ledger snapshot and journal copies you kept **off the database** | up to the age of the newest off-host copy (15 minutes if the timer runs and is copied) |
-| Everything on the host lost, only the daily backup copy | that backup's own ledger and journal | **deletions since that backup are lost** and those accounts come back; the restore refuses unless you pass `--accept-stale`, and the owner must then redo deletions from the data-subject request register |
+| Loss                                                    | What survives                                                           | Recovery point                                                                                                                                                                                             |
+| ------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database damaged, host and volumes fine                 | live database ledger and journal, read before replacing                 | no deletion lost                                                                                                                                                                                           |
+| Database and journal lost, host fine or rebuilt         | newest ledger snapshot and journal copies you kept **off the database** | up to the age of the newest off-host copy (15 minutes if the timer runs and is copied)                                                                                                                     |
+| Everything on the host lost, only the daily backup copy | that backup's own ledger and journal                                    | **deletions since that backup are lost** and those accounts come back; the restore refuses unless you pass `--accept-stale`, and the owner must then redo deletions from the data-subject request register |
 
 The restore **refuses** (exit 4, nothing changed) when: the backup fails verification; there is no ledger source newer
 than the backup (without `--accept-stale`); a file does not verify (wrong or lost key, edited, truncated, wrong
@@ -97,14 +97,14 @@ release state; replay never re-imposes a hold lifted since.
 
 ### Incomplete or concurrent situations
 
-- *Backup interrupted*: nothing is added, `status.json` says which step; temporary directories older than a day are
+- _Backup interrupted_: nothing is added, `status.json` says which step; temporary directories older than a day are
   removed by the next run. Run again.
-- *Deletion during a backup*: the dump may contain the account, the later ledger snapshot lists the deletion;
+- _Deletion during a backup_: the dump may contain the account, the later ledger snapshot lists the deletion;
   restoring and replaying removes it. A hold placed during the backup is in the snapshot too.
-- *Deletion after the newest backup and snapshot*: in the journal (and the live database); covered while either
+- _Deletion after the newest backup and snapshot_: in the journal (and the live database); covered while either
   survives.
-- *Restore interrupted*: the marker was written first, so the API stays closed; rerun the script.
-- *Replay twice*: idempotent (tested).
+- _Restore interrupted_: the marker was written first, so the API stays closed; rerun the script.
+- _Replay twice_: idempotent (tested).
 
 ### Lost or changed `DELETION_LEDGER_KEY`
 

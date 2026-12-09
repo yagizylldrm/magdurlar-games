@@ -52,6 +52,11 @@ function canonical(file: LedgerBody): string {
   });
 }
 
+/** Signs an edited body again (operator tooling and tests that build files by hand). */
+export function signLedgerBody(ledgerKey: string, body: LedgerBody): LedgerFile {
+  return { ...body, mac: mac(ledgerKey, canonical(body)) };
+}
+
 /** Key and integrity check of a ledger file, before anything is read from it or changed because of it. */
 export function verifyLedgerFile(file: LedgerFile, ledgerKey: string): void {
   if (!ledgerKey || file.keyCheck !== ledgerKeyCheck(ledgerKey)) {
