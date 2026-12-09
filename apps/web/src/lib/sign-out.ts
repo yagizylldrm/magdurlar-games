@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { msg } from "@/i18n/index.ts";
 import { api } from "./api.ts";
 import { ME_KEY } from "./auth.ts";
 import { AppError, describeError } from "./errors.ts";
@@ -28,7 +29,7 @@ export function useSignOut() {
     onError: (e) => {
       if (e instanceof AppError && e.status === 401) signedOut();
       else {
-        setError(`Çıkış yapılamadı: ${describeError(e)}`);
+        setError(msg().app.signOutFailed(describeError(e)));
         reconnect();
       }
     },

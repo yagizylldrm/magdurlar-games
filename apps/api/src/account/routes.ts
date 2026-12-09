@@ -116,7 +116,9 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       if (input.username === ctx.user.username) return { user: ctx.user };
       // Counted after the password check: "taken" reveals that a name exists, so tries are scarce.
       if (!(await deps.usernameChanges.reserve(ctx.userId))) {
-        throw new DomainError("RATE_LIMITED", "Kullanıcı adı denemesi sınırına ulaştın. Yarın tekrar dene.");
+        throw new DomainError("RATE_LIMITED", "Kullanıcı adı denemesi sınırına ulaştın. Yarın tekrar dene.", {
+          limit: "username_change",
+        });
       }
       const unavailable = new DomainError("USERNAME_TAKEN", "Bu kullanıcı adı kullanılamıyor.");
       try {
@@ -141,7 +143,9 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     const input = parseOrThrow(ReauthSchema, request.body);
     await reauth.verify(request, ctx, input.password);
     if (!(await deps.exportAttempts.reserve(ctx.userId))) {
-      throw new DomainError("RATE_LIMITED", "Saatte en fazla 3 kez indirebilirsin. Daha sonra tekrar dene.");
+      throw new DomainError("RATE_LIMITED", "Saatte en fazla 3 kez indirebilirsin. Daha sonra tekrar dene.", {
+        limit: "export",
+      });
     }
     const data = await buildAccountExport(prisma, ctx.userId, ctx.sessionId);
     // Revoked (or the password changed) while the file was being built: release nothing.

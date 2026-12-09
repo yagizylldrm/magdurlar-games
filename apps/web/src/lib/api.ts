@@ -39,7 +39,7 @@ async function request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: str
     const error = (data as ErrorBody | null)?.error;
     throw new AppError(
       error?.code ?? (response.status === 401 ? "UNAUTHENTICATED" : "INTERNAL"),
-      error?.message ?? "Beklenmeyen bir hata oluştu.",
+      error?.message ?? "",
       response.status,
       error?.details,
     );

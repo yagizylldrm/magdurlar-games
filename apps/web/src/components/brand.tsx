@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 
 /**
@@ -37,14 +38,15 @@ export function Wordmark({ className, withGames = false }: { className?: string;
 }
 
 export function Brand({ withGames = false, className }: { withGames?: boolean; className?: string }) {
+  const t = useT();
   return (
     <Link
       to="/"
-      className={cn("flex items-center gap-2.5 rounded-md text-fg", className)}
-      aria-label="Mağdurlar Games, ana sayfa"
+      className={cn("flex items-center gap-2.5 rounded-md text-fg max-[420px]:gap-1.5", className)}
+      aria-label={t.app.brandHome}
     >
       <BrandMark />
-      <Wordmark className="text-xl" withGames={withGames} />
+      <Wordmark className="text-xl max-[420px]:text-lg" withGames={withGames} />
     </Link>
   );
 }

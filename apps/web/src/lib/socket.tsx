@@ -108,7 +108,7 @@ export function emitAck<E extends ClientEvent>(
 ): Promise<AckOf<E>> {
   if (!socket.connected) {
     // Socket.IO would buffer the command and flush it after reconnecting, before the UI has resynced.
-    return Promise.reject(new AppError("INTERNAL", "Sunucuya bağlı değilsiniz. Bağlantı kurulunca tekrar deneyin."));
+    return Promise.reject(AppError.local("not_connected"));
   }
   return new Promise((resolve, reject) => {
     // socket.io's timeout() typing does not compose with generic event maps; the shape is fixed by ClientToServerEvents.
@@ -118,7 +118,7 @@ export function emitAck<E extends ClientEvent>(
     const buffered = socket.sendBuffer.length;
     emitter.emit(event, payload, (error, response) => {
       if (error) {
-        reject(new AppError("INTERNAL", "Sunucu yanıt vermedi. Bağlantınızı kontrol edin."));
+        reject(AppError.local("no_answer"));
       } else if (response.ok) {
         resolve(response.data);
       } else {
@@ -129,7 +129,7 @@ export function emitAck<E extends ClientEvent>(
     // flushed after a reconnect, before the UI resyncs. Drop it and fail now instead.
     if (socket.sendBuffer.length > buffered) {
       socket.sendBuffer.splice(buffered);
-      reject(new AppError("INTERNAL", "Sunucuya bağlı değilsiniz. Bağlantı kurulunca tekrar deneyin."));
+      reject(AppError.local("not_connected"));
     }
   });
 }

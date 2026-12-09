@@ -40,3 +40,27 @@ export function docFromSlug(locale: LegalLocale, slug: string | undefined): Lega
 export function otherLocale(locale: LegalLocale): LegalLocale {
   return locale === "tr" ? "en" : "tr";
 }
+
+/**
+ * The same legal page in another language, for the language selector. Null when the path is not a legal
+ * page. Version-pinned paths keep their version; an unknown slug falls back to the index.
+ */
+export function legalPathIn(pathname: string, to: LegalLocale): string | null {
+  const from: LegalLocale | null =
+    pathname === "/yasal" || pathname.startsWith("/yasal/") || pathname === "/veri-talepleri"
+      ? "tr"
+      : pathname === "/en/legal" || pathname.startsWith("/en/legal/")
+        ? "en"
+        : null;
+  if (!from) return null;
+  if (from === to) return pathname;
+  if (pathname === LEGAL_INDEX[from]) return LEGAL_INDEX[to];
+  const [base, version] = ((): [string, string | undefined] => {
+    if (pathname === SLUGS[from].requests) return [pathname, undefined];
+    const parts = pathname.split("/");
+    const baseParts = from === "tr" ? parts.slice(0, 3) : parts.slice(0, 4);
+    return [baseParts.join("/"), parts.slice(baseParts.length)[0]];
+  })();
+  const doc = (Object.entries(SLUGS[from]) as [LegalDocumentId, string][]).find(([, p]) => p === base)?.[0];
+  return doc ? legalPath(doc, to, version) : LEGAL_INDEX[to];
+}
