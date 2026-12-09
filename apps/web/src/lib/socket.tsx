@@ -31,6 +31,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     mounted.current = true;
+    // Per effect run: a retry scheduled by an earlier run must not act for a later one (or after cleanup).
+    let active = true;
     let retried = false;
     const onConnect = () => {
       retried = false;
@@ -53,7 +55,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         setStatus("offline");
         void queryClient.invalidateQueries({ queryKey: ME_KEY }).then(() => {
           // A password change swaps the cookie: the refusal may be for the old one. Try once more.
-          if (!mounted.current || retried || !queryClient.getQueryData(ME_KEY)) return;
+          if (!active || retried || !queryClient.getQueryData(ME_KEY)) return;
           retried = true;
           socket.connect();
         });
@@ -71,6 +73,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket.on("session:ended", onSessionEnded);
     socket.connect();
     return () => {
+      active = false;
       mounted.current = false;
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
