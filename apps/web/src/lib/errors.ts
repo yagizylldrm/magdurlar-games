@@ -30,6 +30,12 @@ const MESSAGES: Partial<Record<ErrorCode, string>> = {
   REGISTRATION_CLOSED: "Kayıtlar şu anda kapalı.",
   USERNAME_TAKEN: "Bu kullanıcı adı alınmış.",
   INVALID_CREDENTIALS: "Kullanıcı adı veya şifre hatalı.",
+  TERMS_NOT_ACCEPTED: "Devam etmek için Kullanım Koşulları'nı kabul etmelisin.",
+  ADULT_DECLARATION_REQUIRED: "Devam etmek için en az 18 yaşında olduğunu beyan etmelisin.",
+  POLICY_VERSION_MISMATCH: "Metinler güncellendi. Güncel hâllerini gözden geçirip yeniden dene.",
+  TERMS_REQUIRED:
+    "Masa kurmak veya masaya katılmak için güncel Kullanım Koşulları'nı kabul etmen gerekiyor. Profil sayfasındaki Yasal metinler bölümünden kabul edebilirsin.",
+  TERMS_NOT_EFFECTIVE: "Bu koşullar henüz yürürlükte değil.",
   INTERNAL: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
 };
 

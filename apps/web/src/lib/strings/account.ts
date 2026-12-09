@@ -69,20 +69,7 @@ export const accountTr = {
   },
   contact: {
     title: "Veri talepleri",
-    intro: "Kişisel verilerinle ilgili her talep için bize e-postayla ulaşabilirsin.",
     email: PRIVACY_CONTACT,
-    kinds: [
-      "Verilerine erişim",
-      "Yanlış bilginin düzeltilmesi",
-      "Silme",
-      "İşlemenin kısıtlanması",
-      "İşlemeye itiraz",
-      "Kanunun tanıdığı diğer haklar",
-    ],
-    lockedOutTitle: "Hesabına giremiyor musun?",
-    lockedOut:
-      "Şifre sıfırlama yoktur. Yine de aynı adrese yazabilirsin; kullanıcı adını belirt. Talebi yerine getirmeden önce hesabın sana ait olduğunu anlamak için yalnızca hesapla ilgili birkaç soru sorabiliriz. Kimlik belgesi gönderme; istemiyoruz. Doğrulayamazsak bunu sana söyleriz.",
-    never: "Şifreni hiçbir zaman e-postayla gönderme.",
     link: "Veri talepleri",
   },
   deletedNotice: "Hesabın silindi.",

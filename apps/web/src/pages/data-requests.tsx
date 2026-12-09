@@ -1,14 +1,9 @@
-import { ContactDetails } from "@/components/account/contact.tsx";
-import { usePageTitle } from "@/lib/page-title.ts";
-import { accountStrings as t } from "@/lib/strings/account.ts";
+import { LegalDocumentPage } from "./legal.tsx";
 
-/** Public: also for people who cannot sign in. Not a privacy notice. */
+/**
+ * Public: also for people who cannot sign in. The Turkish "Veri talepleri" document: the original contact
+ * details plus how a request is handled. English: /en/legal/requests.
+ */
 export function DataRequestsPage() {
-  usePageTitle(t.contact.title);
-  return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4">
-      <h1 className="text-3xl">{t.contact.title}</h1>
-      <ContactDetails />
-    </div>
-  );
+  return <LegalDocumentPage locale="tr" doc="requests" />;
 }

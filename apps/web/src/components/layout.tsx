@@ -6,6 +6,7 @@ import { useSignOut } from "@/lib/sign-out.ts";
 import { type ConnectionStatus, useSocket } from "@/lib/socket.tsx";
 import { accountStrings } from "@/lib/strings/account.ts";
 import { Brand } from "./brand.tsx";
+import { TermsBanner } from "./legal/terms-banner.tsx";
 import { ShellProvider, useImmersiveState } from "./shell-context.tsx";
 import { Avatar } from "./ui/avatar.tsx";
 import { Button, buttonVariants } from "./ui/button.tsx";
@@ -51,11 +52,30 @@ export function PublicLayout() {
       <main id="ana-icerik" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
         <Outlet />
       </main>
-      <footer className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-6 text-xs text-muted sm:px-6">
+      <footer className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-6 text-xs text-muted sm:px-6">
         <span>Mağdurlar Games</span>
-        <Link to="/veri-talepleri" className="rounded-sm underline underline-offset-4 hover:text-fg">
-          {accountStrings.contact.link}
-        </Link>
+        <nav aria-label="Yasal metinler" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <Link to="/yasal" className="rounded-sm underline underline-offset-4 hover:text-fg">
+            Yasal metinler
+          </Link>
+          <Link to="/yasal/gizlilik" className="rounded-sm underline underline-offset-4 hover:text-fg">
+            Gizlilik
+          </Link>
+          <Link to="/yasal/kosullar" className="rounded-sm underline underline-offset-4 hover:text-fg">
+            Koşullar
+          </Link>
+          <Link to="/veri-talepleri" className="rounded-sm underline underline-offset-4 hover:text-fg">
+            {accountStrings.contact.link}
+          </Link>
+          <Link
+            to="/en/legal"
+            lang="en"
+            hrefLang="en"
+            className="rounded-sm underline underline-offset-4 hover:text-fg"
+          >
+            English
+          </Link>
+        </nav>
         <a
           href="https://github.com/yagizylldrm/magdurlar-games"
           rel="noreferrer noopener"
@@ -127,6 +147,7 @@ function AppShell() {
           </div>
         </div>
       </header>
+      {immersive ? null : <TermsBanner />}
       <main
         id="ana-icerik"
         tabIndex={-1}

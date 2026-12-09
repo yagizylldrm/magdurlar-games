@@ -6,6 +6,7 @@ import { DeletePanel } from "@/components/account/delete-panel.tsx";
 import { ExportPanel } from "@/components/account/export-panel.tsx";
 import { SessionsPanel } from "@/components/account/sessions.tsx";
 import { UsernameForm } from "@/components/account/username-form.tsx";
+import { TermsPanel } from "@/components/legal/terms-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Checkbox, Field, SelectField } from "@/components/ui/field.tsx";
 import { Notice } from "@/components/ui/notice.tsx";
@@ -59,6 +60,9 @@ export function ProfilePage() {
           </div>
         </Panel>
         <DeletePanel username={user.username} />
+      </Group>
+      <Group id="yasal" title="Yasal">
+        <TermsPanel />
       </Group>
       <Group id="cihaz" title={t.sections.prefs}>
         <GameplayPrefs />

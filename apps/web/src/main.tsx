@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { AppLayout, PublicLayout } from "./components/layout.tsx";
 import { RequireAuth } from "./components/require-auth.tsx";
@@ -14,6 +14,24 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false } },
 });
 
+/**
+ * Public legal documents: `/yasal/...` (Turkish) and `/en/legal/...` (English). The data-request page keeps
+ * its address `/veri-talepleri` and is the Turkish "requests" document.
+ */
+function legalRoutes() {
+  const load = (name: "TrLegalDocument" | "EnLegalDocument" | "TrLegalIndex" | "EnLegalIndex") => async () => ({
+    Component: (await import("./pages/legal.tsx"))[name],
+  });
+  return [
+    { path: "yasal", lazy: load("TrLegalIndex") },
+    { path: "yasal/:slug", lazy: load("TrLegalDocument") },
+    { path: "yasal/:slug/:version", lazy: load("TrLegalDocument") },
+    { path: "en/legal", lazy: load("EnLegalIndex") },
+    { path: "en/legal/:slug", lazy: load("EnLegalDocument") },
+    { path: "en/legal/:slug/:version", lazy: load("EnLegalDocument") },
+  ];
+}
+
 const router = createBrowserRouter([
   {
     Component: PublicLayout,
@@ -25,6 +43,8 @@ const router = createBrowserRouter([
         path: "veri-talepleri",
         lazy: async () => ({ Component: (await import("./pages/data-requests.tsx")).DataRequestsPage }),
       },
+      { path: "yasal/basvuru", element: <Navigate to="/veri-talepleri" replace /> },
+      ...legalRoutes(),
     ],
   },
   {

@@ -4,8 +4,9 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { HeroArt } from "@/components/art/hero-art.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Field } from "@/components/ui/field.tsx";
+import { Checkbox, Field } from "@/components/ui/field.tsx";
 import { Notice, Spinner } from "@/components/ui/notice.tsx";
+import { legalPath } from "@/legal/paths.ts";
 import { api } from "@/lib/api.ts";
 import { ME_KEY, safeNextPath, useMe } from "@/lib/auth.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
@@ -107,18 +108,27 @@ export function LoginPage() {
         <Button type="submit" size="lg" busy={login.isPending}>
           Giriş yap
         </Button>
+        <p className="text-muted text-sm">
+          <Link to="/yasal" className={linkClass}>
+            Yasal metinler
+          </Link>
+        </p>
       </form>
     </AuthCard>
   );
 }
 
-type RegisterField = "username" | "displayName" | "password";
+type RegisterField = "username" | "displayName" | "password" | "terms" | "adult";
 
 const FIELD_ERROR: Record<RegisterField, string> = {
   username: USERNAME_HINT,
   displayName: "Görünen ad 1–32 karakter olmalı; harf, rakam, boşluk ve temel noktalama kullanılabilir.",
   password: `Şifre en az ${PASSWORD_MIN} karakter olmalı.`,
+  terms: "Devam etmek için Kullanım Koşulları'nı kabul etmelisin.",
+  adult: "Devam etmek için en az 18 yaşında olduğunu beyan etmelisin.",
 };
+
+const linkClass = "rounded-sm text-accent underline underline-offset-4";
 
 export function RegisterPage() {
   usePageTitle("Kayıt ol");
@@ -129,6 +139,9 @@ export function RegisterPage() {
   const [values, setValues] = useState({ username: "", displayName: "", password: "" });
   const [errors, setErrors] = useState<Partial<Record<RegisterField, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  // Never pre-ticked, never bundled: two separate declarations.
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [adult, setAdult] = useState(false);
 
   const register = useMutation({
     mutationFn: api.register,
@@ -141,7 +154,14 @@ export function RegisterPage() {
     onError: (error) => {
       const code = errorCode(error);
       if (code === "USERNAME_TAKEN") setErrors({ username: describeError(error) });
-      else setFormError(describeError(error));
+      else if (code === "TERMS_NOT_ACCEPTED") setErrors({ terms: describeError(error) });
+      else if (code === "ADULT_DECLARATION_REQUIRED") setErrors({ adult: describeError(error) });
+      else if (code === "POLICY_VERSION_MISMATCH") {
+        // The texts changed while the form was open: load the new versions and let the person re-read.
+        setAcceptTerms(false);
+        void queryClient.invalidateQueries({ queryKey: ["config"] });
+        setFormError(describeError(error));
+      } else setFormError(describeError(error));
     },
   });
 
@@ -166,16 +186,31 @@ export function RegisterPage() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setFormError(null);
-    const input = { username: values.username, displayName: values.displayName, password: values.password };
+    const versions = config.data?.legal;
+    const input = {
+      username: values.username,
+      displayName: values.displayName,
+      password: values.password,
+      // The server checks every one of these again; the version is the one the page showed.
+      acceptedTermsVersion: acceptTerms ? versions?.terms : undefined,
+      adultConfirmed: adult,
+      privacyNoticeVersion: versions?.privacy,
+      kvkkNoticeVersion: versions?.kvkk,
+      locale: "tr" as const,
+    };
     const parsed = RegisterSchema.safeParse(input);
+    const next: Partial<Record<RegisterField, string>> = {};
     if (!parsed.success) {
-      const next: Partial<Record<RegisterField, string>> = {};
       for (const issue of parsed.error.issues) {
         const key = issue.path[0];
         if (key === "username" || key === "displayName" || key === "password") {
           next[key] = FIELD_ERROR[key];
         }
       }
+    }
+    if (!acceptTerms) next.terms = FIELD_ERROR.terms;
+    if (!adult) next.adult = FIELD_ERROR.adult;
+    if (!parsed.success || !acceptTerms || !adult) {
       setErrors(next);
       return;
     }
@@ -231,6 +266,54 @@ export function RegisterPage() {
           onChange={set("password")}
           required
         />
+        <p className="text-sm text-secondary">
+          Verilerinin nasıl işlendiğini{" "}
+          <Link to={legalPath("privacy", "tr")} target="_blank" rel="noopener" className={linkClass}>
+            Gizlilik Politikası
+          </Link>{" "}
+          ve{" "}
+          <Link to={legalPath("kvkk", "tr")} target="_blank" rel="noopener" className={linkClass}>
+            KVKK Aydınlatma Metni
+          </Link>
+          'nde okuyabilirsin. Bunlar bilgilendirme metinleridir; onay istenmez.
+        </p>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="sr-only">Beyanlar</legend>
+          <Checkbox
+            name="terms"
+            checked={acceptTerms}
+            onChange={(e) => setAcceptTerms(e.target.checked)}
+            aria-invalid={errors.terms ? true : undefined}
+            aria-describedby={errors.terms ? "terms-error" : undefined}
+            label={
+              <>
+                <Link to={legalPath("terms", "tr")} target="_blank" rel="noopener" className={linkClass}>
+                  Kullanım Koşulları
+                </Link>
+                'nı okudum ve kabul ediyorum.
+              </>
+            }
+          />
+          {errors.terms ? (
+            <p id="terms-error" role="alert" className="text-danger text-sm">
+              {errors.terms}
+            </p>
+          ) : null}
+          <Checkbox
+            name="adult"
+            checked={adult}
+            onChange={(e) => setAdult(e.target.checked)}
+            aria-invalid={errors.adult ? true : undefined}
+            aria-describedby={errors.adult ? "adult-error" : undefined}
+            label="En az 18 yaşında olduğumu beyan ederim."
+            help="Bu bir beyandır; yaşın doğrulanmaz."
+          />
+          {errors.adult ? (
+            <p id="adult-error" role="alert" className="text-danger text-sm">
+              {errors.adult}
+            </p>
+          ) : null}
+        </fieldset>
         {formError ? <Notice tone="error">{formError}</Notice> : null}
         <Button type="submit" size="lg" busy={register.isPending}>
           Hesap oluştur

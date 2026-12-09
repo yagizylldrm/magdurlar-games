@@ -1,4 +1,5 @@
 import type {
+  AcceptTermsInput,
   AccountExport,
   ChangePasswordInput,
   ChangeUsernameInput,
@@ -6,8 +7,10 @@ import type {
   DeletionPreview,
   ErrorCode,
   GameListItem,
+  LegalStatus,
   LoginInput,
   MeResponse,
+  OperatorResponse,
   PublicConfig,
   RegisterInput,
   RoomListItem,
@@ -46,6 +49,9 @@ async function request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: str
 
 export const api = {
   config: () => request<PublicConfig>("GET", "/api/config"),
+  legalOperator: () => request<OperatorResponse>("GET", "/api/legal/operator"),
+  legalStatus: () => request<LegalStatus>("GET", "/api/me/legal"),
+  acceptTerms: (input: AcceptTermsInput) => request<LegalStatus>("POST", "/api/me/legal/accept", input),
   me: () => request<{ user: MeResponse }>("GET", "/api/me"),
   register: (input: RegisterInput) => request<{ user: MeResponse }>("POST", "/api/register", input),
   login: (input: LoginInput) => request<{ user: MeResponse }>("POST", "/api/login", input),
