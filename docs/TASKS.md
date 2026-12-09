@@ -131,4 +131,5 @@
 - [x] 6C Account and Privacy Center (`docs/reviews/phase6c.md`)
 - [x] 6D legal pages (drafts), policy registry and versioning, operator configuration, registration declarations, terms transition, account-wide reauthentication limit (`docs/reviews/phase6d.md`)
 - [ ] Human (6D): counsel review of the six drafts (`docs/phase6/LEGAL-REVIEW-PACK.md`); operator identity and address; transfer safeguards; approve versions; launch approval; verify closed registration on production
-- [ ] 6E application translation (not started)
+- [x] 6E Turkish/English localisation, all eight games, bilingual How to Play, tests, docs (`docs/reviews/phase6e.md`)
+- [ ] 6F remaining 6D findings and launch blockers; human: push, merge, deploy
