@@ -57,7 +57,12 @@ describe("loadEnv", () => {
     for (const value of ["false", "", "0"]) {
       expect(loadEnv({ ...production, COMPLIANCE_LAUNCH_APPROVED: value }).REGISTRATION_MODE).toBe("closed");
     }
-    const approved = { ...production, COMPLIANCE_LAUNCH_APPROVED: "true" };
+    const approved = {
+      ...production,
+      COMPLIANCE_LAUNCH_APPROVED: "true",
+      DELETION_LEDGER_KEY: "k".repeat(40),
+      LEDGER_JOURNAL_DIR: "/var/lib/magdurlar/ledger",
+    };
     // The owner's approval is necessary but not enough: the documents are drafts and no operator file exists.
     const blocked = loadEnv(approved);
     expect(blocked.REGISTRATION_MODE).toBe("closed");
@@ -84,6 +89,32 @@ describe("loadEnv", () => {
     expect(loadEnv({ ...approved, REGISTRATION_MODE: "closed" }).REGISTRATION_MODE).toBe("closed");
     // Development and test stacks follow REGISTRATION_MODE directly.
     expect(loadEnv({ ...base, REGISTRATION_MODE: "open" }).REGISTRATION_MODE).toBe("open");
+  });
+
+  test("production without the ledger key cannot open registration, and says so", () => {
+    const ready = {
+      ...base,
+      NODE_ENV: "production",
+      REGISTRATION_MODE: "open",
+      COMPLIANCE_LAUNCH_APPROVED: "true",
+    };
+    const dir = mkdtempSync(join(tmpdir(), "legal-config-"));
+    const file = join(dir, "operator.json");
+    writeFileSync(file, JSON.stringify(fictionalOperator()));
+    const withoutKey = loadEnv({ ...ready, LEGAL_CONFIG_FILE: file }, { registry: approvedRegistry() });
+    expect(withoutKey.LEGAL.blockers).toEqual([]);
+    expect(withoutKey.REGISTRATION_MODE).toBe("closed");
+    const warnings = legalLaunchWarnings(withoutKey);
+    expect(warnings.some((w) => w.includes("DELETION_LEDGER_KEY"))).toBe(true);
+    expect(warnings.some((w) => w.includes("LEDGER_JOURNAL_DIR"))).toBe(true);
+    const withKey = loadEnv(
+      { ...ready, LEGAL_CONFIG_FILE: file, DELETION_LEDGER_KEY: "k".repeat(40) },
+      { registry: approvedRegistry() },
+    );
+    expect(withKey.REGISTRATION_MODE).toBe("open");
+    // Outside production nothing changes, so development and tests keep working without a key.
+    expect(loadEnv({ ...base, REGISTRATION_MODE: "open" }).REGISTRATION_MODE).toBe("open");
+    expect(legalLaunchWarnings(loadEnv(base))).toEqual([]);
   });
 
   test("retention accepts only executable policy names", () => {

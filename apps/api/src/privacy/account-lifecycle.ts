@@ -17,6 +17,7 @@ import type { LobbyGateway } from "../lobby/gateway.ts";
 import { type LeaveResult, lockRoomById, type RoomService } from "../lobby/room-service.ts";
 import { type Realtime, userChannel } from "../realtime/server.ts";
 import { heldAccount, lockHolds } from "../retention/holds.ts";
+import type { LedgerJournal } from "./ledger-journal.ts";
 
 type Tx = Prisma.TransactionClient;
 const TX_OPTIONS = { isolationLevel: "ReadCommitted", maxWait: 5_000, timeout: 30_000 } as const;
@@ -117,6 +118,8 @@ export interface AccountLifecycleDeps {
   /** Redis counters keyed by session id. */
   sessionCounters: readonly AttemptLimiter[];
   ledgerKey: string;
+  /** Deletion journal outside the database; absent where none is configured. */
+  journal?: LedgerJournal;
   log: FastifyBaseLogger;
 }
 
@@ -188,6 +191,13 @@ export class AccountLifecycle {
   private async afterCommit(userId: string, erased: Erased): Promise<void> {
     const { games, lobby, realtime, loginGuard, userCounters, sessionCounters, log } = this.deps;
     const steps: (() => unknown)[] = [
+      // First: a later step failing must not keep the deletion out of the journal.
+      async () => {
+        const { journal, ledgerKey, prisma } = this.deps;
+        if (!journal) return;
+        const row = await prisma.accountDeletion.findUnique({ where: { userIdHmac: ledgerHash(ledgerKey, userId) } });
+        if (row) journal.append({ userIdHmac: row.userIdHmac, deletedAt: row.deletedAt.toISOString() });
+      },
       () => {
         for (const sessionId of erased.sessionIds) realtime.endSession(sessionId, "signed_out");
       },

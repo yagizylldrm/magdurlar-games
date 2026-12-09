@@ -30,6 +30,8 @@ import { RoomService } from "./lobby/room-service.ts";
 import { registerLobbyRoutes } from "./lobby/routes.ts";
 import { AccountLifecycle } from "./privacy/account-lifecycle.ts";
 import { ActivityTracker } from "./privacy/activity.ts";
+import { checkLedger, type LedgerCheck } from "./privacy/ledger-guard.ts";
+import { LedgerJournal } from "./privacy/ledger-journal.ts";
 import { createEventBinder } from "./realtime/events.ts";
 import { createRealtime, type Realtime } from "./realtime/server.ts";
 import { RetentionScheduler } from "./retention/scheduler.ts";
@@ -68,6 +70,8 @@ export interface AppServer {
   /** Reached by `POST /api/me/delete` after reauthentication. */
   accounts: AccountLifecycle;
   retention: RetentionScheduler;
+  /** Result of the start-up ledger check (null when no journal is configured). */
+  ledgerCheck(): LedgerCheck | null;
   listen(): Promise<string>;
   close(): Promise<void>;
 }
@@ -75,6 +79,12 @@ export interface AppServer {
 export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   const { env, prisma, redis } = deps;
   let shuttingDown = false;
+  /** Set by the ledger check at start; every route but health answers 503 while it is. */
+  let maintenance: string | null = null;
+  const journal =
+    env.LEDGER_JOURNAL_DIR && env.DELETION_LEDGER_KEY
+      ? new LedgerJournal(env.LEDGER_JOURNAL_DIR, env.DELETION_LEDGER_KEY)
+      : null;
 
   const app = Fastify({
     logger:
@@ -93,6 +103,14 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     genReqId: () => crypto.randomUUID(),
   });
   registerErrorHandling(app);
+  app.addHook("onRequest", async (request, reply) => {
+    if (maintenance && !request.url.startsWith("/api/health/")) {
+      return reply
+        .status(503)
+        .header("retry-after", "300")
+        .send({ error: { code: "MAINTENANCE" } });
+    }
+  });
   // API answers are per user or per moment: nothing here may be cached by a browser or proxy.
   app.addHook("onRequest", async (request, reply) => {
     if (request.url.startsWith("/api/")) reply.header("cache-control", "no-store");
@@ -112,7 +130,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     skipOnError: false,
   });
 
-  registerHealthRoutes(app, { prisma, redis, isShuttingDown: () => shuttingDown });
+  registerHealthRoutes(app, { prisma, redis, isShuttingDown: () => shuttingDown, maintenance: () => maintenance });
 
   const auth = createAuth({ env, prisma });
   const activity = new ActivityTracker(prisma, app.log, deps.clock);
@@ -125,9 +143,12 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     sessions,
     activity,
     log: app.log,
+    accepting: () => !maintenance,
     ...(deps.sessionRevalidateMs ? { revalidateIntervalMs: deps.sessionRevalidateMs } : {}),
   });
 
+  let lastLedgerCheck: LedgerCheck | null = null;
+  let checkpointTimer: ReturnType<typeof setInterval> | undefined;
   const production = env.NODE_ENV === "production";
   const registry = createRegistry({
     production,
@@ -186,6 +207,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     userCounters: [exportAttempts, usernameChanges, reauthAccountAttempts],
     sessionCounters: [reauthAttempts, reauthSessionHour],
     ledgerKey: env.DELETION_LEDGER_KEY,
+    ...(journal ? { journal } : {}),
     log: app.log,
   });
   const retention = new RetentionScheduler(prisma, env, app.log);
@@ -232,7 +254,25 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     games,
     accounts,
     retention,
+    ledgerCheck: () => lastLedgerCheck,
     async listen() {
+      if (journal) {
+        lastLedgerCheck = await checkLedger(prisma, journal, env.DELETION_LEDGER_KEY, app.log);
+        maintenance = lastLedgerCheck.maintenance;
+        journal.checkpoint();
+        // Proves the journal is current up to here, which is what a restore reconciliation relies on.
+        checkpointTimer = setInterval(
+          () => {
+            try {
+              journal.checkpoint();
+            } catch (error) {
+              app.log.error({ err: error }, "journal checkpoint failed");
+            }
+          },
+          60 * 60 * 1000,
+        );
+        checkpointTimer.unref();
+      }
       await lobby.start();
       retention.start();
       return app.listen({ host: env.HOST, port: env.PORT });
@@ -240,6 +280,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
     async close() {
       if (shuttingDown) return;
       shuttingDown = true;
+      if (checkpointTimer) clearInterval(checkpointTimer);
       lobby.stop();
       await retention.stop();
       await realtime.close();

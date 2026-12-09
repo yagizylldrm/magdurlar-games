@@ -29,6 +29,8 @@ export interface RealtimeDeps {
   log: FastifyBaseLogger;
   /** Session revalidation interval (ms). */
   revalidateIntervalMs?: number;
+  /** False while the API is in maintenance: new connections are refused. */
+  accepting?: () => boolean;
 }
 
 export interface Realtime {
@@ -77,7 +79,7 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
     pingInterval: 20_000,
     pingTimeout: 20_000,
     allowRequest: (req, callback) => {
-      callback(null, isAllowedSocketOrigin(req.headers, env.PUBLIC_ORIGIN));
+      callback(null, (deps.accepting?.() ?? true) && isAllowedSocketOrigin(req.headers, env.PUBLIC_ORIGIN));
     },
   });
 

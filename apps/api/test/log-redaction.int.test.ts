@@ -6,7 +6,6 @@ import { redactPath, serializeError, serializeRequest } from "../src/infra/log-r
 import { createRedis } from "../src/infra/redis.ts";
 import { cookieHeader, freshIp, http, resetState, TEST_ORIGIN, type TestContext } from "./helpers/server.ts";
 
-const PASSWORD = "correct-horse-battery";
 const SECRET_PASSWORD = "Sup3r-secret-unique-password-ZQX";
 const lines: string[] = [];
 let ctx: TestContext;

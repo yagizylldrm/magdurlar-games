@@ -39,6 +39,9 @@ FROM ${BUN_IMAGE} AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build --chown=root:root /app /app
+# Deletion journal and restore marker (a named volume, apart from the database). Created here so a new volume
+# inherits this owner; the application filesystem itself stays read-only.
+RUN mkdir -p /var/lib/magdurlar/ledger && chown bun:bun /var/lib/magdurlar/ledger && chmod 700 /var/lib/magdurlar/ledger
 USER bun
 EXPOSE 3000
 STOPSIGNAL SIGTERM

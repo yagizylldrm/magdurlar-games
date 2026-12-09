@@ -72,6 +72,8 @@ export const EnvSchema = z
       .string()
       .default("")
       .refine((v) => v === "" || v.length >= 32, "DELETION_LEDGER_KEY must be at least 32 characters"),
+    /** Directory for the deletion journal and the restore marker (a volume apart from the database). Empty: off. */
+    LEDGER_JOURNAL_DIR: z.string().default(""),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     ROOM_RECONNECT_GRACE_SEC: z.coerce.number().int().min(1).max(3600).default(300),
     ROOM_IDLE_TIMEOUT_MIN: z.coerce.number().int().min(1).max(1440).default(30),
@@ -187,12 +189,27 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
   // Production opens registration only when the owner approved the launch AND the legal documents and operator
   // details are ready. Outside production the gate is not applied, so development and tests can exercise the form.
   const closedForLegal = data.NODE_ENV === "production" && blockers.length > 0;
-  return { ...data, REGISTRATION_MODE: closedForLegal ? "closed" : data.REGISTRATION_MODE, LEGAL: runtime };
+  // Without the ledger key an erasure cannot be recorded, so accounts must not be created that cannot be erased.
+  const closedForLedger = data.NODE_ENV === "production" && !data.DELETION_LEDGER_KEY;
+  return {
+    ...data,
+    REGISTRATION_MODE: closedForLegal || closedForLedger ? "closed" : data.REGISTRATION_MODE,
+    LEGAL: runtime,
+  };
 }
 
 /** Boot-time warning when production asked for open registration but legal readiness keeps it closed. */
 export function legalLaunchWarnings(env: Env): string[] {
-  const requested = env.NODE_ENV === "production" && env.COMPLIANCE_LAUNCH_APPROVED && env.LEGAL.blockers.length > 0;
-  if (!requested) return [];
-  return [`Registration stays closed: legal readiness blockers: ${env.LEGAL.blockers.join(", ")}`];
+  if (env.NODE_ENV !== "production") return [];
+  const warnings: string[] = [];
+  if (env.COMPLIANCE_LAUNCH_APPROVED && env.LEGAL.blockers.length > 0) {
+    warnings.push(`Registration stays closed: legal readiness blockers: ${env.LEGAL.blockers.join(", ")}`);
+  }
+  if (!env.DELETION_LEDGER_KEY) {
+    warnings.push("DELETION_LEDGER_KEY is not set: account deletion is unavailable and registration stays closed.");
+  }
+  if (!env.LEDGER_JOURNAL_DIR) {
+    warnings.push("LEDGER_JOURNAL_DIR is not set: deletions are not journaled outside the database (BACKUP-RUNBOOK).");
+  }
+  return warnings;
 }

@@ -14,6 +14,7 @@ x-api-env: &api-env
   RETENTION_EXECUTE_POLICIES: ${RETENTION_EXECUTE_POLICIES:-}
   RETENTION_INTERVAL_MIN: ${RETENTION_INTERVAL_MIN:-60}
   DELETION_LEDGER_KEY: ${DELETION_LEDGER_KEY:-}
+  LEDGER_JOURNAL_DIR: /var/lib/magdurlar/ledger
   LEGAL_CONFIG_FILE: ${LEGAL_CONFIG_FILE:-}
   LOG_LEVEL: ${LOG_LEVEL:-info}
   ROOM_RECONNECT_GRACE_SEC: ${ROOM_RECONNECT_GRACE_SEC:-300}
@@ -60,6 +61,8 @@ services:
       dockerfile: infrastructure/docker/api.Dockerfile
       target: runtime
     environment: *api-env
+    volumes:
+      - ledgerdata:/var/lib/magdurlar/ledger
     init: true
     stop_grace_period: 15s
     healthcheck:
@@ -152,3 +155,6 @@ networks:
 volumes:
   pgdata: {}
   redisdata: {}
+  # Deletion journal and RESTORE_PENDING marker. Back it up with the database backups, but on its own schedule
+  # (BACKUP-RUNBOOK): it must outlive and stay newer than any database backup.
+  ledgerdata: {}
