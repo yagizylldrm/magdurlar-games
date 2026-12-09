@@ -2,4 +2,5 @@
 exact = true
 
 [test]
+preload = ["./apps/web/test/setup.ts"]
 pathIgnorePatterns = ["**/*.int.test.ts", "e2e/**", "**/node_modules/**", "**/dist/**"]
