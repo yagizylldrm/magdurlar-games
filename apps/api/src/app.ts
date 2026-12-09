@@ -101,7 +101,7 @@ export async function createAppServer(deps: AppDeps): Promise<AppServer> {
   });
   await app.register(rateLimit, {
     global: true,
-    max: 300,
+    max: deps.env.GLOBAL_RATE_LIMIT_MAX,
     timeWindow: "1 minute",
     redis,
     nameSpace: "rl:http:",

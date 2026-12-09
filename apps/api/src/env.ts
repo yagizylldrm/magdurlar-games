@@ -81,6 +81,11 @@ export const EnvSchema = z
      * there reaches the API from the same nginx gateway address. Production may only lower it.
      */
     REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(5),
+    /**
+     * Requests per client IP per minute across the API. Only the throwaway e2e stack raises it (every browser
+     * there shares one address); production may only keep or lower the default.
+     */
+    GLOBAL_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100_000).default(300),
     /** Trust X-Forwarded-For / X-Real-IP set by nginx. Only enable when the API is reachable solely via nginx. */
     TRUST_PROXY: booleanString,
   })
@@ -95,6 +100,13 @@ export const EnvSchema = z
           code: "custom",
           path: ["ENABLE_TEST_GAMES"],
           message: "test games must not be enabled in production",
+        });
+      }
+      if (env.GLOBAL_RATE_LIMIT_MAX > 300) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["GLOBAL_RATE_LIMIT_MAX"],
+          message: "the request rate limit cannot be raised in production",
         });
       }
       if (env.REGISTER_RATE_LIMIT_MAX > 5) {

@@ -108,6 +108,11 @@ describe("loadEnv", () => {
     expect(() => loadEnv({ ...base, NODE_ENV: "production", REGISTER_RATE_LIMIT_MAX: "6" })).toThrow(
       /REGISTER_RATE_LIMIT_MAX/,
     );
+    expect(loadEnv({ ...base, NODE_ENV: "test", GLOBAL_RATE_LIMIT_MAX: "3000" }).GLOBAL_RATE_LIMIT_MAX).toBe(3000);
+    expect(loadEnv(base).GLOBAL_RATE_LIMIT_MAX).toBe(300);
+    expect(() => loadEnv({ ...base, NODE_ENV: "production", GLOBAL_RATE_LIMIT_MAX: "301" })).toThrow(
+      /GLOBAL_RATE_LIMIT_MAX/,
+    );
     expect(() => loadEnv({ ...base, REGISTER_RATE_LIMIT_MAX: "0" })).toThrow(/REGISTER_RATE_LIMIT_MAX/);
   });
 
