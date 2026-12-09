@@ -1,6 +1,13 @@
 import { createPrismaClient, type PrismaClient } from "@magdurlar/database";
 import type { AnyGameDefinition, Rng } from "@magdurlar/game-engine";
-import type { Ack, ClientToServerEvents, ServerToClientEvents } from "@magdurlar/shared";
+import {
+  type Ack,
+  type ClientToServerEvents,
+  LEGAL_REGISTRY,
+  type PolicyRegistry,
+  presentedVersions,
+  type ServerToClientEvents,
+} from "@magdurlar/shared";
 import { io as ioClient, type Socket } from "socket.io-client";
 import { type AppServer, createAppServer } from "../../src/app.ts";
 import { type Env, loadEnv } from "../../src/env.ts";
@@ -15,6 +22,8 @@ export interface TestContext {
   redis: Redis;
   server: AppServer;
   baseUrl: string;
+  /** Declarations that match this server's policy versions (see LEGAL_OK for the shipped registry). */
+  legalOk: typeof LEGAL_OK;
   stop(): Promise<void>;
 }
 
@@ -70,22 +79,31 @@ export async function startTestServer(
     clock?: () => number;
     /** Override the registered production games (default: all of production-games.ts). */
     games?: readonly AnyGameDefinition[];
+    /** Policy versions to serve (default: the shipped registry, all drafts). */
+    legalRegistry?: PolicyRegistry;
   } = {},
 ): Promise<TestContext> {
-  const env = loadEnv({
-    NODE_ENV: "test",
-    HOST: "127.0.0.1",
-    PORT: "0",
-    PUBLIC_ORIGIN: TEST_ORIGIN,
-    DATABASE_URL: requireEnv("TEST_DATABASE_URL"),
-    REDIS_URL: requireEnv("TEST_REDIS_URL"),
-    BETTER_AUTH_SECRET: "integration-test-secret-integration-test-secret",
-    TRUST_PROXY: "true",
-    LOG_LEVEL: "silent",
-    ENABLE_TEST_GAMES: "true",
-    ROOM_RECONNECT_GRACE_SEC: "300",
-    ...overrides,
-  });
+  const env = loadEnv(
+    {
+      NODE_ENV: "test",
+      HOST: "127.0.0.1",
+      PORT: "0",
+      PUBLIC_ORIGIN: TEST_ORIGIN,
+      DATABASE_URL: requireEnv("TEST_DATABASE_URL"),
+      REDIS_URL: requireEnv("TEST_REDIS_URL"),
+      BETTER_AUTH_SECRET: "integration-test-secret-integration-test-secret",
+      TRUST_PROXY: "true",
+      LOG_LEVEL: "silent",
+      ENABLE_TEST_GAMES: "true",
+      ROOM_RECONNECT_GRACE_SEC: "300",
+      REGISTRATION_MODE: "open",
+      // Tests drive retention explicitly through runRetention with a controlled clock.
+      RETENTION_MODE: "off",
+      DELETION_LEDGER_KEY: "integration-test-ledger-key-0123456789",
+      ...overrides,
+    },
+    { registry: options.legalRegistry ?? LEGAL_REGISTRY },
+  );
   // Validate the final targets (after overrides) before anything can truncate or flush them.
   assertSafeTestTargets(process.env, { databaseUrl: env.DATABASE_URL, redisUrl: env.REDIS_URL });
   const prisma = createPrismaClient(env.DATABASE_URL);
@@ -109,6 +127,7 @@ export async function startTestServer(
     redis,
     server,
     baseUrl,
+    legalOk: declarationsFor(options.legalRegistry ?? LEGAL_REGISTRY),
     async stop() {
       await server.close();
       await prisma.$disconnect();
@@ -119,7 +138,7 @@ export async function startTestServer(
 
 export async function resetState(ctx: Pick<TestContext, "prisma" | "redis">): Promise<void> {
   await ctx.prisma.$executeRawUnsafe(
-    'TRUNCATE "game_event", "game_session", "room_member", "room", "session", "account", "verification", "user" RESTART IDENTITY CASCADE',
+    'TRUNCATE "game_event", "game_session", "room_member", "room", "session", "account", "verification", "user", "account_deletion", "legal_hold", "legal_acceptance" RESTART IDENTITY CASCADE',
   );
   await ctx.redis.flushdb();
 }
@@ -175,12 +194,28 @@ export interface TestUser {
 }
 
 let userCounter = 0;
-export async function createUser(ctx: Pick<TestContext, "baseUrl">, prefix = "user"): Promise<TestUser> {
+/** The declarations a registration needs: both boxes ticked, the versions the form shows. */
+function declarationsFor(registry: PolicyRegistry) {
+  const shown = presentedVersions(registry);
+  return {
+    acceptedTermsVersion: shown.terms,
+    adultConfirmed: true,
+    privacyNoticeVersion: shown.privacy,
+    kvkkNoticeVersion: shown.kvkk,
+    locale: "tr" as const,
+  };
+}
+export const LEGAL_OK = declarationsFor(LEGAL_REGISTRY);
+
+export async function createUser(
+  ctx: Pick<TestContext, "baseUrl"> & Partial<Pick<TestContext, "legalOk">>,
+  prefix = "user",
+): Promise<TestUser> {
   userCounter++;
   const username = `${prefix}${userCounter}`.toLowerCase();
   const displayName = `Oyuncu ${userCounter}`;
   const res = await http<{ user: { id: string } }>(ctx, "POST", "/api/register", {
-    body: { username, displayName, password: "correct-horse-battery" },
+    body: { username, displayName, password: "correct-horse-battery", ...(ctx.legalOk ?? LEGAL_OK) },
   });
   if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
   return { id: res.body.user.id, username, displayName, cookie: cookieHeader(res.cookies) };

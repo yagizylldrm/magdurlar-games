@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef } from "react";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 import { Button } from "./button.tsx";
 import { CloseIcon } from "./icons.tsx";
@@ -35,6 +36,7 @@ interface DialogProps {
  * browser. Backdrop clicks close it. The title labels the dialog.
  */
 export function Dialog({ open, onClose, title, description, children, variant = "dialog", className }: DialogProps) {
+  const t = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -71,7 +73,10 @@ export function Dialog({ open, onClose, title, description, children, variant = 
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
-      onClose={onClose}
+      // Chromium delivers this a frame late: ignore it if the dialog has been opened again meanwhile.
+      onClose={() => {
+        if (!ref.current?.open) onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -100,7 +105,7 @@ export function Dialog({ open, onClose, title, description, children, variant = 
             </p>
           ) : null}
         </div>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Kapat" className="-mt-1 -mr-2 shrink-0">
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t.app.close} className="-mt-1 -mr-2 shrink-0">
           <CloseIcon />
         </Button>
       </div>

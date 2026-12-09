@@ -2,9 +2,6 @@ import type { GameStateMessage } from "@magdurlar/shared";
 import {
   isSatrancView,
   pieceColor,
-  pieceLabel,
-  promotionLabel,
-  RESULT_LABELS,
   SATRANC_PROMOTIONS,
   type SatrancPiece,
   type SatrancPromotion,
@@ -18,6 +15,8 @@ import { PieceEffects, useConfirmedEvents } from "@/components/game/feedback.tsx
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Dialog } from "@/components/ui/dialog.tsx";
+import { useT } from "@/i18n/index.ts";
+import { chessPieceLabel, chessPromotionLabel, chessResultLabel } from "@/lib/chess-label.ts";
 import { cn } from "@/lib/cn.ts";
 import { usePrefs } from "@/lib/prefs.ts";
 import { ConfirmToggle } from "../common/confirm-toggle.tsx";
@@ -30,7 +29,8 @@ import { satrancStatus } from "./status.ts";
 
 export default function SatrancBoard(props: BoardProps): JSX.Element {
   const view = props.message.view;
-  if (!isSatrancView(view)) return <p className="text-secondary">Satranç masası yüklenemedi.</p>;
+  const t = useT().chess;
+  if (!isSatrancView(view)) return <p className="text-secondary">{t.loadFailed}</p>;
   return <ChessTable {...props} view={view} />;
 }
 
@@ -77,13 +77,16 @@ function capturedOf(view: SatrancPublicView, color: "w" | "b"): string[] {
 }
 
 function Captured({ pieces, color, advantage }: { pieces: string[]; color: "w" | "b"; advantage: number }) {
+  const c = useT().chess;
   if (pieces.length === 0) return null;
   const groups = CAPTURE_ORDER.map((t) => [t, pieces.filter((p) => p === t).length] as const).filter(([, n]) => n > 0);
   return (
     <span className="flex shrink-0 items-center gap-1.5" data-testid="captured">
       <span className="sr-only">
-        Alınan taşlar:{" "}
-        {groups.map(([t, n]) => `${n} ${pieceLabel((color === "w" ? t.toUpperCase() : t) as SatrancPiece)}`).join(", ")}
+        {c.captured}{" "}
+        {groups
+          .map(([t, n]) => c.capturedItem(n, chessPieceLabel((color === "w" ? t.toUpperCase() : t) as SatrancPiece)))
+          .join(", ")}
       </span>
       <span aria-hidden="true" className="flex items-center gap-1">
         {groups.map(([t, n]) => (
@@ -101,6 +104,7 @@ function Captured({ pieces, color, advantage }: { pieces: string[]; color: "w" |
 }
 
 function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
+  const t = useT().chess;
   const { message, nameOf, onAction, pending, view, connected = true } = props;
   const { confirmMoves } = usePrefs();
   const mySeat = message.seat;
@@ -179,7 +183,7 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
   }
 
   const previewText = preview
-    ? `${preview.from}–${preview.to}${preview.promotion ? ` (${promotionLabel(preview.promotion)})` : ""}`
+    ? t.previewMove(preview.from, preview.to, preview.promotion ? chessPromotionLabel(preview.promotion) : null)
     : null;
   /** Cancels the unsent move; focus returns to the square it started from. */
   const cancelPreview = () => {
@@ -242,7 +246,7 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
                 seat === view.white ? "bg-paper" : "bg-ink",
               )}
             />
-            {seat === view.white ? "Beyaz" : "Siyah"}
+            {seat === view.white ? t.side.w : t.side.b}
           </span>
         }
         trailing={<Captured pieces={taken.pieces} color={taken.color} advantage={taken.advantage} />}
@@ -271,7 +275,7 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
             className="grid aspect-square w-full grid-cols-8 overflow-hidden rounded-md"
             data-testid="chess-board"
             data-orientation={flipped ? "black" : "white"}
-            aria-label="Satranç tahtası"
+            aria-label={t.board}
           >
             <PieceEffects />
             {order.map((index) => {
@@ -282,11 +286,11 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
               const isLast = last.includes(index);
               const label = [
                 name,
-                piece ? pieceLabel(piece) : "boş",
-                selected === index ? "seçili" : "",
-                isTarget ? "hamle yapılabilir" : "",
-                index === previewFrom ? "gönderilmemiş hamlenin başlangıcı" : "",
-                index === previewTo ? "gönderilmemiş hamlenin hedefi" : "",
+                piece ? chessPieceLabel(piece) : t.square.empty,
+                selected === index ? t.square.selected : "",
+                isTarget ? t.square.legal : "",
+                index === previewFrom ? t.square.from : "",
+                index === previewTo ? t.square.to : "",
               ]
                 .filter(Boolean)
                 .join(", ");
@@ -357,14 +361,14 @@ function ChessTable(props: BoardProps & { view: SatrancPublicView }) {
               preview ? (
                 <>
                   <Button data-testid="move-submit" disabled={pending} onClick={submitPreview}>
-                    Gönder
+                    {t.submit}
                   </Button>
                   <Button variant="secondary" data-testid="move-cancel" onClick={cancelPreview}>
-                    Vazgeç
+                    {t.cancel}
                   </Button>
                 </>
               ) : view.check && live ? (
-                <span className="rounded-md bg-check px-2 py-0.5 text-sm font-semibold text-paper">Şah!</span>
+                <span className="rounded-md bg-check px-2 py-0.5 text-sm font-semibold text-paper">{t.check}</span>
               ) : null
             }
           />
@@ -431,6 +435,7 @@ function Coordinates({ index, flipped, dark }: { index: number; flipped: boolean
 }
 
 function MoveList({ view }: { view: SatrancPublicView }) {
+  const t = useT().chess;
   const rows: { no: number; white?: string; black?: string }[] = [];
   // History may start with Black only in imported positions; live games always start with White.
   view.history.forEach((entry, i) => {
@@ -443,9 +448,9 @@ function MoveList({ view }: { view: SatrancPublicView }) {
   const lastSan = view.history.at(-1)?.san;
   const wide = typeof window !== "undefined" && window.matchMedia?.("(min-width: 1280px)").matches === true;
   return (
-    <ScorePanel title="Hamleler" summary={lastSan ? `Son hamle: ${lastSan}` : undefined} defaultOpen={wide}>
+    <ScorePanel title={t.moves} summary={lastSan ? t.lastMove(lastSan) : undefined} defaultOpen={wide}>
       <ol className="max-h-64 overflow-y-auto tabular-nums text-sm" data-testid="move-list">
-        {rows.length === 0 ? <li className="text-muted">Henüz hamle yok.</li> : null}
+        {rows.length === 0 ? <li className="text-muted">{t.noMoves}</li> : null}
         {rows.map((row) => (
           <li
             key={row.no}
@@ -479,6 +484,7 @@ function Controls({
   setConfirm: (c: Confirm) => void;
   onAction: (action: Record<string, unknown>) => void;
 }) {
+  const t = useT().chess;
   const send = (action: Record<string, unknown>) => {
     setConfirm(null);
     onAction(action);
@@ -487,49 +493,47 @@ function Controls({
   // A draw confirmation opened before an offer arrived is no longer valid once one is pending.
   const step: Confirm = confirm === "draw" && offerBy !== null ? null : confirm;
   return (
-    <section className="flex flex-col gap-3" aria-label="Oyun kontrolleri">
+    <section className="flex flex-col gap-3" aria-label={t.controls}>
       {offerBy !== null && offerBy !== mySeat ? (
         <div className="flex flex-col gap-2 rounded-lg bg-surface p-3 ring-2 ring-accent" data-testid="draw-offer">
-          <p className="text-sm text-fg">{nameOf(offerBy)} beraberlik teklif ediyor.</p>
+          <p className="text-sm text-fg">{t.drawOffered(nameOf(offerBy))}</p>
           <div className="flex gap-2">
             <Button disabled={pending} onClick={() => send({ type: "respondDraw", accept: true })}>
-              Kabul et
+              {t.accept}
             </Button>
             <Button variant="secondary" disabled={pending} onClick={() => send({ type: "respondDraw", accept: false })}>
-              Reddet
+              {t.decline}
             </Button>
           </div>
         </div>
       ) : null}
-      {offerBy === mySeat ? <p className="text-sm text-secondary">Beraberlik teklifin yanıt bekliyor.</p> : null}
+      {offerBy === mySeat ? <p className="text-sm text-secondary">{t.drawPending}</p> : null}
 
       {step === null ? (
         <div className="flex flex-wrap gap-2">
           {offerBy === null ? (
             <Button variant="secondary" disabled={pending} onClick={() => setConfirm("draw")}>
-              Beraberlik teklif et
+              {t.offerDraw}
             </Button>
           ) : null}
           <Button variant="danger" disabled={pending} onClick={() => setConfirm("resign")}>
-            Teslim ol
+            {t.resign}
           </Button>
         </div>
       ) : (
         <fieldset className="flex flex-col gap-2 rounded-lg bg-surface p-3" data-testid="confirm">
-          <legend className="sr-only">Onay</legend>
-          <p className="text-sm text-fg">
-            {step === "resign" ? "Teslim olmak istediğine emin misin?" : "Rakibine beraberlik teklif edilsin mi?"}
-          </p>
+          <legend className="sr-only">{t.confirm}</legend>
+          <p className="text-sm text-fg">{step === "resign" ? t.confirmResign : t.confirmDraw}</p>
           <div className="flex gap-2">
             <Button
               variant={step === "resign" ? "danger" : "primary"}
               disabled={pending}
               onClick={() => send(step === "resign" ? { type: "resign" } : { type: "offerDraw" })}
             >
-              {step === "resign" ? "Evet, teslim ol" : "Teklif et"}
+              {step === "resign" ? t.yesResign : t.offer}
             </Button>
             <Button variant="ghost" onClick={() => setConfirm(null)}>
-              Vazgeç
+              {t.cancel}
             </Button>
           </div>
         </fieldset>
@@ -549,6 +553,7 @@ function PromotionDialog({
   onPick: (p: SatrancPromotion) => void;
   onCancel: () => void;
 }) {
+  const t = useT().chess;
   // The shared native <dialog> traps focus and handles Escape; focus goes back to the square the move started from.
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -557,7 +562,7 @@ function PromotionDialog({
     };
   }, []);
   return (
-    <Dialog open onClose={onCancel} title="Piyon hangi taşa terfi etsin?">
+    <Dialog open onClose={onCancel} title={t.promoteTitle}>
       <div data-testid="promotion-dialog" className="flex flex-col gap-3">
         <div className="grid grid-cols-4 gap-2" style={BOARD_VARS}>
           {SATRANC_PROMOTIONS.map((p, i) => {
@@ -568,7 +573,7 @@ function PromotionDialog({
                 type="button"
                 data-autofocus={i === 0 ? "" : undefined}
                 disabled={pending}
-                aria-label={`${promotionLabel(p)} seç`}
+                aria-label={t.promoteTo(chessPromotionLabel(p))}
                 data-testid={`promote-${p}`}
                 onClick={() => onPick(p)}
                 className="aspect-square min-h-16 rounded-lg bg-(--sq-light) p-1.5 hover:bg-accent focus-visible:outline-offset-2"
@@ -579,7 +584,7 @@ function PromotionDialog({
           })}
         </div>
         <Button variant="ghost" onClick={onCancel}>
-          Vazgeç
+          {t.cancel}
         </Button>
       </div>
     </Dialog>
@@ -595,14 +600,15 @@ function ResultBanner({
   view: SatrancPublicView;
   nameOf: (seat: number) => string;
 }) {
+  const t = useT().chess;
   if (!view.result) return null;
   const { winner, reason } = view.result;
   const text =
     winner === null
-      ? `${RESULT_LABELS[reason]}: berabere.`
+      ? t.resultDraw(chessResultLabel(reason))
       : winner === message.seat
-        ? `${RESULT_LABELS[reason]}: kazandın!`
-        : `${RESULT_LABELS[reason]}: ${nameOf(winner)} kazandı.`;
+        ? t.resultWon(chessResultLabel(reason))
+        : t.resultLost(chessResultLabel(reason), nameOf(winner));
   return (
     <p
       role="status"

@@ -1,0 +1,13 @@
+# OPTIONAL override, not used by default. Bounds the nginx access log by size as well:
+#   docker compose -f compose.yaml -f compose.logging.yaml up -d
+#
+# Do not enable it until the Law 5651 question (docs/phase6/LOGGING-AND-BACKUPS.md, question L-8) is answered.
+# If the access log is a record the operator must keep, copy it to its own protected store first (see the
+# "Traffic records" section); size rotation here would silently discard the oldest lines.
+services:
+  nginx:
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "20"

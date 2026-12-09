@@ -22,11 +22,16 @@ model User {
   updatedAt       DateTime  @updatedAt
   username        String?   @unique
   displayUsername String?
+  /// Last meaningful authenticated activity, written at most once a day (docs/phase6/RETENTION-IMPLEMENTATION.md).
+  /// The default makes every account that existed before Phase 6 count as active at migration time.
+  lastActiveAt    DateTime  @default(now())
   sessions        Session[]
   accounts        Account[]
   ownedRooms      Room[]
   membership      RoomMember?
+  legalAcceptances LegalAcceptance[]
 
+  @@index([lastActiveAt])
   @@map("user")
 }
 
@@ -42,6 +47,7 @@ model Session {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
   @@map("session")
 }
 
@@ -100,8 +106,9 @@ model Room {
   gameId         String
   visibility     RoomVisibility
   capacity       Int
-  ownerId        String
-  owner          User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  /// Null only for closed rooms (database check `room_open_has_owner`).
+  ownerId        String?
+  owner          User?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   status         RoomStatus     @default(WAITING)
   config         Json           @default("{}")
   version        Int            @default(0)
@@ -113,6 +120,8 @@ model Room {
   games          GameSession[]
 
   @@index([status, visibility])
+  @@index([status, closedAt])
+  @@index([ownerId])
   @@map("room")
 }
 
@@ -123,7 +132,8 @@ model RoomMember {
   roomId         String    @db.Uuid
   room           Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
   userId         String    @unique
-  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Restrict: a seated account must leave through the room rules before it can be deleted.
+  user           User      @relation(fields: [userId], references: [id], onDelete: Restrict)
   seat           Int
   ready          Boolean   @default(false)
   joinedAt       DateTime  @default(now())
@@ -146,7 +156,8 @@ enum GameStatus {
 model GameSession {
   id        String      @id @default(uuid()) @db.Uuid
   roomId    String      @db.Uuid
-  room      Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  /// Restrict: a room with game history cannot be deleted by accident.
+  room      Room        @relation(fields: [roomId], references: [id], onDelete: Restrict)
   gameId    String
   status    GameStatus  @default(ACTIVE)
   /// Monotonic state version; equals the number of accepted actions.
@@ -163,6 +174,8 @@ model GameSession {
   events    GameEvent[]
 
   @@index([roomId, status])
+  @@index([status, endedAt])
+  @@index([players(ops: JsonbPathOps)], type: Gin)
   @@map("game_session")
 }
 
@@ -181,4 +194,62 @@ model GameEvent {
   @@unique([gameSessionId, version])
   @@unique([gameSessionId, actorUserId, actionId])
   @@map("game_event")
+}
+
+// ---------------------------------------------------------------------------
+// Privacy lifecycle
+// ---------------------------------------------------------------------------
+
+/// One row per deleted account, used to delete it again after a backup restore. Holds a keyed hash of the
+/// old user id and nothing else about the person.
+model AccountDeletion {
+  id         String   @id @default(uuid()) @db.Uuid
+  userIdHmac String   @unique
+  /// Fingerprint of the key that made `userIdHmac`; a different configured key is refused.
+  keyCheck   String
+  deletedAt  DateTime @default(now())
+
+  @@index([deletedAt])
+  @@map("account_deletion")
+}
+
+/// Evidence that an account accepted the Terms of Service: who, which version, when (server clock) and the
+/// self-declaration of being 18 or older. Nothing else is stored: no date of birth, no IP address. Existing
+/// accounts have no row until they accept; rows are never invented for them. Removed with the account.
+model LegalAcceptance {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  termsVersion         String
+  adultDeclared        Boolean
+  /// Notice versions shown at the time. The notices are information; nothing is accepted for them.
+  privacyNoticeVersion String?
+  kvkkNoticeVersion    String?
+  locale               String
+  /// "registration" or "later" (an existing account accepting after the terms took effect).
+  context              String
+  acceptedAt           DateTime @default(now())
+
+  @@unique([userId, termsVersion])
+  @@map("legal_acceptance")
+}
+
+enum LegalHoldSubject {
+  USER
+  ROOM
+  GAME_SESSION
+}
+
+/// Retention never removes data covered by an unreleased hold.
+model LegalHold {
+  id          String           @id @default(uuid()) @db.Uuid
+  subjectType LegalHoldSubject
+  subjectId   String
+  /// Case reference only; no personal details.
+  reference   String
+  createdAt   DateTime         @default(now())
+  releasedAt  DateTime?
+
+  @@index([subjectType, subjectId])
+  @@map("legal_hold")
 }

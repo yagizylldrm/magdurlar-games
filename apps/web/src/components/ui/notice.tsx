@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 import { AlertIcon, ErrorIcon, InfoIcon, SuccessIcon } from "./icons.tsx";
 
@@ -33,14 +34,15 @@ export function Notice({
   );
 }
 
-export function Spinner({ label = "Yükleniyor" }: { label?: string }) {
+export function Spinner({ label }: { label?: string }) {
+  const t = useT();
   return (
     <div role="status" className="flex items-center gap-3 text-secondary">
       <span
         className="size-4 animate-spin rounded-full border-2 border-muted border-t-transparent"
         aria-hidden="true"
       />
-      <span>{label}…</span>
+      <span>{label ?? t.app.loading}…</span>
     </div>
   );
 }

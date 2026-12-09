@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from "react";
 import { useConfirmedEvents, useFx } from "@/components/game/feedback.tsx";
 import { usePresence } from "@/components/game/presence.tsx";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 import { overlayStatus, type StatusLine } from "./status.ts";
 import { TurnIndicator } from "./turn-indicator.tsx";
@@ -44,12 +45,13 @@ export function GameStatus({
   headline?: string;
   className?: string;
 }) {
+  const t = useT().room.status;
   const turnFx = useFx("turn");
   const overlay =
     line.kind === "offline" || line.kind === "peerOffline"
       ? line.text
       : line.kind === "completed"
-        ? "Turun tamamlandı."
+        ? t.turnCompletedShort
         : null;
   const detail = headline === undefined ? line.detail : overlay;
   return (

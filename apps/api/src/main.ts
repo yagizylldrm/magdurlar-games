@@ -1,6 +1,6 @@
 import { createPrismaClient } from "@magdurlar/database";
 import { createAppServer } from "./app.ts";
-import { deprecatedEnvWarnings, loadEnv } from "./env.ts";
+import { deprecatedEnvWarnings, legalLaunchWarnings, loadEnv } from "./env.ts";
 import { createRedis } from "./infra/redis.ts";
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -12,6 +12,7 @@ await redis.connect();
 
 const server = await createAppServer({ env, prisma, redis });
 for (const warning of deprecatedEnvWarnings()) server.app.log.warn(warning);
+for (const warning of legalLaunchWarnings(env)) server.app.log.warn(warning);
 
 let stopping = false;
 async function shutdown(signal: string): Promise<void> {

@@ -1,3 +1,4 @@
+import { msg } from "../../i18n/index.ts";
 import type { TurnTransition } from "../../lib/game-events.ts";
 
 /**
@@ -35,27 +36,28 @@ export interface StatusEnv {
 }
 
 export function overlayStatus(base: StatusLine, env: StatusEnv): StatusLine {
+  const t = msg().room.status;
   // A completed or aborted game keeps its last position; never repeat that position's instruction.
-  if (!env.live) return base.kind === "finished" ? base : { kind: "finished", text: "Oyun bitti" };
+  if (!env.live) return base.kind === "finished" ? base : { kind: "finished", text: t.over };
   if (!env.connected) {
     return {
       kind: "offline",
-      text: "Bağlantı koptu — yeniden bağlanılıyor",
-      detail: "Bağlantı gelene kadar hamle gönderilemez.",
+      text: t.offline,
+      detail: t.offlineDetail,
     };
   }
-  if (env.sending) return { kind: "sending", text: "Gönderiliyor…", detail: base.text };
+  if (env.sending) return { kind: "sending", text: t.sending, detail: base.text };
   if (base.kind === "confirm") return base;
   const seat = env.activeSeat;
   if (seat !== null && seat !== env.me && !env.online(seat)) {
     return {
       kind: "peerOffline",
-      text: `${env.nameOf(seat)} bağlantısı koptu — dönmesi bekleniyor`,
+      text: t.peerOffline(env.nameOf(seat)),
       detail: base.text,
     };
   }
   if (env.transition === "completed" && base.kind === "opponent") {
-    return { ...base, kind: "completed", text: `Turun tamamlandı — ${base.text}` };
+    return { ...base, kind: "completed", text: t.turnCompleted(base.text) };
   }
   return base;
 }

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "controller": {
+    "legalName": "<LEGAL NAME OF THE CONTROLLER - PLACEHOLDER>",
+    "legalForm": "company",
+    "registrationNumber": "<REGISTRATION OR TAX NUMBER - PLACEHOLDER>",
+    "address": {
+      "lines": ["<STREET AND NUMBER - PLACEHOLDER>"],
+      "postalCode": "<POSTAL CODE>",
+      "city": "<CITY>",
+      "country": "<COUNTRY>"
+    },
+    "representative": { "name": "<REPRESENTATIVE NAME - PLACEHOLDER>", "role": "<ROLE>" }
+  },
+  "jointControllers": [],
+  "jointArrangement": {
+    "tr": "<Ortak veri sorumlularının düzenlemesinin özeti - PLACEHOLDER (ortak sorumlu yoksa bu alanı silin)>",
+    "en": "<Summary of the joint controllers' arrangement - PLACEHOLDER (delete this field if there are none)>"
+  },
+  "transferSafeguards": {
+    "tr": "<Hukuk danışmanının onayladığı yurt dışı aktarım mekanizması - PLACEHOLDER>",
+    "en": "<International transfer mechanism approved by counsel - PLACEHOLDER>"
+  },
+  "verbis": { "status": "pending_counsel" },
+  "counselReview": { "reviewedOn": "2000-01-01", "reference": "<COUNSEL REVIEW REFERENCE - PLACEHOLDER>" }
+}

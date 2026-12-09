@@ -14,6 +14,7 @@ import type { Env } from "../env.ts";
 import { DomainError } from "../errors.ts";
 import type { KeyedQueue } from "../infra/keyed-queue.ts";
 import type { TokenBuckets } from "../infra/token-bucket.ts";
+import type { LegalService } from "../legal/service.ts";
 import type { EventBinder } from "../realtime/events.ts";
 import { type AppSocket, type Realtime, userChannel } from "../realtime/server.ts";
 import type { PresencePolicy } from "./presence-policy.ts";
@@ -24,6 +25,7 @@ export const LOBBY_CHANNEL = "lobby";
 
 export interface LobbyGatewayDeps {
   env: Env;
+  legal: LegalService;
   log: FastifyBaseLogger;
   realtime: Realtime;
   sessions: SessionResolver;
@@ -77,6 +79,16 @@ export class LobbyGateway {
         .then((rooms) => this.deps.realtime.io.to(LOBBY_CHANNEL).emit("lobby:rooms", rooms))
         .catch((error: unknown) => this.deps.log.error({ err: error }, "lobby broadcast failed"));
     }, 200);
+  }
+
+  /** Run work in order with this user's room and presence changes. */
+  serialForUser<T>(userId: string, task: () => Promise<T>): Promise<T> {
+    return this.deps.presenceQueue.run(userId, task);
+  }
+
+  /** Tell the room and the user's tabs about a departure made outside a socket event. */
+  announceDeparture(userId: string, result: LeaveResult): Promise<void> {
+    return this.afterLeave(userId, result, "left");
   }
 
   async onProfileUpdated(userId: string): Promise<void> {
@@ -137,11 +149,13 @@ export class LobbyGateway {
   }
 
   private onConnection(socket: AppSocket): void {
-    const { bind, rooms, presenceQueue, realtime } = this.deps;
+    const { bind, rooms, presenceQueue, realtime, legal } = this.deps;
     const userId = socket.data.userId;
 
     bind(socket, "room:create", CreateRoomSchema, (input) =>
       this.serial(socket, async () => {
+        // Only new tables are gated: moves in a running game, leaving, and every privacy control stay available.
+        await legal.assertAccepted(userId);
         const created = await rooms.create(userId, input);
         this.joinChannel(userId, created.id);
         await this.reconcilePresence(userId);
@@ -152,6 +166,7 @@ export class LobbyGateway {
 
     bind(socket, "room:join", JoinRoomSchema, (input) =>
       this.serial(socket, async () => {
+        await legal.assertAccepted(userId);
         const joined = await rooms.join(userId, input.code);
         this.joinChannel(userId, joined.id);
         await this.reconcilePresence(userId);

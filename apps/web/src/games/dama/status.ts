@@ -1,4 +1,5 @@
 import type { DamaSpectatorView } from "@magdurlar/shared/games/dama";
+import { msg } from "@/i18n/index.ts";
 import type { StatusLine } from "../common/status.ts";
 
 export function damaStatus(
@@ -7,31 +8,32 @@ export function damaStatus(
   nameOf: (seat: number) => string,
   local: { preview: string | null; steps: number; confirmDraw: boolean; captured?: boolean },
 ): StatusLine {
-  if (view.result) return { kind: "finished", text: "Oyun bitti" };
-  if (local.confirmDraw) return { kind: "confirm", text: "Beraberlik teklifi gönderilsin mi?" };
+  const t = msg().dama.status;
+  if (view.result) return { kind: "finished", text: t.over };
+  if (local.confirmDraw) return { kind: "confirm", text: t.confirmDraw };
   if (me !== null && view.drawOffer !== null && view.drawOffer !== me) {
-    return { kind: "mine", text: "Beraberlik teklifine yanıt ver", detail: `${nameOf(view.drawOffer)} teklif etti.` };
+    return { kind: "mine", text: t.answerDraw, detail: t.offeredBy(nameOf(view.drawOffer)) };
   }
   const taken = view.lastMove?.captured.length ?? 0;
-  const lastTaken = local.captured && taken > 0 ? `${nameOf(1 - view.turn)} ${taken} taş aldı.` : null;
+  const lastTaken = local.captured && taken > 0 ? t.took(nameOf(1 - view.turn), taken) : null;
   if (me !== view.turn) {
     return {
       kind: "opponent",
-      text: view.drawOffer === me && me !== null ? "Beraberlik teklifin yanıt bekliyor" : "Rakibin hamlesi bekleniyor",
+      text: view.drawOffer === me && me !== null ? t.drawWaiting : t.opponentMove,
       detail: lastTaken,
     };
   }
-  if (local.preview) return { kind: "confirm", text: `Hamle hazır: ${local.preview} — Gönder ya da Vazgeç` };
+  if (local.preview) return { kind: "confirm", text: t.ready(local.preview) };
   const must = view.legalMoves[0]?.captures ?? 0;
   if (local.steps > 1) {
-    return { kind: "mine", text: "Almaya devam et — sonraki kareyi seç", detail: `${local.steps - 1}/${must} taş.` };
+    return { kind: "mine", text: t.continueCapture, detail: t.progress(local.steps - 1, must) };
   }
   if (must > 0) {
     return {
       kind: "mine",
-      text: "Sıra sende — Taş almak zorunlu",
-      detail: `En çok taş alan hamle zorunlu: ${must} taş.`,
+      text: t.mustCapture,
+      detail: t.mustMost(must),
     };
   }
-  return { kind: "mine", text: "Sıra sende — Hamleni yap", detail: lastTaken };
+  return { kind: "mine", text: t.mine, detail: lastTaken };
 }

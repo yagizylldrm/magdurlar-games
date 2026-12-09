@@ -52,9 +52,15 @@ test("lobby dialogs: focus lands in the form, Escape closes and returns focus, b
   const dialog = page.getByRole("dialog", { name: "Masa kur" });
   await expect(dialog).toBeVisible();
   await expect(page.getByLabel("Oyun")).toBeFocused();
-  // Tab stays inside the modal.
-  for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
-  expect(await page.evaluate(() => document.activeElement?.closest("dialog") !== null)).toBe(true);
+  // Tab never reaches the page behind the modal. After the last control the browser may hand focus to its own
+  // interface (the document body) for one press before the cycle returns, so that moment is not a leak.
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    const behind = await page.evaluate(
+      () => document.activeElement !== document.body && document.activeElement?.closest("dialog") === null,
+    );
+    expect(behind, `Tab press ${i + 1} left the dialog for the page behind it`).toBe(false);
+  }
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(create).toBeFocused();

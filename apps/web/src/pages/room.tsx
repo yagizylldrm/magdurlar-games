@@ -28,12 +28,13 @@ import { Notice, Spinner } from "@/components/ui/notice.tsx";
 import { boardFor } from "@/games/boards.ts";
 import { BoardBoundary } from "@/games/common/board-boundary.tsx";
 import type { BoardProps } from "@/games/common/types.ts";
+import { useT } from "@/i18n/index.ts";
 import { useMe } from "@/lib/auth.ts";
 import { cn } from "@/lib/cn.ts";
 import { describeError, errorCode } from "@/lib/errors.ts";
 import { isFixtureView } from "@/lib/fixture-view.ts";
 import { canAct, isEarlyPush, isSettled, markSynced, newerGame, tableMode } from "@/lib/game-session.ts";
-import { findGame, playerRange, useGames } from "@/lib/games.ts";
+import { findGame, gameName, playerRange, useGames } from "@/lib/games.ts";
 import { usePageTitle } from "@/lib/page-title.ts";
 import { isOlderSnapshot } from "@/lib/room-snapshot.ts";
 import { emitAck, useSocket, useSocketEvent } from "@/lib/socket.tsx";
@@ -43,24 +44,15 @@ type Load =
   | { kind: "loading" }
   | { kind: "room"; room: RoomSnapshot }
   | { kind: "elsewhere"; room: RoomSnapshot }
-  | { kind: "lost"; message: string }
-  | { kind: "closed"; message: string }
-  | { kind: "error"; message: string };
+  | { kind: "lost"; reason: LostReason }
+  | { kind: "closed"; reason: ClosedReason }
+  | { kind: "error"; error: unknown };
 
-const CLOSED_TEXT: Record<string, string> = {
-  left: "Masadan ayrıldın.",
-  closed: "Masa kapandı.",
-  expired: "Bağlantın uzun süre koptuğu için masadan çıkarıldın.",
-  removed: "Masadan çıkarıldın.",
-  timeout: "Bağlantı süresi dolduğu için masa kapatıldı.",
-};
-
-const LOST_TEXT = {
-  default: "Bu masadaki koltuğun artık senin değil (masadan ayrıldın ya da bağlantın uzun süre koptu).",
-  left: "Bu masadan başka bir sekmede ya da cihazda ayrıldın.",
-  expired: "Bağlantın uzun süre koptuğu için koltuğun boşaltıldı.",
-  removed: "Masadan çıkarıldın.",
-} as const;
+/** Why the table is gone or the seat lost. Stored as a reason, not as text, so the wording follows the language. */
+type ClosedReason = "left" | "closed" | "expired" | "removed" | "timeout";
+type LostReason = "default" | "left" | "expired" | "removed";
+const isClosedReason = (value: string): value is ClosedReason =>
+  value === "left" || value === "closed" || value === "expired" || value === "removed" || value === "timeout";
 
 /** Keep the newer of two snapshots of the same room (acks and pushes can arrive out of order). */
 function withSnapshot(prev: Load, snapshot: RoomSnapshot): Load {
@@ -69,6 +61,8 @@ function withSnapshot(prev: Load, snapshot: RoomSnapshot): Load {
 }
 
 export function RoomPage() {
+  const m = useT();
+  const t = m.room;
   const params = useParams();
   const code = (params.code ?? "").toUpperCase();
   const validCode = RoomCodeSchema.safeParse(code).success;
@@ -94,7 +88,7 @@ export function RoomPage() {
     setSynced(true);
   }, []);
   const room = load.kind === "room" ? load.room : null;
-  usePageTitle(room ? room.name : "Masa");
+  usePageTitle(room ? room.name : t.table);
 
   useEffect(() => {
     if (load.kind !== "room") return;
@@ -121,15 +115,15 @@ export function RoomPage() {
           // An unanswered question falls back to the lost-seat view below.
           const why = await emitAck(socket, "room:closure", { roomId: held }).catch(() => null);
           if (!active) return;
-          if (why === "timeout") return setLoad({ kind: "closed", message: CLOSED_TEXT.timeout as string });
+          if (why === "timeout") return setLoad({ kind: "closed", reason: "timeout" });
         }
         // A closed table named by that notice stays closed; there is no seat to offer.
         if (hadSeat.current || leftWhileAttaching.current)
-          return setLoad((prev) => (prev.kind === "closed" ? prev : { kind: "lost", message: LOST_TEXT.default }));
+          return setLoad((prev) => (prev.kind === "closed" ? prev : { kind: "lost", reason: "default" }));
         const joined = await emitAck(socket, "room:join", { code });
         if (active) attach(joined);
       } catch (e) {
-        if (active) setLoad({ kind: "error", message: describeError(e) });
+        if (active) setLoad({ kind: "error", error: e });
       }
     })();
     return () => {
@@ -147,9 +141,8 @@ export function RoomPage() {
     setLoad((prev) => {
       if (prev.kind !== "room" || prev.room.id !== roomId) return prev;
       // The room may still be open (left in another tab, grace expired): offer an explicit rejoin.
-      if (reason === "left" || reason === "expired" || reason === "removed")
-        return { kind: "lost", message: LOST_TEXT[reason] };
-      return { kind: "closed", message: CLOSED_TEXT[reason] ?? "Masa kapandı." };
+      if (reason === "left" || reason === "expired" || reason === "removed") return { kind: "lost", reason };
+      return { kind: "closed", reason: isClosedReason(reason) ? reason : "closed" };
     });
   });
 
@@ -158,20 +151,22 @@ export function RoomPage() {
     try {
       attach(await emitAck(socket, "room:join", { code }));
     } catch (e) {
-      setLoad({ kind: "error", message: describeError(e) });
+      setLoad({ kind: "error", error: e });
     } finally {
       setRejoinBusy(false);
     }
   };
 
-  if (!validCode) return <Notice tone="error">Geçersiz oda kodu.</Notice>;
-  if (load.kind === "loading") return <Spinner label="Masaya bağlanılıyor" />;
+  if (!validCode) return <Notice tone="error">{t.invalidCode}</Notice>;
+  if (load.kind === "loading") return <Spinner label={t.connecting} />;
   if (load.kind === "error" || load.kind === "closed") {
     return (
       <div className="flex max-w-lg flex-col gap-4">
-        <Notice tone={load.kind === "error" ? "error" : "info"}>{load.message}</Notice>
+        <Notice tone={load.kind === "error" ? "error" : "info"}>
+          {load.kind === "error" ? describeError(load.error) : t.closed[load.reason]}
+        </Notice>
         <Link to="/lobi" className="text-accent underline underline-offset-4">
-          Lobiye dön
+          {t.backToLobby}
         </Link>
       </div>
     );
@@ -179,13 +174,13 @@ export function RoomPage() {
   if (load.kind === "lost") {
     return (
       <div className="flex max-w-lg flex-col gap-4">
-        <Notice>{load.message}</Notice>
+        <Notice>{t.lost[load.reason]}</Notice>
         <div className="flex flex-wrap gap-3">
           <Button onClick={rejoin} busy={rejoinBusy} disabled={status !== "connected"}>
-            Tekrar otur
+            {t.sitAgain}
           </Button>
           <Link to="/lobi" className="inline-flex h-10 items-center text-accent underline underline-offset-4">
-            Lobiye dön
+            {t.backToLobby}
           </Link>
         </div>
       </div>
@@ -195,11 +190,12 @@ export function RoomPage() {
     return (
       <div className="flex max-w-lg flex-col gap-4">
         <Notice>
-          Zaten <strong className="text-fg">{load.room.name}</strong> masasındasın. Bu masaya oturmak için önce oradan
-          ayrılmalısın.
+          {t.alreadyBefore}
+          <strong className="text-fg">{load.room.name}</strong>
+          {t.alreadyAfter}
         </Notice>
         <Link to={`/oda/${load.room.code}`} className="text-accent underline underline-offset-4">
-          Kendi masana dön
+          {t.backToOwn}
         </Link>
       </div>
     );
@@ -208,6 +204,8 @@ export function RoomPage() {
 }
 
 function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
+  const m = useT();
+  const t = m.room;
   const me = useMe();
   const games = useGames();
   const game = findGame(games.data, room.gameId);
@@ -229,7 +227,7 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
   };
   const nameOf = (seat: number) => {
     const userId = message?.players.find((p) => p.seat === seat)?.userId;
-    return room.members.find((m) => m.userId === userId)?.displayName ?? "Ayrılan oyuncu";
+    return room.members.find((m) => m.userId === userId)?.displayName ?? t.seat.leftPlayer;
   };
 
   return (
@@ -252,7 +250,7 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
               <PresenceProvider online={onlineOf}>
                 <section aria-labelledby="oyun-masasi" data-testid="game-table" data-mode={mode}>
                   <h2 id="oyun-masasi" className="sr-only">
-                    {game?.name ?? "Oyun"}
+                    {game ? gameName(m, game) : t.game}
                   </h2>
                   <GameBoard
                     message={message}
@@ -273,7 +271,7 @@ function RoomView({ room, live }: { room: RoomSnapshot; live: boolean }) {
             aside={boardFor(message.gameId) ? undefined : <PlayerStrip room={room} myId={myId} />}
           />
         ) : (
-          <WaitingTable room={room} game={game} myId={myId} heading="Masa" />
+          <WaitingTable room={room} game={game} myId={myId} heading={t.table} />
         )}
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
           {showResult ? null : <Controls room={room} game={game} self={self} isOwner={isOwner} live={live} />}
@@ -289,11 +287,12 @@ const FixtureTable = lazy(async () => ({ default: (await import("@/components/fi
 
 /** The board for the session's game (lazy chunk), or the test-only fixture table. */
 function GameBoard(props: BoardProps) {
+  const t = useT().room;
   const Board = boardFor(props.message.gameId);
   if (Board) {
     return (
       <BoardBoundary key={props.message.gameId}>
-        <Suspense fallback={<Spinner label="Masa hazırlanıyor" />}>
+        <Suspense fallback={<Spinner label={t.preparing} />}>
           <Board {...props} />
         </Suspense>
       </BoardBoundary>
@@ -301,20 +300,21 @@ function GameBoard(props: BoardProps) {
   }
   if (isFixtureView(props.message.view)) {
     return (
-      <Suspense fallback={<Spinner label="Masa hazırlanıyor" />}>
+      <Suspense fallback={<Spinner label={t.preparing} />}>
         <FixtureTable {...props} view={props.message.view} />
       </Suspense>
     );
   }
-  return <p className="text-secondary">Bu oyunun masası henüz hazır değil.</p>;
+  return <p className="text-secondary">{t.boardMissing}</p>;
 }
 
 function RoomHeader({ room, game }: { room: RoomSnapshot; game: GameListItem | undefined }) {
+  const m = useT();
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="flex min-w-0 flex-col gap-0.5">
         <p className="truncate text-sm text-muted">
-          {game?.name ?? room.gameId} · {room.visibility === "PUBLIC" ? "Herkese açık" : "Özel"}
+          {game ? gameName(m, game) : room.gameId} · {m.room.visibility[room.visibility]}
         </p>
         <h1 className="truncate text-2xl sm:text-3xl" title={room.name}>
           {room.name}
@@ -338,9 +338,10 @@ function Controls({
   isOwner: boolean;
   live: boolean;
 }) {
+  const t = useT().room.controls;
   const { socket } = useSocket();
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"ready" | "start" | "leave" | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
@@ -350,7 +351,7 @@ function Controls({
     try {
       await task();
     } catch (e) {
-      setError(describeError(e));
+      setError(e);
       setConfirmLeave(false);
     } finally {
       setBusy(null);
@@ -361,11 +362,11 @@ function Controls({
   const allReady = room.members.every((m) => m.ready);
   const enough = game ? room.members.length >= game.minPlayers : false;
   const startBlocker = !game?.available
-    ? "Bu oyun henüz oynanabilir değil."
+    ? t.notPlayable
     : !enough
-      ? `En az ${game.minPlayers} oyuncu gerekiyor.`
+      ? t.needPlayers(game.minPlayers)
       : !allReady
-        ? "Herkesin hazır olması bekleniyor."
+        ? t.waitReady
         : null;
   // `teams` is optional at runtime: a snapshot from a pre-Phase-4 API (rollback) has none.
   const partner =
@@ -377,7 +378,7 @@ function Controls({
     <div className="flex flex-col gap-3">
       {partner ? (
         <p className="text-center text-sm text-secondary">
-          Ortağın: <strong className="text-fg">{partner.displayName}</strong>
+          {t.partner} <strong className="text-fg">{partner.displayName}</strong>
         </p>
       ) : null}
       <div className="flex flex-wrap items-center justify-center gap-3">
@@ -392,7 +393,7 @@ function Controls({
               run("ready", () => emitAck(socket, "room:setReady", { ready: !self.ready, roomId: room.id }))
             }
           >
-            {self.ready ? "Hazır değilim" : "Hazırım"}
+            {self.ready ? t.notReady : t.ready}
           </Button>
         ) : null}
         {waiting && isOwner ? (
@@ -402,26 +403,26 @@ function Controls({
             disabled={startBlocker !== null || !live}
             onClick={() => run("start", () => emitAck(socket, "room:start", { roomId: room.id }))}
           >
-            Oyunu başlat
+            {t.start}
           </Button>
         ) : null}
         <Button variant="ghost" size="lg" onClick={() => setConfirmLeave(true)}>
           <LogOut aria-hidden="true" />
-          Masadan ayrıl
+          {t.leave}
         </Button>
       </div>
       {waiting && isOwner && startBlocker ? <p className="text-center text-sm text-muted">{startBlocker}</p> : null}
-      {waiting && !isOwner ? <p className="text-center text-sm text-muted">Oyunu oda sahibi başlatır.</p> : null}
-      {error ? <Notice tone="error">{error}</Notice> : null}
+      {waiting && !isOwner ? <p className="text-center text-sm text-muted">{t.ownerStarts}</p> : null}
+      {error ? <Notice tone="error">{describeError(error)}</Notice> : null}
       <Dialog
         open={confirmLeave}
         onClose={() => setConfirmLeave(false)}
-        title="Masadan ayrılmak istiyor musun?"
-        description={waiting ? undefined : "Ayrılırsan oyun herkes için sona erer."}
+        title={t.leaveTitle}
+        description={waiting ? undefined : t.leaveInGame}
       >
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirmLeave(false)}>
-            Vazgeç
+            {t.cancel}
           </Button>
           <Button
             variant="danger"
@@ -434,7 +435,7 @@ function Controls({
               })
             }
           >
-            Evet, ayrıl
+            {t.confirmLeave}
           </Button>
         </div>
       </Dialog>
@@ -447,10 +448,12 @@ function Controls({
  * are submitted, so a stale tab cannot revert changes made elsewhere.
  */
 function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem | undefined; live: boolean }) {
+  const m = useT();
+  const t = m.room.settings;
   const { socket } = useSocket();
   const ids = { capacity: useId() };
   const [draft, setDraft] = useState<{ name?: string; visibility?: RoomVisibility; capacity?: number }>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -489,7 +492,7 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
       setDraft({});
       setSaved(true);
     } catch (e) {
-      setError(describeError(e));
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -505,14 +508,14 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
           onClick={() => setOpen((v) => !v)}
           className="flex min-h-12 w-full items-center justify-between rounded-lg px-5 py-3 text-left"
         >
-          Masa ayarları
+          {t.title}
           <ChevronIcon className={cn("size-5 text-muted transition-transform", open && "rotate-180")} />
         </button>
       </h2>
       {open ? (
         <form id="masa-ayarlari-form" onSubmit={submit} className="flex flex-col gap-4 px-5 pb-5" noValidate>
           <Field
-            label="Masa adı"
+            label={t.name}
             name="roomName"
             maxLength={32}
             value={name}
@@ -521,12 +524,12 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
           <Checkbox
             checked={visibility === "PUBLIC"}
             onChange={(e) => edit("visibility", e.target.checked ? "PUBLIC" : "PRIVATE")}
-            label="Lobide herkese açık listele"
+            label={t.listPublic}
           />
           {maxCapacity > minCapacity ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={ids.capacity} className="text-sm font-medium">
-                Oyuncu sayısı
+                {t.capacity}
               </label>
               <select
                 id={ids.capacity}
@@ -541,18 +544,18 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
                   .filter((n) => n >= minCapacity)
                   .map((n) => (
                     <option key={n} value={n}>
-                      {n} oyuncu
+                      {t.option(n)}
                     </option>
                   ))}
               </select>
             </div>
           ) : game ? (
-            <p className="text-sm text-muted">{playerRange(game.minPlayers, game.maxPlayers)}</p>
+            <p className="text-sm text-muted">{playerRange(m, game.minPlayers, game.maxPlayers)}</p>
           ) : null}
-          {error ? <Notice tone="error">{error}</Notice> : null}
-          {saved ? <Notice tone="success">Ayarlar kaydedildi.</Notice> : null}
+          {error ? <Notice tone="error">{describeError(error)}</Notice> : null}
+          {saved ? <Notice tone="success">{t.saved}</Notice> : null}
           <Button type="submit" variant="secondary" busy={busy} disabled={!live}>
-            Kaydet
+            {t.save}
           </Button>
         </form>
       ) : null}
@@ -562,6 +565,7 @@ function Settings({ room, game, live }: { room: RoomSnapshot; game: GameListItem
 
 /** Polite screen-reader announcements for seat changes (joins, leaves, readiness, presence). */
 function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string {
+  const t = useT().room.announce;
   const previous = useRef<RoomSnapshot | null>(null);
   const [text, setText] = useState("");
   useEffect(() => {
@@ -572,21 +576,25 @@ function useAnnouncements(room: RoomSnapshot, myId: string | undefined): string 
     const messages: string[] = [];
     for (const m of room.members) {
       const prev = old.get(m.userId);
-      if (!prev) messages.push(`${m.displayName} masaya oturdu.`);
+      if (!prev) messages.push(t.joined(m.displayName));
       else {
         if (prev.ready !== m.ready && m.userId !== myId) {
-          messages.push(`${m.displayName} ${m.ready ? "hazır" : "hazır değil"}.`);
+          messages.push(m.ready ? t.ready(m.displayName) : t.notReady(m.displayName));
         }
-        if (prev.online !== m.online)
-          messages.push(`${m.displayName} ${m.online ? "geri döndü" : "bağlantısı koptu"}.`);
+        if (prev.online !== m.online) messages.push(m.online ? t.back(m.displayName) : t.dropped(m.displayName));
       }
       old.delete(m.userId);
     }
-    for (const gone of old.values()) messages.push(`${gone.displayName} masadan ayrıldı.`);
-    if (before.status !== room.status)
-      messages.push(room.status === "IN_GAME" ? "Oyun başladı." : "Masa bekleme durumunda.");
+    for (const gone of old.values()) messages.push(t.left(gone.displayName));
+    if (before.status !== room.status) messages.push(room.status === "IN_GAME" ? t.started : t.waiting);
     if (messages.length > 0) setText(messages.join(" "));
-  }, [room, myId]);
+  }, [room, myId, t]);
+  // Spoken once, then dropped: names must not linger in the page after someone has left.
+  useEffect(() => {
+    if (!text) return;
+    const timer = setTimeout(() => setText(""), 5_000);
+    return () => clearTimeout(timer);
+  }, [text]);
   return text;
 }
 
@@ -614,7 +622,13 @@ function useGame(room: RoomSnapshot, live: boolean) {
   const sync = useCallback(async () => {
     try {
       const latest = await emitAck(socket, "game:sync", {});
-      if (latest) setMessage((prev) => newerGame(prev, markSynced(latest), activeSession.current));
+      if (latest) {
+        // A push held back while this reply was in flight may be the newer of the two (a renamed participant).
+        const held = early.current?.gameSessionId === latest.gameSessionId ? early.current : null;
+        const synced = markSynced(latest);
+        const next = held ? newerGame(synced, held, activeSession.current) : synced;
+        setMessage((prev) => newerGame(prev, next, activeSession.current));
+      }
       return true;
     } catch {
       // Keep the last known state; the next broadcast, retry or reconnect refreshes it.
@@ -658,7 +672,9 @@ function useGame(room: RoomSnapshot, live: boolean) {
 
   useSocketEvent("game:state", (next) => {
     if (isEarlyPush(shown.current, activeSession.current)) {
-      early.current = next;
+      // Keep the newer of two held pushes: a delayed older one must not replace a refreshed one.
+      const held = early.current;
+      early.current = held?.gameSessionId === next.gameSessionId ? newerGame(held, next, null) : next;
       return;
     }
     setMessage((prev) => newerGame(prev, next, activeSession.current));

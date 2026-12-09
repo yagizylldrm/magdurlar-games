@@ -93,3 +93,7 @@ Accepted by the product owner: cleanup may lag the deadline by up to one sweep (
 ## D18 — Unsent choices live in the browser (2026-12-07)
 
 Move confirmation (Satranç, Dama), Batak bid/pass/trump selection and the Okey rack undo are local presentation state: nothing is sent until the confirm button, and the server still validates every action. Move and auction choices are dropped on a new version, session or connection change. The Okey arrangement survives other players' turns; its history holds only tile order and unsent groups (at most 20 entries) per session and hand, and is pruned as soon as a tile leaves, so nothing committed can be undone. Boards stay disabled until the projection includes the last accepted action and, after a reconnect, until the game has been re-read. "Confirm moves" is a device preference, off by default. All boards share one status component with one live region. No protocol or server change.
+
+## D19 — Registration closed until the compliance release (2026-12-08); supersedes D16 for production
+
+The default is `closed`, a leftover `invite` means closed, and production ignores `open` unless `COMPLIANCE_LAUNCH_APPROVED=true`. Development and test stacks follow `REGISTRATION_MODE` directly, so local use needs `REGISTRATION_MODE=open`. See `phase6/REGISTRATION-FREEZE.md`.

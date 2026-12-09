@@ -1,0 +1,8 @@
+# Adds the operator configuration file to the API container (docs/phase6/LEGAL-CONFIGURATION.md):
+#   LEGAL_CONFIG_HOST_PATH=/srv/magdurlar/legal-config.json LEGAL_CONFIG_FILE=/run/legal/operator.json \
+#     docker compose -f compose.yaml -f compose.legal.yaml up -d
+# The file holds the controller's public details; keep real values out of the repository.
+services:
+  api:
+    volumes:
+      - ${LEGAL_CONFIG_HOST_PATH:?set LEGAL_CONFIG_HOST_PATH}:/run/legal/operator.json:ro

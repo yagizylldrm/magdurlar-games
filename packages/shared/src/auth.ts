@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LegalDeclarationShape, type PresentedVersions } from "./legal.ts";
 
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 20;
@@ -61,6 +62,7 @@ export const RegisterSchema = z.strictObject({
   username: UsernameSchema,
   displayName: DisplayNameSchema,
   password: PasswordSchema,
+  ...LegalDeclarationShape,
 });
 export type RegisterInput = z.input<typeof RegisterSchema>;
 
@@ -92,4 +94,6 @@ export interface MeResponse {
 
 export interface PublicConfig {
   registrationMode: RegistrationMode;
+  /** The document versions the registration form presents; they are sent back and checked. */
+  legal: PresentedVersions;
 }

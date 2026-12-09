@@ -27,9 +27,17 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const mounted = useRef(false);
 
   useEffect(() => {
-    const onConnect = () => setStatus("connected");
+    mounted.current = true;
+    // Per effect run: a retry scheduled by an earlier run must not act for a later one (or after cleanup).
+    let active = true;
+    let retried = false;
+    const onConnect = () => {
+      retried = false;
+      setStatus("connected");
+    };
     const onDisconnect = (reason: Socket.DisconnectReason) => {
       if (reason === "io client disconnect") return;
       if (reason === "io server disconnect") {
@@ -45,7 +53,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       if (error.message === "UNAUTHENTICATED") {
         socket.disconnect();
         setStatus("offline");
-        void queryClient.invalidateQueries({ queryKey: ME_KEY });
+        void queryClient.invalidateQueries({ queryKey: ME_KEY }).then(() => {
+          // A password change swaps the cookie: the refusal may be for the old one. Try once more.
+          if (!active || retried || !queryClient.getQueryData(ME_KEY)) return;
+          retried = true;
+          socket.connect();
+        });
       }
     };
     const onSessionEnded = ({ reason }: { reason: "signed_out" | "expired" }) => {
@@ -60,6 +73,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket.on("session:ended", onSessionEnded);
     socket.connect();
     return () => {
+      active = false;
+      mounted.current = false;
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
       socket.off("connect_error", onConnectError);
@@ -72,6 +87,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket,
     status,
     reconnect: () => {
+      // A late request callback must not reopen the connection after the signed-in area is gone.
+      if (!mounted.current) return;
       setStatus("connecting");
       socket.connect();
     },
@@ -94,7 +111,7 @@ export function emitAck<E extends ClientEvent>(
 ): Promise<AckOf<E>> {
   if (!socket.connected) {
     // Socket.IO would buffer the command and flush it after reconnecting, before the UI has resynced.
-    return Promise.reject(new AppError("INTERNAL", "Sunucuya bağlı değilsiniz. Bağlantı kurulunca tekrar deneyin."));
+    return Promise.reject(AppError.local("not_connected"));
   }
   return new Promise((resolve, reject) => {
     // socket.io's timeout() typing does not compose with generic event maps; the shape is fixed by ClientToServerEvents.
@@ -104,7 +121,7 @@ export function emitAck<E extends ClientEvent>(
     const buffered = socket.sendBuffer.length;
     emitter.emit(event, payload, (error, response) => {
       if (error) {
-        reject(new AppError("INTERNAL", "Sunucu yanıt vermedi. Bağlantınızı kontrol edin."));
+        reject(AppError.local("no_answer"));
       } else if (response.ok) {
         resolve(response.data);
       } else {
@@ -115,7 +132,7 @@ export function emitAck<E extends ClientEvent>(
     // flushed after a reconnect, before the UI resyncs. Drop it and fail now instead.
     if (socket.sendBuffer.length > buffered) {
       socket.sendBuffer.splice(buffered);
-      reject(new AppError("INTERNAL", "Sunucuya bağlı değilsiniz. Bağlantı kurulunca tekrar deneyin."));
+      reject(AppError.local("not_connected"));
     }
   });
 }

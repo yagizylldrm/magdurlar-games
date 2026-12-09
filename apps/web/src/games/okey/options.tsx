@@ -1,6 +1,7 @@
 import { OKEY_STARTING_POINTS, OKEY101_HANDS } from "@magdurlar/shared/games/okey";
 import { useId } from "react";
 import { Checkbox, selectClass } from "@/components/ui/field.tsx";
+import { useT } from "@/i18n/index.ts";
 import type { OptionsProps } from "../common/types.ts";
 
 const DEFAULT_STARTING_POINTS = 20;
@@ -12,13 +13,14 @@ function pick<T extends number>(allowed: readonly T[], value: unknown, fallback:
 
 /** Okey: starting points. 101 Okey: pairs mode and number of hands. Emits only those keys. */
 export default function OkeyOptions({ gameId, value, onChange, disabled }: OptionsProps) {
+  const t = useT().okey.options;
   const id = useId();
   if (gameId === "okey") {
     const startingPoints = pick(OKEY_STARTING_POINTS, value.startingPoints, DEFAULT_STARTING_POINTS);
     return (
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-points`} className="text-sm font-medium text-fg">
-          Başlangıç puanı
+          {t.startingPoints}
         </label>
         <select
           id={`${id}-points`}
@@ -29,7 +31,7 @@ export default function OkeyOptions({ gameId, value, onChange, disabled }: Optio
         >
           {OKEY_STARTING_POINTS.map((n) => (
             <option key={n} value={n}>
-              {n} puan
+              {t.pointsOption(n)}
             </option>
           ))}
         </select>
@@ -45,11 +47,11 @@ export default function OkeyOptions({ gameId, value, onChange, disabled }: Optio
           checked={pairs}
           disabled={disabled}
           onChange={(e) => onChange({ pairs: e.target.checked, hands })}
-          label="Eşli (karşılıklı ortak)"
+          label={t.pairs}
         />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-hands`} className="text-sm font-medium text-fg">
-            El sayısı
+            {t.hands}
           </label>
           <select
             id={`${id}-hands`}
@@ -60,7 +62,7 @@ export default function OkeyOptions({ gameId, value, onChange, disabled }: Optio
           >
             {OKEY101_HANDS.map((n) => (
               <option key={n} value={n}>
-                {n} el
+                {t.handsOption(n)}
               </option>
             ))}
           </select>

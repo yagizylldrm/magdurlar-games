@@ -4,6 +4,7 @@ import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { Server, type Socket } from "socket.io";
 import type { SessionResolver } from "../auth/session.ts";
 import type { Env } from "../env.ts";
+import type { ActivityTracker } from "../privacy/activity.ts";
 import { isAllowedSocketOrigin } from "./origin.ts";
 
 export interface SocketData {
@@ -24,9 +25,12 @@ export interface RealtimeDeps {
   env: Env;
   prisma: PrismaClient;
   sessions: SessionResolver;
+  activity: ActivityTracker;
   log: FastifyBaseLogger;
   /** Session revalidation interval (ms). */
   revalidateIntervalMs?: number;
+  /** False while the API is in maintenance: new connections are refused. */
+  accepting?: () => boolean;
 }
 
 export interface Realtime {
@@ -35,8 +39,14 @@ export interface Realtime {
   onConnection(handler: (socket: AppSocket) => void): void;
   /** Disconnect every socket bound to a session (sign-out, revocation). */
   endSession(sessionId: string, reason: "signed_out" | "expired"): void;
-  /** Re-check the sessions of one user's sockets (after password change). */
-  revalidateUser(userId: string): Promise<void>;
+  /** Re-check the sessions of one user's sockets (after password change), optionally leaving one session alone. */
+  revalidateUser(userId: string, options?: { except?: string }): Promise<void>;
+  /**
+   * A session about to be replaced: until the returned function is called, nothing ends its sockets for the
+   * client (its data and actions are still refused). Called with true, their transport is dropped and the
+   * client reconnects with the new cookie.
+   */
+  beginRotation(sessionId: string): (rotated: boolean) => void;
   /** Re-check all connected sockets' sessions. */
   revalidateAll(): Promise<void>;
   isUserOnline(userId: string): boolean;
@@ -69,7 +79,7 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
     pingInterval: 20_000,
     pingTimeout: 20_000,
     allowRequest: (req, callback) => {
-      callback(null, isAllowedSocketOrigin(req.headers, env.PUBLIC_ORIGIN));
+      callback(null, (deps.accepting?.() ?? true) && isAllowedSocketOrigin(req.headers, env.PUBLIC_ORIGIN));
     },
   });
 
@@ -85,6 +95,7 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
       socket.data.userId = ctx.userId;
       socket.data.sessionId = ctx.sessionId;
       socket.data.sessionExpiresAt = ctx.expiresAt.getTime();
+      void deps.activity.touch(ctx.userId);
       next();
     } catch (error) {
       log.error({ err: error }, "socket auth failed");
@@ -95,9 +106,19 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
   io.on("connection", (socket) => {
     void socket.join([userChannel(socket.data.userId), sessionChannel(socket.data.sessionId)]);
     for (const handler of handlers) handler(socket);
+    // A revocation between the handshake check and joining the session channel would miss this socket.
+    sessions
+      .currentExpiry(socket.data.sessionId)
+      .then((expiresAt) => {
+        if (!expiresAt) endSession(socket.data.sessionId, "expired");
+      })
+      .catch((error: unknown) => log.error({ err: error }, "socket session check failed"));
   });
 
+  const rotating = new Set<string>();
+
   function endSession(sessionId: string, reason: "signed_out" | "expired"): void {
+    if (rotating.has(sessionId)) return;
     const channel = sessionChannel(sessionId);
     io.to(channel).emit("session:ended", { reason });
     io.in(channel).disconnectSockets();
@@ -140,10 +161,26 @@ export function createRealtime(deps: RealtimeDeps): Realtime {
       handlers.push(handler);
     },
     endSession,
-    async revalidateUser(userId) {
+    async revalidateUser(userId, options = {}) {
       const sockets = await io.in(userChannel(userId)).fetchSockets();
       const ids = new Set(sockets.map((s) => s.id));
-      await revalidate([...io.of("/").sockets.values()].filter((s) => ids.has(s.id)));
+      await revalidate(
+        [...io.of("/").sockets.values()].filter((s) => ids.has(s.id) && s.data.sessionId !== options.except),
+      );
+    },
+    beginRotation(sessionId) {
+      rotating.add(sessionId);
+      const finish = (rotated: boolean) => {
+        clearTimeout(timer);
+        if (!rotating.delete(sessionId) || !rotated) return;
+        for (const socket of io.of("/").sockets.values()) {
+          if (socket.data.sessionId === sessionId) socket.conn.close();
+        }
+      };
+      // Whatever happens to the request, the suppression ends.
+      const timer = setTimeout(() => finish(true), 60_000);
+      timer.unref();
+      return finish;
     },
     revalidateAll: () => revalidate(io.of("/").sockets.values()),
     isUserOnline(userId) {

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { SeatPresence, useSeatOnline } from "@/components/game/presence.tsx";
 import { Avatar } from "@/components/ui/avatar.tsx";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 
 /**
@@ -28,6 +29,7 @@ export function PlayerPlate({
   testId?: string;
   className?: string;
 }) {
+  const t = useT().chess;
   const online = useSeatOnline(seat);
   return (
     <div
@@ -45,7 +47,7 @@ export function PlayerPlate({
         <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
           <span className="truncate" title={name}>
             {name}
-            {isSelf ? <span className="font-normal text-muted"> (sen)</span> : null}
+            {isSelf ? <span className="font-normal text-muted"> {t.you}</span> : null}
           </span>
           {isTurn ? (
             <span
@@ -55,7 +57,7 @@ export function PlayerPlate({
               <svg viewBox="0 0 10 10" className="size-2.5" aria-hidden="true">
                 <path d="M2 1 9 5 2 9Z" className="fill-accent" />
               </svg>
-              Sırada
+              {t.turn}
             </span>
           ) : null}
         </span>

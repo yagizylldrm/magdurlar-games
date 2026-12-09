@@ -4,7 +4,6 @@ import {
   type DamaLegalMove,
   type DamaPiece,
   type DamaPlayerView,
-  type DamaResultReason,
   type DamaSpectatorView,
   damaCapturedSquares,
   damaSquare,
@@ -14,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PieceEffects, useConfirmedEvents } from "@/components/game/feedback.tsx";
 import { ProgressMeter, ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { msg, useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 import { usePrefs } from "@/lib/prefs.ts";
 import { ConfirmToggle } from "../common/confirm-toggle.tsx";
@@ -47,20 +47,9 @@ export function isDamaView(view: unknown): view is DamaView {
   );
 }
 
-const COLOR_NAME: Record<DamaColor, string> = { white: "Beyaz", black: "Siyah" };
-
-const REASON_TEXT: Record<DamaResultReason, string> = {
-  noPieces: "rakibinin taşı kalmadı",
-  noMoves: "rakibinin oynayacak hamlesi kalmadı",
-  resign: "rakibi teslim oldu",
-  agreement: "Anlaşmalı beraberlik",
-  kingVsKing: "Birer dama kaldı: beraberlik",
-  quietMoves: "50 hamle boyunca taş alınmadı: beraberlik",
-};
-
 function pieceLabel(piece: DamaPiece | null | undefined): string {
-  if (!piece) return "boş";
-  return `${piece.color === "white" ? "beyaz" : "siyah"} ${piece.king ? "dama" : "taş"}`;
+  const t = msg().dama;
+  return piece ? t.piece(piece.color, piece.king) : t.emptySquare;
 }
 
 function pieceCode(piece: DamaPiece | null | undefined): string {
@@ -88,11 +77,13 @@ function displayOrder(flipped: boolean): number[] {
 
 export default function DamaBoard(props: BoardProps) {
   const view = isDamaView(props.message.view) ? props.message.view : null;
-  if (!view) return <p className="text-secondary">Oyun durumu okunamadı.</p>;
+  const t = useT().dama;
+  if (!view) return <p className="text-secondary">{t.loadFailed}</p>;
   return <DamaTable {...props} view={view} />;
 }
 
 function DamaTable(props: BoardProps & { view: DamaView }) {
+  const t = useT().dama;
   const { message, nameOf, onAction, pending, view, connected = true } = props;
   const { confirmMoves } = usePrefs();
   const [selection, setSelection] = useState<number[]>([]);
@@ -165,7 +156,7 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
 
   const previewText = preview
     ? preview.map(damaSquareName).join(pendingCaptures.size > 0 ? "×" : "–") +
-      (pendingCaptures.size > 0 ? ` (${pendingCaptures.size} taş)` : "")
+      (pendingCaptures.size > 0 ? t.previewCaptures(pendingCaptures.size) : "")
     : null;
   // An incoming offer supersedes an open draw confirmation.
   const askingDraw = confirmDraw && view.drawOffer === null;
@@ -206,12 +197,13 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
         swatch={
           <span className="inline-flex items-center gap-1.5">
             <Disc color={color} className="size-4" />
-            {COLOR_NAME[color]}
+            {t.colors[color]}
           </span>
         }
         detail={
           <span className="tabular-nums">
-            {count(color)} taş{kings(color) > 0 ? ` · ${kings(color)} dama` : ""}
+            {t.pieceCount(count(color))}
+            {kings(color) > 0 ? t.kingCount(kings(color)) : ""}
           </span>
         }
       />
@@ -235,7 +227,7 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
           style={DAMA_VARS}
           disabled={pending}
         >
-          <legend className="sr-only">Dama tahtası</legend>
+          <legend className="sr-only">{t.board}</legend>
           <div
             className="grid aspect-square w-full grid-cols-8 overflow-hidden rounded-md bg-(--dama-board)"
             data-testid="dama-grid"
@@ -251,13 +243,13 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
               const isStart = selection.length === 0 && starts.has(square);
               const willCapture = pendingCaptures.has(square);
               const state = [
-                isSelected ? "seçili" : "",
-                isTarget ? "gidilebilir" : "",
-                isStart ? "oynanabilir" : "",
-                willCapture ? "alınacak" : "",
-                previewRole === "from" ? "gönderilmemiş hamlenin başlangıcı" : "",
-                previewRole === "to" ? "gönderilmemiş hamlenin hedefi" : "",
-                lastCaptured.has(square) ? "son hamlede alındı" : "",
+                isSelected ? t.square.selected : "",
+                isTarget ? t.square.target : "",
+                isStart ? t.square.start : "",
+                willCapture ? t.square.capture : "",
+                previewRole === "from" ? t.square.from : "",
+                previewRole === "to" ? t.square.to : "",
+                lastCaptured.has(square) ? t.square.lastCaptured : "",
               ]
                 .filter(Boolean)
                 .join(", ");
@@ -273,7 +265,7 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
                   data-selected={isSelected ? "true" : undefined}
                   data-captured={lastCaptured.has(square) ? "true" : undefined}
                   data-preview={previewRole ?? undefined}
-                  aria-label={`${name}, ${pieceLabel(piece)}${state ? `, ${state}` : ""}`}
+                  aria-label={t.squareLabel(name, pieceLabel(piece), state)}
                   aria-pressed={isSelected}
                   onClick={() => onSquare(square)}
                   className={cn(
@@ -331,10 +323,10 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
               preview ? (
                 <>
                   <Button data-testid="move-submit" disabled={pending} onClick={submitPreview}>
-                    Gönder
+                    {t.submit}
                   </Button>
                   <Button variant="secondary" data-testid="move-cancel" onClick={cancelPreview}>
-                    Vazgeç
+                    {t.cancel}
                   </Button>
                 </>
               ) : askingDraw ? (
@@ -347,7 +339,7 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
                       onAction({ type: "offerDraw" });
                     }}
                   >
-                    Teklif et
+                    {t.offer}
                   </Button>
                   <Button
                     variant="secondary"
@@ -357,7 +349,7 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
                       setConfirmDraw(false);
                     }}
                   >
-                    Vazgeç
+                    {t.cancel}
                   </Button>
                 </>
               ) : null
@@ -367,8 +359,8 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
         {view.result ? (
           <p className="text-sm text-secondary short-land:col-start-2 short-land:row-start-4" data-testid="dama-status">
             {view.result.winner === null
-              ? REASON_TEXT[view.result.reason]
-              : `Kazanan: ${nameOf(view.result.winner)} (${REASON_TEXT[view.result.reason]})`}
+              ? t.reasons[view.result.reason]
+              : t.winnerLine(nameOf(view.result.winner), t.reasons[view.result.reason])}
           </p>
         ) : null}
       </div>
@@ -378,38 +370,38 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
           <div className="flex flex-wrap items-center gap-2">
             {offerToMe ? (
               <div className="flex w-full flex-col gap-2 rounded-lg bg-surface p-3 ring-2 ring-accent">
-                <span className="text-sm text-fg">{nameOf(view.drawOffer as number)} beraberlik teklif ediyor.</span>
+                <span className="text-sm text-fg">{t.drawOffered(nameOf(view.drawOffer as number))}</span>
                 <div className="flex gap-2">
                   <Button
                     data-testid="dama-accept-draw"
-                    aria-label="Beraberlik teklifini kabul et"
+                    aria-label={t.acceptDrawLabel}
                     disabled={pending}
                     onClick={() => onAction({ type: "respondDraw", accept: true })}
                   >
-                    Kabul et
+                    {t.accept}
                   </Button>
                   <Button
                     variant="secondary"
                     data-testid="dama-decline-draw"
-                    aria-label="Beraberlik teklifini reddet"
+                    aria-label={t.declineDrawLabel}
                     disabled={pending}
                     onClick={() => onAction({ type: "respondDraw", accept: false })}
                   >
-                    Reddet
+                    {t.decline}
                   </Button>
                 </div>
               </div>
             ) : offerFromMe ? (
-              <span className="text-sm text-muted">Beraberlik teklifin yanıt bekliyor.</span>
+              <span className="text-sm text-muted">{t.drawPending}</span>
             ) : (
               <Button
                 variant="secondary"
                 data-testid="dama-offer-draw"
-                aria-label="Beraberlik teklif et"
+                aria-label={t.offerDraw}
                 disabled={pending || view.drawOffer !== null || askingDraw}
                 onClick={() => setConfirmDraw(true)}
               >
-                Beraberlik teklif et
+                {t.offerDraw}
               </Button>
             )}
             {confirmResign ? (
@@ -417,43 +409,41 @@ function DamaTable(props: BoardProps & { view: DamaView }) {
                 <Button
                   variant="danger"
                   data-testid="dama-confirm-resign"
-                  aria-label="Teslim olmayı onayla"
+                  aria-label={t.confirmResignLabel}
                   disabled={pending}
                   onClick={() => {
                     setConfirmResign(false);
                     onAction({ type: "resign" });
                   }}
                 >
-                  Evet, teslim ol
+                  {t.yesResign}
                 </Button>
-                <Button variant="ghost" aria-label="Teslim olmaktan vazgeç" onClick={() => setConfirmResign(false)}>
-                  Vazgeç
+                <Button variant="ghost" aria-label={t.cancelResignLabel} onClick={() => setConfirmResign(false)}>
+                  {t.cancel}
                 </Button>
               </>
             ) : (
               <Button
                 variant="danger"
                 data-testid="dama-resign"
-                aria-label="Teslim ol"
+                aria-label={t.resign}
                 disabled={pending}
                 onClick={() => setConfirmResign(true)}
               >
-                Teslim ol
+                {t.resign}
               </Button>
             )}
           </div>
         ) : null}
         {live && mySeat !== null ? <ConfirmToggle /> : null}
-        <ScorePanel title="Oyun durumu" summary={`Beyaz ${count("white")} · Siyah ${count("black")}`}>
+        <ScorePanel title={t.state} summary={t.summary(count("white"), count("black"))}>
           <div className="flex flex-col gap-3 text-sm">
             <p className="tabular-nums text-secondary">
-              Son hamle: {view.lastMove ? `${view.lastMove.path.map(damaSquareName).join(" → ")}` : "henüz yok"}
-              {lastCaptured.size > 0 ? ` (${lastCaptured.size} taş alındı)` : ""}
+              {t.lastMove} {view.lastMove ? `${view.lastMove.path.map(damaSquareName).join(" → ")}` : t.none}
+              {lastCaptured.size > 0 ? t.lastCaptured(lastCaptured.size) : ""}
             </p>
-            <ProgressMeter label="Sessiz hamle sayacı" value={view.quietPlies} max={100} />
-            <p className="text-xs text-muted">
-              Taş alınmadan ve taş ilerlemeden 100 hamle geçerse oyun berabere biter.
-            </p>
+            <ProgressMeter label={t.quietCounter} value={view.quietPlies} max={100} />
+            <p className="text-xs text-muted">{t.quietRule}</p>
           </div>
         </ScorePanel>
       </div>

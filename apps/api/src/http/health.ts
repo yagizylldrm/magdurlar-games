@@ -6,6 +6,8 @@ interface HealthDeps {
   prisma: PrismaClient;
   redis: Redis;
   isShuttingDown: () => boolean;
+  /** Why the API is refusing traffic (an unreconciled restore), or null. */
+  maintenance: () => string | null;
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -29,6 +31,8 @@ export function registerHealthRoutes(app: FastifyInstance, deps: HealthDeps): vo
     if (deps.isShuttingDown()) {
       return reply.status(503).send({ status: "shutting_down" });
     }
+    const maintenance = deps.maintenance();
+    if (maintenance) return reply.status(503).send({ status: maintenance });
     const [db, redis] = await Promise.allSettled([
       withTimeout(deps.prisma.$queryRaw`SELECT 1`, 2_000),
       withTimeout(deps.redis.ping(), 2_000),

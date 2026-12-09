@@ -1,6 +1,7 @@
 import { PISTI_TARGET_SCORES, type PistiConfigInput, type PistiTargetScore } from "@magdurlar/shared/games/pisti";
 import { useId } from "react";
 import { Checkbox, selectClass } from "@/components/ui/field.tsx";
+import { useT } from "@/i18n/index.ts";
 import type { OptionsProps } from "../common/types.ts";
 
 function isTarget(value: unknown): value is PistiTargetScore {
@@ -9,6 +10,7 @@ function isTarget(value: unknown): value is PistiTargetScore {
 
 /** Pişti room options: target score, and partners for four players. Emits only schema keys. */
 export default function PistiOptions({ capacity, value, onChange, disabled }: OptionsProps) {
+  const t = useT().cards.pisti;
   const id = useId();
   const targetScore = isTarget(value.targetScore) ? value.targetScore : 101;
   const partners = typeof value.partners === "boolean" ? value.partners : true;
@@ -21,10 +23,10 @@ export default function PistiOptions({ capacity, value, onChange, disabled }: Op
 
   return (
     <fieldset className="flex flex-col gap-3" disabled={disabled} data-testid="pisti-options">
-      <legend className="text-sm font-medium text-fg">Pişti ayarları</legend>
+      <legend className="text-sm font-medium text-fg">{t.options}</legend>
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-target`} className="text-sm text-fg">
-          Bitiş puanı
+          {t.target}
         </label>
         <select
           id={`${id}-target`}
@@ -43,13 +45,9 @@ export default function PistiOptions({ capacity, value, onChange, disabled }: Op
         </select>
       </div>
       {capacity === 4 ? (
-        <Checkbox
-          checked={partners}
-          onChange={(e) => emit({ partners: e.target.checked })}
-          label="Eşli oyna (karşılıklı oturanlar ortak)"
-        />
+        <Checkbox checked={partners} onChange={(e) => emit({ partners: e.target.checked })} label={t.partners} />
       ) : (
-        <p className="text-xs text-muted">Pişti 2 veya 4 kişiyle oynanır.</p>
+        <p className="text-xs text-muted">{t.twoOrFour}</p>
       )}
     </fieldset>
   );

@@ -1,10 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { approvedRegistry, fictionalOperator } from "./helpers/legal.ts";
 import {
   connectSocket,
   cookieHeader,
   createUser,
+  emitOk,
   freshIp,
   http,
+  LEGAL_OK,
   resetState,
   startTestServer,
   type TestContext,
@@ -32,7 +38,7 @@ const PASSWORD = "correct-horse-battery";
 describe("registration", () => {
   test("creates the user, sets a hardened session cookie and never leaks email or token", async () => {
     const res = await http<UserBody>(ctx, "POST", "/api/register", {
-      body: { username: "Cagri_1", displayName: "  Çağrı  Öğüt ", password: PASSWORD },
+      body: { username: "Cagri_1", displayName: "  Çağrı  Öğüt ", password: PASSWORD, ...LEGAL_OK },
     });
     expect(res.status).toBe(201);
     expect(res.body.user.username).toBe("cagri_1");
@@ -51,7 +57,7 @@ describe("registration", () => {
   test("rejects duplicate usernames case-insensitively", async () => {
     const existing = await createUser(ctx, "dup");
     const again = await http<ErrorBody>(ctx, "POST", "/api/register", {
-      body: { username: existing.username.toUpperCase(), displayName: "X", password: PASSWORD },
+      body: { username: existing.username.toUpperCase(), displayName: "X", password: PASSWORD, ...LEGAL_OK },
     });
     expect(again.status).toBe(409);
     expect(again.body.error.code).toBe("USERNAME_TAKEN");
@@ -59,8 +65,8 @@ describe("registration", () => {
   });
 
   test.each([
-    [{ username: "ab", displayName: "A", password: PASSWORD }],
-    [{ username: "İsmail", displayName: "A", password: PASSWORD }],
+    [{ username: "ab", displayName: "A", password: PASSWORD, ...LEGAL_OK }],
+    [{ username: "İsmail", displayName: "A", password: PASSWORD, ...LEGAL_OK }],
     [{ username: "valid_name", displayName: "A", password: "short" }],
     [{ username: "valid_name", displayName: "\u{202E}evil", password: PASSWORD }],
     [{ username: "valid_name", displayName: "A", password: PASSWORD, email: "a@b.c" }],
@@ -76,7 +82,7 @@ describe("registration", () => {
   test.each([null, "https://evil.example"])("rejects origin %p", async (origin) => {
     const res = await http<ErrorBody>(ctx, "POST", "/api/register", {
       origin,
-      body: { username: "valid_name", displayName: "A", password: PASSWORD },
+      body: { username: "valid_name", displayName: "A", password: PASSWORD, ...LEGAL_OK },
     });
     expect(res.status).toBe(403);
     expect(await ctx.prisma.user.count()).toBe(0);
@@ -88,7 +94,7 @@ describe("registration", () => {
     for (let i = 0; i < 6; i++) {
       const res = await http(ctx, "POST", "/api/register", {
         ip,
-        body: { username: `burst${i}`, displayName: "B", password: PASSWORD },
+        body: { username: `burst${i}`, displayName: "B", password: PASSWORD, ...LEGAL_OK },
       });
       statuses.push(res.status);
     }
@@ -117,12 +123,18 @@ describe("login and logout", () => {
     expect(wrong.body.error).toEqual(missing.body.error);
   });
 
-  test("locks a username after repeated failures, across IPs", async () => {
+  test("one address is limited at one account, so repeated failures stop there", async () => {
     const user = await createUser(ctx, "lock");
-    for (let i = 0; i < 10; i++) {
-      await http(ctx, "POST", "/api/login", { body: { username: user.username, password: "wrong-password-x" } });
+    const ip = freshIp();
+    for (let i = 0; i < 5; i++) {
+      const res = await http(ctx, "POST", "/api/login", {
+        ip,
+        body: { username: user.username, password: "wrong-password-x" },
+      });
+      expect(res.status).toBe(401);
     }
     const res = await http<ErrorBody>(ctx, "POST", "/api/login", {
+      ip,
       body: { username: user.username, password: PASSWORD },
     });
     expect(res.status).toBe(429);
@@ -216,15 +228,19 @@ describe("session revocation and refresh (review checkpoint 2)", () => {
     await disconnected;
   });
 
-  test("concurrent login attempts cannot exceed the per-username limit", async () => {
+  test("concurrent login attempts from one address cannot exceed the per-account limit", async () => {
     const user = await createUser(ctx, "burst");
+    const ip = freshIp();
     const results = await Promise.all(
-      Array.from({ length: 20 }, () =>
-        http<ErrorBody>(ctx, "POST", "/api/login", { body: { username: user.username, password: "wrong-password-x" } }),
+      Array.from({ length: 10 }, () =>
+        http<ErrorBody>(ctx, "POST", "/api/login", {
+          ip,
+          body: { username: user.username, password: "wrong-password-x" },
+        }),
       ),
     );
-    expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(10);
-    expect(results.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(10);
+    expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(5);
+    expect(results.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(5);
   });
 
   test("an aging session is extended and the refreshed cookie is forwarded", async () => {
@@ -247,7 +263,7 @@ describe("registration policy", () => {
     const closed = await startTestServer({ REGISTRATION_MODE: "closed" });
     try {
       const res = await http<ErrorBody>(closed, "POST", "/api/register", {
-        body: { username: "closed_user", displayName: "C", password: PASSWORD },
+        body: { username: "closed_user", displayName: "C", password: PASSWORD, ...LEGAL_OK },
       });
       expect(res.status).toBe(403);
       expect(res.body.error.code).toBe("REGISTRATION_CLOSED");
@@ -259,34 +275,99 @@ describe("registration policy", () => {
     }
   });
 
-  test("registration needs no invitation code, even with leftover invite settings", async () => {
-    const leftover = await startTestServer({ REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "dostlar-2026" });
+  test("closed registration keeps existing accounts and sessions working", async () => {
+    const existing = await createUser(ctx, "veteran");
+    const friend = await createUser(ctx, "veteran");
+    const closed = await startTestServer({ REGISTRATION_MODE: "closed" });
     try {
-      const body = { username: "open_user", displayName: "O", password: PASSWORD };
-      expect((await http(leftover, "POST", "/api/register", { body })).status).toBe(201);
-      expect((await http<{ registrationMode: string }>(leftover, "GET", "/api/config")).body.registrationMode).toBe(
-        "open",
-      );
-      // The field no longer exists in the contract.
-      const stale = await http<ErrorBody>(leftover, "POST", "/api/register", {
-        body: { ...body, username: "stale_tab", inviteCode: "dostlar-2026" },
-      });
-      expect(stale.status).toBe(400);
-      expect(stale.body.error.code).toBe("VALIDATION_ERROR");
-      const login = await http(leftover, "POST", "/api/login", {
-        body: { username: "open_user", password: PASSWORD },
+      expect((await http(closed, "GET", "/api/me", { cookie: existing.cookie })).status).toBe(200);
+      const login = await http(closed, "POST", "/api/login", {
+        body: { username: existing.username, password: PASSWORD },
       });
       expect(login.status).toBe(200);
+      // A private room link still works for accounts that already exist.
+      const [host, guest] = await Promise.all([
+        connectSocket(closed, existing.cookie),
+        connectSocket(closed, friend.cookie),
+      ]);
+      try {
+        const room = await emitOk<{ code: string }>(host, "room:create", {
+          name: "Gizli",
+          gameId: "pisti",
+          visibility: "PRIVATE",
+          capacity: 2,
+          gameConfig: {},
+        });
+        await emitOk(guest, "room:join", { code: room.code });
+      } finally {
+        host.close();
+        guest.close();
+      }
+    } finally {
+      await closed.stop();
+    }
+  });
+
+  test("no route other than /api/register can create an account", async () => {
+    const closed = await startTestServer({ REGISTRATION_MODE: "closed" });
+    try {
+      const body = {
+        email: "x@x.invalid",
+        name: "X",
+        username: "sneaky",
+        password: PASSWORD,
+      };
+      for (const path of ["/api/auth/sign-up/email", "/api/sign-up/email", "/auth/sign-up/email"]) {
+        expect((await http(closed, "POST", path, { body })).status).toBe(404);
+      }
+      expect(await closed.prisma.user.count({ where: { username: "sneaky" } })).toBe(0);
+    } finally {
+      await closed.stop();
+    }
+  });
+
+  test("leftover invite settings keep registration closed", async () => {
+    const leftover = await startTestServer({ REGISTRATION_MODE: "invite", REGISTRATION_INVITE_CODE: "dostlar-2026" });
+    try {
+      const res = await http<ErrorBody>(leftover, "POST", "/api/register", {
+        body: { username: "invite_user", displayName: "I", password: PASSWORD, ...LEGAL_OK },
+      });
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("REGISTRATION_CLOSED");
     } finally {
       await leftover.stop();
     }
   });
 
-  test("production cookies are Secure", async () => {
+  test("production stays closed without the launch approval", async () => {
     const prod = await startTestServer({ NODE_ENV: "production", ENABLE_TEST_GAMES: "false" });
     try {
+      const res = await http<ErrorBody>(prod, "POST", "/api/register", {
+        body: { username: "early_user", displayName: "E", password: PASSWORD, ...LEGAL_OK },
+      });
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("REGISTRATION_CLOSED");
+    } finally {
+      await prod.stop();
+    }
+  });
+
+  test("production cookies are Secure", async () => {
+    // Opening in production needs the owner's approval AND approved documents with complete operator details.
+    const file = join(mkdtempSync(join(tmpdir(), "operator-")), "operator.json");
+    writeFileSync(file, JSON.stringify(fictionalOperator()));
+    const prod = await startTestServer(
+      {
+        NODE_ENV: "production",
+        ENABLE_TEST_GAMES: "false",
+        COMPLIANCE_LAUNCH_APPROVED: "true",
+        LEGAL_CONFIG_FILE: file,
+      },
+      { legalRegistry: approvedRegistry() },
+    );
+    try {
       const res = await http(prod, "POST", "/api/register", {
-        body: { username: "prod_user", displayName: "P", password: PASSWORD },
+        body: { username: "prod_user", displayName: "P", password: PASSWORD, ...prod.legalOk },
       });
       expect(res.status).toBe(201);
       const cookie = res.cookies.find((c) => c.includes("session_token="));

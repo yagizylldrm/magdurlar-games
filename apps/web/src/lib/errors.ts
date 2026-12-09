@@ -1,6 +1,10 @@
 import type { ErrorCode } from "@magdurlar/shared";
+import { msg } from "@/i18n/index.ts";
 
-/** An error from the API (HTTP or socket ack) with its machine-readable code. */
+/** Client-side failures that never reached the server's answer. The text is chosen at display time. */
+export type LocalFailure = "not_connected" | "no_answer";
+
+/** An error from the API (HTTP or socket ack) with its machine-readable code. The server's text is never shown. */
 export class AppError extends Error {
   constructor(
     readonly code: ErrorCode,
@@ -11,32 +15,29 @@ export class AppError extends Error {
     super(message);
     this.name = "AppError";
   }
+
+  static local(failure: LocalFailure): AppError {
+    return new AppError("INTERNAL", failure, 0, { local: failure });
+  }
 }
 
-/** Turkish wording for codes whose server message is generic or absent. */
-const MESSAGES: Partial<Record<ErrorCode, string>> = {
-  UNAUTHENTICATED: "Oturumunuz sona erdi. Lütfen yeniden giriş yapın.",
-  FORBIDDEN: "Bu işlem için yetkiniz yok.",
-  RATE_LIMITED: "Çok hızlı işlem yapıyorsunuz. Biraz bekleyip tekrar deneyin.",
-  ROOM_FULL: "Oda dolu.",
-  ALREADY_IN_ROOM: "Zaten bir odadasınız. Önce o odadan ayrılın.",
-  NOT_IN_ROOM: "Bir odada değilsiniz.",
-  NOT_OWNER: "Bu işlemi yalnızca oda sahibi yapabilir.",
-  NOT_ALL_READY: "Tüm oyuncular hazır olmadan oyun başlamaz.",
-  GAME_NOT_AVAILABLE: "Bu oyun henüz oynanabilir değil.",
-  STALE_VERSION: "Masa güncellendi; son durum yükleniyor.",
-  DUPLICATE_ACTION: "Bu hamle zaten işlendi.",
-  NOT_YOUR_TURN: "Sıra sizde değil.",
-  REGISTRATION_CLOSED: "Kayıtlar şu anda kapalı.",
-  USERNAME_TAKEN: "Bu kullanıcı adı alınmış.",
-  INVALID_CREDENTIALS: "Kullanıcı adı veya şifre hatalı.",
-  INTERNAL: "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
-};
-
+/**
+ * Localized wording for any failure. It depends on the error code (and typed details) only, never on the server's
+ * message text, so changing or translating a server message cannot change behaviour. Unknown codes get a generic
+ * message; stack traces and internal details are never shown.
+ */
 export function describeError(error: unknown): string {
-  if (error instanceof AppError) return MESSAGES[error.code] ?? error.message;
-  if (error instanceof TypeError) return "Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.";
-  return "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.";
+  const m = msg();
+  if (error instanceof AppError) {
+    const local = error.details?.local;
+    if (local === "not_connected") return m.app.notConnected;
+    if (local === "no_answer") return m.app.noAnswer;
+    return Object.hasOwn(m.app.errors, error.code)
+      ? m.app.errors[error.code as keyof typeof m.app.errors]
+      : m.app.unknownError;
+  }
+  if (error instanceof TypeError) return m.app.unreachable;
+  return m.app.unknownError;
 }
 
 export function errorCode(error: unknown): ErrorCode | null {

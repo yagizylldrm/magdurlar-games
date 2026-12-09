@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button.tsx";
+import { useT } from "@/i18n/index.ts";
 import { audio } from "@/lib/audio.ts";
 import {
   deriveGameEvents,
@@ -191,13 +192,14 @@ export function useFxClass(type: GameEvent["type"], className: string): string |
 
 /** Compact mute control for the game header. The state is also in Profil → Oyun tercihleri. */
 export function SoundToggle() {
+  const t = useT().room.sound;
   const { soundEnabled } = usePrefs();
   return (
     <Button
       variant="ghost"
       size="icon"
       aria-pressed={!soundEnabled}
-      aria-label={soundEnabled ? "Sesi kapat" : "Sesi aç"}
+      aria-label={soundEnabled ? t.off : t.on}
       data-testid="sound-toggle"
       onClick={() => {
         audio.unlock();

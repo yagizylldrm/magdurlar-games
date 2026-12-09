@@ -1,5 +1,7 @@
-import { type CardCode, cardLabel, isRedSuit, parseCard, RANK_SHORT, SUIT_SYMBOL } from "@magdurlar/shared/games/cards";
+import { type CardCode, isRedSuit, parseCard, RANK_SHORT, SUIT_SYMBOL } from "@magdurlar/shared/games/cards";
 import type { CSSProperties } from "react";
+import { useT } from "@/i18n/index.ts";
+import { cardName } from "@/lib/card-label.ts";
 import { cn } from "@/lib/cn.ts";
 
 /** Card widths derive from the shared --play-card-w so a hand fits 360 px phones. Height follows the 5:7 ratio. */
@@ -193,8 +195,9 @@ export function PlayingCard({
   className,
   testId,
 }: PlayingCardProps) {
+  const t = useT().cards;
   const hidden = faceDown || code === null;
-  const ariaLabel = label ?? (hidden ? "Kapalı kart" : cardLabel(code));
+  const ariaLabel = label ?? (hidden ? t.faceDown : cardName(code));
   const visual = hidden ? <CardBack /> : <CardFace code={code} size={size} />;
   const dataCard = hidden ? undefined : code;
   const style = { width: WIDTH[size] } satisfies CSSProperties;

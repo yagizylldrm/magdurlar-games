@@ -70,6 +70,9 @@ export async function register(browser: Browser, base: string, displayName: stri
     await page.getByLabel("Kullanıcı adı").fill(username);
     await page.getByLabel("Görünen ad").fill(displayName);
     await page.getByLabel("Şifre").fill(PASSWORD);
+    // Two separate, unticked declarations: Terms acceptance and the adult self-declaration.
+    await page.getByRole("checkbox", { name: /Kullanım Koşulları/ }).check();
+    await page.getByRole("checkbox", { name: /18 yaşında/ }).check();
     await page.getByRole("button", { name: "Hesap oluştur" }).click();
     try {
       await expect(page).toHaveURL(/\/lobi$/, { timeout: 20_000 });

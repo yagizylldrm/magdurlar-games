@@ -1,14 +1,16 @@
 import { type BatakView, mustBid, nextMinBid } from "@magdurlar/shared/games/batak";
-import { SUIT_LABEL, SUIT_SYMBOL, type Suit } from "@magdurlar/shared/games/cards";
+import { SUIT_SYMBOL, type Suit } from "@magdurlar/shared/games/cards";
+import { msg } from "@/i18n/index.ts";
 import type { StatusLine } from "../common/status.ts";
 
 /** An auction or trump choice that has not been sent yet. */
 export type BatakChoice = { type: "bid"; amount: number } | { type: "pass" } | { type: "trump"; suit: Suit };
 
 export function choiceLabel(choice: BatakChoice): string {
-  if (choice.type === "bid") return `${choice.amount} ihale`;
-  if (choice.type === "pass") return "Pas";
-  return `Koz ${SUIT_SYMBOL[choice.suit]} ${SUIT_LABEL[choice.suit]}`;
+  const t = msg().batak.choice;
+  if (choice.type === "bid") return t.bid(choice.amount);
+  if (choice.type === "pass") return t.pass;
+  return t.trump(`${SUIT_SYMBOL[choice.suit]} ${msg().cards.suits[choice.suit]}`);
 }
 
 /** The choice if it can still be sent for this projection, else null. The server validates again. */
@@ -32,34 +34,34 @@ export function batakStatus(
     trickWinner: number | null;
   },
 ): StatusLine {
-  if (view.phase === "complete") return { kind: "finished", text: "Oyun bitti" };
+  const t = msg().batak.status;
+  if (view.phase === "complete") return { kind: "finished", text: t.over };
   const mine = me !== null && view.turn === me;
   const who = view.turn === null ? "" : nameOf(view.turn);
-  if (view.phase === "handOver") return { kind: "opponent", text: "El bitti — yeni el hazırlanıyor" };
+  if (view.phase === "handOver") return { kind: "opponent", text: t.handOver };
   if (local.choice) {
-    return { kind: "confirm", text: `${choiceLabel(local.choice)} seçildi — Onayla ya da değiştir` };
+    return { kind: "confirm", text: t.chosen(choiceLabel(local.choice)) };
   }
   if (view.phase === "bidding") {
-    if (!mine) return { kind: "opponent", text: `${who} ihale düşünüyor` };
+    if (!mine) return { kind: "opponent", text: t.thinking(who) };
     return mustBid(view)
-      ? { kind: "mine", text: "Sıra sende — İhale vermek zorunlu", detail: "Herkes pas geçti." }
-      : { kind: "mine", text: "Sıra sende — İhale ver veya pas geç", detail: `En az ${nextMinBid(view)}.` };
+      ? { kind: "mine", text: t.mustBid, detail: t.allPassed }
+      : { kind: "mine", text: t.bidOrPass, detail: t.atLeast(nextMinBid(view)) };
   }
   if (view.phase === "trump") {
     const contract = view.contract;
     return mine
-      ? { kind: "mine", text: `İhaleyi aldın (${contract?.bid ?? ""}) — Koz seç` }
-      : { kind: "opponent", text: `${contract ? nameOf(contract.seat) : who} kozu seçiyor` };
+      ? { kind: "mine", text: t.won(contract?.bid ?? "") }
+      : { kind: "opponent", text: t.choosingTrump(contract ? nameOf(contract.seat) : who) };
   }
-  const won = local.trickWinner === null ? null : `El tamamlandı — ${nameOf(local.trickWinner)} aldı`;
-  if (!mine)
-    return { kind: "opponent", text: won ?? `${who} kart oynuyor`, detail: won ? `${who} kart oynuyor.` : null };
-  if (local.card) return { kind: "confirm", text: `${local.card} seçildi — Oyna ya da Vazgeç`, detail: won };
+  const won = local.trickWinner === null ? null : t.trickDone(nameOf(local.trickWinner));
+  if (!mine) return { kind: "opponent", text: won ?? t.playing(who), detail: won ? t.playingSentence(who) : null };
+  if (local.card) return { kind: "confirm", text: t.cardSelected(local.card), detail: won };
   const restricted = "legalCards" in view && view.legalCards.length < view.hand.length;
-  const instruction = view.trick.length === 0 ? "Sıra sende — Eli sen aç" : "Sıra sende — Kart oyna";
+  const instruction = view.trick.length === 0 ? t.lead : t.play;
   return {
     kind: "mine",
     text: instruction,
-    detail: [won, restricted ? "Soluk kartlar şimdi oynanamaz." : null].filter(Boolean).join(" · ") || null,
+    detail: [won, restricted ? t.restricted : null].filter(Boolean).join(" · ") || null,
   };
 }

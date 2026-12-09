@@ -122,3 +122,29 @@
 - [x] 5D five-minute disconnect grace and abandoned-room cleanup
 - [x] 5E release verification: Codex review, upgrade/rollback rehearsal, cross-browser subset, PR description
 - [ ] Human decision: push, PR, merge, deploy
+
+## Phase 6 — privacy and compliance
+
+- [x] 6A audit and plan
+- [x] 6B schema, retention (dry-run), erasure foundations, registration gate, migration and recovery rehearsal, Codex review
+- [ ] Human: freeze registration on production; owner and counsel questions; push, merge, deploy
+- [x] 6C Account and Privacy Center (`docs/reviews/phase6c.md`)
+- [x] 6D legal pages (drafts), policy registry and versioning, operator configuration, registration declarations, terms transition, account-wide reauthentication limit (`docs/reviews/phase6d.md`)
+- [ ] Human (6D): counsel review of the six drafts (`docs/phase6/LEGAL-REVIEW-PACK.md`); operator identity and address; transfer safeguards; approve versions; launch approval; verify closed registration on production
+- [x] 6E Turkish/English localisation, all eight games, bilingual How to Play, tests, docs (`docs/reviews/phase6e.md`)
+- [ ] 6F remaining 6D findings and launch blockers; human: push, merge, deploy
+
+## Phase 6F.1 — infrastructure, security, operations
+
+- [x] Layered sign-in limits, reauth session cap
+- [x] Session/socket race tests, deleted-account sockets
+- [x] Log redaction (API, nginx), bounded rotation for ordinary services
+- [x] Deletion journal, signed ledger v3, restore gate, holds-first restore
+- [x] Backup, verify, restore, rehearse scripts; ops-status; systemd examples (not installed)
+- [x] Restore and upgrade rehearsals on isolated stacks; Codex High review, findings fixed
+- [x] Security closure: Codex High re-review of the 11 fixes, confirmed findings fixed with regression tests (`docs/reviews/phase6f.md`), runbooks cover off-host journal durability, recovery point, hold register, restore gate, key-loss limits
+- [x] 6F.2 compatibility patch: root-owned versioned install (`PRODUCTION-INSTALL.md`), units for a root-only Docker host, group-readable backup output, hold register applied before erasure, off-host gap documented
+- [ ] **Blocker (D-1): independent off-host deletion-journal durability; deployment waits for it** (`docs/phase6/RESTRICTED-RELEASE.md`)
+- [x] 6G.2: pre-deployment documentation cleanup (owner decisions D-1 to D-4, host-specific details removed)
+- [x] 6G.1: final release verification, `PRODUCTION-DEPLOYMENT.md` and `RESTRICTED-RELEASE.md`, pull request (not merged)
+- [ ] 6F.2: run `OPERATOR-CHECKLIST.md` on the production host, install timers, first real backup and off-host copy, answer L-8, L-22–L-26

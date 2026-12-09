@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { defaultLocale, isLocale, type Locale } from "@/i18n/locale.ts";
 
 /** Gameplay preferences. Local to the device (localStorage); nothing is sent to the server. */
 export interface Prefs {
@@ -12,6 +13,8 @@ export interface Prefs {
   vibration: boolean;
   /** Chess and Dama: preview a move and send it only after "Gönder". */
   confirmMoves: boolean;
+  /** Interface language the person chose. Null until they choose one: the language is then derived (i18n/locale.ts). */
+  language: Locale | null;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -21,6 +24,7 @@ export const DEFAULT_PREFS: Prefs = {
   motion: "system",
   vibration: false,
   confirmMoves: false,
+  language: null,
 };
 export const PREFS_KEY = "mg.prefs.v1";
 
@@ -50,6 +54,7 @@ export function parsePrefs(raw: string | null): Prefs {
     motion,
     vibration: bool("vibration", DEFAULT_PREFS.vibration),
     confirmMoves: bool("confirmMoves", DEFAULT_PREFS.confirmMoves),
+    language: isLocale(d.language) ? d.language : null,
   };
 }
 
@@ -60,21 +65,28 @@ export function motionAllowed(prefs: Pick<Prefs, "motion">, systemReduced: boole
   return !systemReduced;
 }
 
-export function createPrefsStore(storage: StorageLike | null) {
-  let current = (() => {
-    try {
-      return parsePrefs(storage?.getItem(PREFS_KEY) ?? null);
-    } catch {
-      return { ...DEFAULT_PREFS };
-    }
-  })();
+export function createPrefsStore(storage: StorageLike | null, browserLanguages: readonly string[] = []) {
+  let raw: string | null = null;
+  try {
+    raw = storage?.getItem(PREFS_KEY) ?? null;
+  } catch {
+    raw = null;
+  }
+  let current = parsePrefs(raw);
+  /** Language used while none was chosen: Turkish for an installation that already had a record, else the browser's. */
+  const fallbackLanguage = defaultLocale({ hadPreferencesRecord: raw !== null, browserLanguages });
   const listeners = new Set<() => void>();
   return {
     get: (): Prefs => current,
+    language: (): Locale => current.language ?? fallbackLanguage,
     set(patch: Partial<Prefs>): void {
-      current = parsePrefs(JSON.stringify({ ...current, ...patch }));
+      // The first record ever written pins the detected language, so changing the volume on a first visit
+      // does not turn an English browser into a "legacy" Turkish one on the next load.
+      const pin = raw === null && current.language === null && patch.language === undefined;
+      current = parsePrefs(JSON.stringify({ ...current, ...patch, ...(pin ? { language: fallbackLanguage } : {}) }));
       try {
         storage?.setItem(PREFS_KEY, JSON.stringify(current));
+        raw = "written";
       } catch {
         // Private mode or a full quota: the preference still applies for this session.
       }
@@ -95,7 +107,12 @@ function browserStorage(): StorageLike | null {
   }
 }
 
-export const prefsStore = createPrefsStore(browserStorage());
+function browserLanguages(): readonly string[] {
+  if (typeof navigator === "undefined") return [];
+  return navigator.languages?.length ? navigator.languages : [navigator.language];
+}
+
+export const prefsStore = createPrefsStore(browserStorage(), browserLanguages());
 
 export function usePrefs(): Prefs {
   return useSyncExternalStore(prefsStore.subscribe, prefsStore.get, () => DEFAULT_PREFS);

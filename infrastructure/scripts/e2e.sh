@@ -43,11 +43,13 @@ POSTGRES_DB=e2e
 REDIS_PASSWORD=$(openssl rand -hex 16)
 BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 REGISTRATION_MODE=open
+DELETION_LEDGER_KEY=$(openssl rand -hex 32)
 ENABLE_TEST_GAMES=true
 # Short so disconnect.e2e.ts can watch a table expire; the 300 s default is covered by API tests.
 ROOM_RECONNECT_GRACE_SEC=20
 # Every browser reaches the API from the nginx gateway address; specs register many users per run.
 REGISTER_RATE_LIMIT_MAX=1000
+GLOBAL_RATE_LIMIT_MAX=3000
 EDGE_SUBNET=${EDGE}
 EDGE_GATEWAY=${EDGE_GW}
 NGINX_REAL_IP_FROM=${EDGE_GW}/32

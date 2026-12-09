@@ -1,0 +1,224 @@
+#!/usr/bin/env bash
+# magdurlar-release: root-owned, versioned installation of the operational tooling (backup scripts, compose
+# definitions, systemd units) for a host where only root may use Docker. docs/phase6/PRODUCTION-INSTALL.md
+#
+# This file is meant to live at /usr/local/sbin/magdurlar-release, installed by a human after reading it. It is
+# the trust anchor: it never runs code from a Git checkout and never follows links out of a release.
+#
+#   magdurlar-release install <release.tar.gz> --commit <40 hex> --sha256 <64 hex>   unpack, normalise, hash
+#   magdurlar-release activate <commit>        verify, install the unit files, point `current` at it (no timers enabled)
+#   magdurlar-release verify [<commit>|current]  integrity and permission checks (exit 1 on any problem)
+#   magdurlar-release run <script.sh> [args]   run a backup script by hand, in the timers' clean environment
+#   magdurlar-release list
+#
+# Linux only. Root only (except `list`).
+set -Eeuo pipefail
+umask 022
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+OPS_ROOT=${MG_OPS_ROOT:-/opt/magdurlar-ops}
+ETC=${MG_ETC:-/etc/magdurlar-games}
+UNIT_DIR=${MG_UNIT_DIR:-/etc/systemd/system}
+SELF_PATH=${MG_SELF_PATH:-/usr/local/sbin/magdurlar-release}
+NEED_ROOT=${MG_NEED_ROOT:-1}
+RELEASES="$OPS_ROOT/releases"
+
+die() { echo "magdurlar-release: $*" >&2; exit 1; }
+need_root() { [[ "$NEED_ROOT" != 1 || "$(id -u)" == 0 ]] || die "must run as root"; }
+mode_of() { stat -c %a "$1"; }
+uid_of() { stat -c %u "$1"; }
+FAILS=0
+bad() { echo "PROBLEM: $*" >&2; FAILS=$((FAILS + 1)); }
+okay() { echo "ok: $*"; }
+
+# A path is trustworthy for root to use when it is owned by root and neither group nor others can write to it.
+trusted_path() { # path
+  local p=$1 m
+  [[ -e "$p" ]] || { bad "$p is missing"; return 1; }
+  m=$(mode_of "$p")
+  if [[ "$(uid_of "$p")" != 0 ]]; then bad "$p is not owned by root"; return 1; fi
+  case "${m: -2}" in [2367]? | ?[2367]) bad "$p is writable by group or others (mode $m)"; return 1 ;; esac
+  return 0
+}
+# ... and so is every directory above it.
+trusted_chain() { # path
+  local p=$1
+  while [[ "$p" != / && -n "$p" ]]; do trusted_path "$p" || return 1; p=$(dirname "$p"); done
+}
+
+cmd_install() {
+  need_root
+  local tarball=${1:-} commit="" sha=""
+  shift || true
+  while (($#)); do
+    case "$1" in
+      --commit) commit=${2:-}; shift 2 ;;
+      --sha256) sha=${2:-}; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  [[ -f "$tarball" ]] || die "usage: install <release.tar.gz> --commit <40 hex> --sha256 <64 hex>"
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "--commit must be a full 40-character commit id"
+  [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || die "--sha256 must be the 64-character SHA-256 of the tarball"
+  trusted_chain "$OPS_ROOT" || die "$OPS_ROOT must exist, root-owned and not writable by others (mkdir -p $OPS_ROOT; chmod 755 $OPS_ROOT)"
+  mkdir -p "$RELEASES"; chmod 755 "$RELEASES"
+
+  # Copy first: hash and unpack the same bytes, not a file somebody can still change.
+  WORK=$(mktemp -d "$RELEASES/.incoming-XXXXXX"); chmod 700 "$WORK"
+  trap 'rm -rf "$WORK"' EXIT
+  local work=$WORK
+  cp "$tarball" "$work/release.tar.gz"
+  [[ "$(sha256sum "$work/release.tar.gz" | awk '{print $1}')" == "$sha" ]] || die "the tarball does not have the SHA-256 you gave"
+
+  # Only plain files and directories, no absolute or parent paths, no links, devices or odd names.
+  local listing; listing=$(tar -tvzf "$work/release.tar.gz") || die "not a readable gzip tar"
+  if grep -qvE '^[-d]' <<<"$listing"; then die "the tarball contains links, devices or other special files"; fi
+  if tar -tzf "$work/release.tar.gz" | grep -qE '(^/|(^|/)\.\.(/|$)|[[:cntrl:]])'; then die "the tarball has unsafe paths"; fi
+
+  mkdir "$work/tree"
+  tar -xzf "$work/release.tar.gz" -C "$work/tree" --no-same-owner --no-same-permissions
+  local tree="$work/tree"
+  for required in compose.yaml infrastructure/backup/backup.sh infrastructure/backup/lib.sh infrastructure/systemd/magdurlar-backup.service; do
+    [[ -f "$tree/$required" ]] || die "the release lacks $required"
+  done
+  # Advisory consistency check: the header git writes into the archive names its commit. It is self-declared, so
+  # the real anchor is the SHA-256 you verified against a tarball made from a commit you checked.
+  local declared; declared=$(gzip -dc "$work/release.tar.gz" | env -i PATH="$PATH" git get-tar-commit-id 2>/dev/null || true)
+  if [[ -n "$declared" && "$declared" != "$commit" ]]; then die "the archive says it is commit $declared, not $commit"; fi
+
+  chown -R root:root "$tree"
+  find "$tree" -type d -exec chmod 755 {} +
+  find "$tree" -type f -perm /111 -exec chmod 755 {} +
+  find "$tree" -type f ! -perm /111 -exec chmod 644 {} +
+  printf 'commit=%s\ntarballSha256=%s\ninstalledAt=%s\n' "$commit" "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$tree/RELEASE"
+  (cd "$tree" && find . -type f ! -name MANIFEST.sha256 -print0 | sort -z | xargs -0 sha256sum >MANIFEST.sha256)
+  chmod 644 "$tree/RELEASE" "$tree/MANIFEST.sha256"
+
+  local dest="$RELEASES/$commit"
+  [[ ! -e "$dest" ]] || die "release $commit is already installed (releases are immutable; verify it, or remove it by hand first)"
+  mv "$tree" "$dest"
+  okay "release $commit installed at $dest ($(wc -l <"$dest/MANIFEST.sha256" | tr -d ' ') files). Not active yet: magdurlar-release activate $commit"
+}
+
+verify_release() { # dir
+  local dir=$1
+  [[ -d "$dir" && ! -L "$dir" ]] || { bad "$dir is not a release directory"; return; }
+  trusted_chain "$dir" || return
+  # Everything inside: root-owned, no group/other write, no symlinks, no setuid.
+  local odd
+  odd=$(find "$dir" \( ! -uid 0 -o -perm /022 -o -type l -o -perm /6000 \) -print | head -5)
+  [[ -z "$odd" ]] || { bad "unsafe entries in $dir: $(tr '\n' ' ' <<<"$odd")"; return; }
+  if (cd "$dir" && sha256sum --quiet -c MANIFEST.sha256 >/dev/null 2>&1); then okay "manifest matches $dir"; else bad "files in $dir differ from MANIFEST.sha256"; fi
+  local extra
+  extra=$(cd "$dir" && find . -type f ! -name MANIFEST.sha256 | sort | diff - <(awk '{print $2}' MANIFEST.sha256 | sort) || true)
+  [[ -z "$extra" ]] || bad "files were added to or removed from $dir since install"
+}
+
+verify_env() {
+  trusted_chain "$ETC" || return
+  local f
+  for f in backup.env stack.env; do
+    [[ -f "$ETC/$f" ]] || { bad "$ETC/$f is missing"; continue; }
+    trusted_path "$ETC/$f" || continue
+  done
+  [[ ! -f "$ETC/stack.env" ]] || case "$(mode_of "$ETC/stack.env")" in 600 | 400) okay "stack.env is private" ;; *) bad "$ETC/stack.env holds secrets and must be mode 600 or 400" ;; esac
+  # The backup directory: root-owned, so root's writes cannot be redirected by an unprivileged user.
+  local bdir; bdir=$(sed -n 's/^BACKUP_DIR=//p' "$ETC/backup.env" 2>/dev/null | tail -1)
+  if [[ -n "$bdir" ]]; then
+    if [[ "$(uid_of "$bdir" 2>/dev/null || echo x)" != 0 ]]; then bad "BACKUP_DIR $bdir must be owned by root"; fi
+    case "$(mode_of "$bdir" 2>/dev/null || echo 777)" in *[2367][0-7] | *[0-7][2367]) bad "BACKUP_DIR $bdir is writable by group or others" ;; esac
+  else bad "BACKUP_DIR is not set in $ETC/backup.env"; fi
+}
+
+verify_binaries() { # the programs the scripts run: resolved through the fixed PATH, all root-owned system files
+  local b path
+  for b in bash docker curl sed awk sha256sum tar gzip find xargs stat df getent ps sort date head tail ls cat mv rm cp mkdir chmod chgrp tr grep; do
+    path=$(command -v "$b" 2>/dev/null || true)
+    [[ -n "$path" ]] || { bad "required program $b not found"; continue; }
+    path=$(readlink -f "$path")
+    trusted_chain "$path" >/dev/null 2>&1 || bad "$b resolves to $path, which an unprivileged user could change"
+  done
+  local d
+  for d in /usr/lib/docker/cli-plugins /usr/libexec/docker/cli-plugins /usr/local/lib/docker/cli-plugins /usr/local/libexec/docker/cli-plugins; do
+    [[ -d "$d" ]] && { trusted_chain "$d" >/dev/null 2>&1 || bad "docker plugin directory $d is writable by non-root"; }
+  done
+  return 0
+}
+
+cmd_verify() {
+  need_root
+  local which=${1:-current} dir
+  trusted_chain "$OPS_ROOT" >/dev/null || true
+  if [[ "$which" == current ]]; then
+    [[ -L "$OPS_ROOT/current" ]] || { bad "$OPS_ROOT/current is not a symlink"; }
+    dir=$(readlink -f "$OPS_ROOT/current" 2>/dev/null || true)
+    case "$dir" in "$RELEASES"/*) ;; *) bad "current points outside $RELEASES: $dir"; dir="" ;; esac
+  else
+    [[ "$which" =~ ^[0-9a-f]{40}$ ]] || die "verify takes a commit id or 'current'"
+    dir="$RELEASES/$which"
+  fi
+  [[ -z "$dir" ]] || verify_release "$dir"
+  if [[ -n "$dir" && "$which" == current ]]; then
+    local f
+    for f in "$dir"/infrastructure/systemd/*.service "$dir"/infrastructure/systemd/*.timer; do
+      [[ -f "$f" ]] || continue
+      cmp -s "$f" "$UNIT_DIR/$(basename "$f")" || bad "installed unit $(basename "$f") differs from the active release (run activate)"
+    done
+  fi
+  verify_env
+  verify_binaries
+  trusted_path "$SELF_PATH" >/dev/null || bad "$SELF_PATH is not a root-owned, non-writable file"
+  if ((FAILS > 0)); then echo "VERIFY FAILED ($FAILS problem(s))" >&2; exit 1; fi
+  echo "VERIFY OK"
+}
+
+cmd_activate() {
+  need_root
+  local commit=${1:-}
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || die "usage: activate <40-hex commit>"
+  local dir="$RELEASES/$commit"
+  verify_release "$dir"
+  ((FAILS == 0)) || die "release $commit does not verify; not activating"
+  local f
+  for f in "$dir"/infrastructure/systemd/*.service "$dir"/infrastructure/systemd/*.timer; do
+    install -m 0644 -o root -g root "$f" "$UNIT_DIR/$(basename "$f")"
+  done
+  # Atomic switch: build the new link beside the old one, then rename over it.
+  ln -sfn "$dir" "$OPS_ROOT/.current.new"
+  mv -T "$OPS_ROOT/.current.new" "$OPS_ROOT/current"
+  if command -v systemctl >/dev/null 2>&1 && [[ "$UNIT_DIR" == /etc/systemd/system ]]; then systemctl daemon-reload || echo "note: run systemctl daemon-reload yourself"; fi
+  okay "release $commit is active; unit files installed. Timers are NOT enabled: see docs/phase6/PRODUCTION-INSTALL.md"
+}
+
+# Run one of the backup scripts by hand (restore, a one-off backup) in the same clean environment the timers use:
+# verified install first, root-owned scripts, variables only from the root-owned backup.env.
+cmd_run() {
+  need_root
+  local name=${1:-}
+  shift || true
+  [[ "$name" =~ ^[a-z][a-z-]*\.sh$ ]] || die "usage: run <script.sh> [args...] (a script name from infrastructure/backup, no path)"
+  cmd_verify >/dev/null
+  local script="$OPS_ROOT/current/infrastructure/backup/$name"
+  [[ -f "$script" && "$name" != lib.sh ]] || die "no such script in the active release: $name"
+  local -a vars=("PATH=$PATH" "HOME=/root" "DOCKER_CONFIG=$(mktemp -d)")
+  local line
+  while IFS= read -r line; do
+    case "$line" in "#"* | "") ;; [A-Z_]*=*) vars+=("$line") ;; esac
+  done <"$ETC/backup.env"
+  cd "$OPS_ROOT/current"
+  exec env -i "${vars[@]}" bash "$script" "$@"
+}
+
+cmd_list() {
+  ls -1 "$RELEASES" 2>/dev/null | grep -E '^[0-9a-f]{40}$' || true
+  [[ -L "$OPS_ROOT/current" ]] && echo "current -> $(readlink "$OPS_ROOT/current")"
+}
+
+case "${1:-}" in
+  install) shift; cmd_install "$@" ;;
+  activate) shift; cmd_activate "$@" ;;
+  verify) shift; cmd_verify "$@" ;;
+  run) shift; cmd_run "$@" ;;
+  list) cmd_list ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

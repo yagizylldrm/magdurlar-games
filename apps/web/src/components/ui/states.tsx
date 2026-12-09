@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 import { Button } from "./button.tsx";
 import { ErrorIcon } from "./icons.tsx";
@@ -28,7 +29,7 @@ export function EmptyState({
 }
 
 export function ErrorState({
-  title = "Bir şey ters gitti",
+  title,
   children,
   onRetry,
 }: {
@@ -36,16 +37,17 @@ export function ErrorState({
   children?: ReactNode;
   onRetry?: () => void;
 }) {
+  const t = useT();
   return (
     <div role="alert" className="flex flex-col items-start gap-2 py-8">
       <h3 className="flex items-center gap-2 text-base text-danger">
         <ErrorIcon className="size-5" />
-        {title}
+        {title ?? t.app.somethingWrong}
       </h3>
       {children ? <p className="max-w-prose text-sm text-secondary">{children}</p> : null}
       {onRetry ? (
         <Button variant="secondary" size="sm" onClick={onRetry} className="mt-2">
-          Tekrar dene
+          {t.app.retry}
         </Button>
       ) : null}
     </div>

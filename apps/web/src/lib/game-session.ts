@@ -1,5 +1,7 @@
 import type { GameStateMessage, RoomSnapshot } from "@magdurlar/shared";
 
+const erased = (message: GameStateMessage) => message.players.filter((p) => p.userId.startsWith("deleted:")).length;
+
 /**
  * Which of two projections is current. Within a session, the higher version. Across sessions, the
  * room snapshot's active session is authoritative; otherwise the later-started session wins.
@@ -10,7 +12,11 @@ export function newerGame(
   activeSessionId: string | null,
 ): GameStateMessage {
   if (!prev) return next;
-  if (prev.gameSessionId === next.gameSessionId) return next.version >= prev.version ? next : prev;
+  if (prev.gameSessionId === next.gameSessionId) {
+    if (next.version !== prev.version) return next.version > prev.version ? next : prev;
+    // Erasing a player renames them without a new version: a late older reply must not bring the id back.
+    return erased(next) >= erased(prev) ? next : prev;
+  }
   if (activeSessionId === next.gameSessionId) return next;
   if (activeSessionId === prev.gameSessionId) return prev;
   return next.startedAt > prev.startedAt ? next : prev;
