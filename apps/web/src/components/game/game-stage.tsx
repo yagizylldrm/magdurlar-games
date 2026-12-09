@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 
 /**
@@ -6,11 +7,12 @@ import { cn } from "@/lib/cn.ts";
  * desktop; secondary content (scores, players) sits below on phones and in a side column from lg up.
  */
 export function GameStage({ board, aside, className }: { board: ReactNode; aside?: ReactNode; className?: string }) {
+  const t = useT().room.seat;
   return (
     <div className={cn("grid gap-4 lg:items-start", aside ? "lg:grid-cols-[minmax(0,1fr)_18rem]" : "", className)}>
       <div className="min-w-0">{board}</div>
       {aside ? (
-        <aside aria-label="Oyun bilgisi" className="flex min-w-0 flex-col gap-3">
+        <aside aria-label={t.gameInfo} className="flex min-w-0 flex-col gap-3">
           {aside}
         </aside>
       ) : null}

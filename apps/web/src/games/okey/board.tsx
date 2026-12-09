@@ -4,18 +4,15 @@ import {
   isFalseJoker,
   isWild,
   meldValue,
-  OKEY_COLOR_LABELS,
   type Okey101PublicView,
   type Okey101TableMeld,
   type OkeyAnyView,
-  type OkeyHandEnd,
   OPEN_MIN_PAIRS,
   OPEN_THRESHOLD,
   openingValue,
   previousSeat,
   type TileFace,
   tileFace,
-  tileLabel,
 } from "@magdurlar/shared/games/okey";
 import { ArrowLeft, ArrowRight, ChevronDown, Undo2 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
@@ -25,7 +22,9 @@ import { ProgressMeter, ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Avatar } from "@/components/ui/avatar.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
+import { okeyColorName, tileName } from "@/lib/okey-label.ts";
 import { useFlip } from "@/lib/use-flip.ts";
 import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import type { BoardProps } from "../common/types.ts";
@@ -92,10 +91,6 @@ function groupInfo(tiles: readonly number[], okey: TileFace): { kind: GroupKind;
   return { kind: null, value: 0 };
 }
 
-const GROUP_LABEL: Record<Exclude<GroupKind, null>, string> = { run: "Seri", set: "Aynı sayı", pair: "Çift" };
-const MELD_LABEL: Record<Okey101TableMeld["kind"], string> = { run: "Seri", set: "Aynı sayı", pairs: "Çift" };
-const HOW_LABEL: Record<OkeyHandEnd, string> = { melds: "perlerle", pairs: "çiftlerle", void: "bitirilmeden" };
-
 function signed(n: number): string {
   return n > 0 ? `+${n}` : String(n);
 }
@@ -133,14 +128,16 @@ function useNarrowViewport(): boolean {
 
 export default function OkeyBoard(props: BoardProps) {
   const view = props.message.view;
+  const t = useT().okey;
   if (!isOkeyView(view)) {
-    return <p className="text-secondary">Okey masası yüklenemedi: beklenmeyen oyun durumu.</p>;
+    return <p className="text-secondary">{t.loadFailed}</p>;
   }
   // Local rack order, selection and groups reset per game session and hand (tile ids are reused).
   return <OkeyTable key={`${props.message.gameSessionId}:${view.handNumber}`} {...props} view={view} />;
 }
 
 function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
+  const t = useT().okey;
   const { message, view, nameOf, onAction, pending, connected = true } = props;
   const online = usePresence();
   const drawFx = useFx("draw");
@@ -296,8 +293,8 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
     if (view.variant === "okey") {
       return (
         <>
-          <span>{count} taş</span>
-          <span className="font-medium text-secondary">{view.points[seat] ?? 0} puan</span>
+          <span>{t.tileCount(count)}</span>
+          <span className="font-medium text-secondary">{t.points(view.points[seat] ?? 0)}</span>
         </>
       );
     }
@@ -305,9 +302,9 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
     const team = view.teams[seat];
     return (
       <>
-        <span>{count} taş</span>
-        <span className="font-medium text-secondary">{view.scores[seat] ?? 0} puan</span>
-        <span>{state === "melds" ? "açtı" : state === "pairs" ? "çiftten açtı" : "açmadı"}</span>
+        <span>{t.tileCount(count)}</span>
+        <span className="font-medium text-secondary">{t.points(view.scores[seat] ?? 0)}</span>
+        <span>{state === "melds" ? t.opened.melds : state === "pairs" ? t.opened.pairs : t.opened.none}</span>
         {team !== null && team !== undefined ? <TeamMark team={team} /> : null}
       </>
     );
@@ -351,7 +348,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
           <span className="w-full min-w-0 flex-1">
             <span className="block truncate text-sm font-medium" title={nameOf(seat)}>
               {nameOf(seat)}
-              {seat === extras?.seat ? <span className="font-normal text-muted"> (sen)</span> : null}
+              {seat === extras?.seat ? <span className="font-normal text-muted"> {t.seat.you}</span> : null}
             </span>
             <SeatPresence seat={seat} />
             <span
@@ -361,7 +358,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                 vertical && "justify-center",
               )}
             >
-              {seat === view.dealer ? <span>dağıtan</span> : null}
+              {seat === view.dealer ? <span>{t.dealer}</span> : null}
               {detailLines(seat)}
             </span>
             {isTurn ? (
@@ -369,7 +366,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                 <svg viewBox="0 0 10 10" className="size-2.5" aria-hidden="true">
                   <path d="M2 1 9 5 2 9Z" className="fill-accent" />
                 </svg>
-                Sırada
+                {t.seat.turn}
               </span>
             ) : null}
           </span>
@@ -390,7 +387,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
           id={`discard-top-${seat}`}
           data-tile={top}
           role="img"
-          aria-label={`${nameOf(seat)} son attığı: ${tileLabel(top, okey)}`}
+          aria-label={t.lastDiscard(nameOf(seat), tileName(top, okey))}
         >
           <TileFaceView id={top} okey={okey} className={PILE_TILE} />
         </span>
@@ -417,7 +414,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
           <button
             type="button"
             data-testid="draw-discard"
-            aria-label="Yandaki taşı al"
+            aria-label={t.takeSide}
             aria-describedby={`discard-top-${seat}`}
             data-legal={canAct && discardTakeable ? "true" : undefined}
             disabled={!canAct || !discardTakeable}
@@ -438,7 +435,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
           </span>
         )}
         <span className="text-center text-[0.65rem] leading-tight text-muted tabular-nums">
-          {isSide && canAct && discardTakeable ? <span className="block font-medium text-accent">Al</span> : null}
+          {isSide && canAct && discardTakeable ? <span className="block font-medium text-accent">{t.take}</span> : null}
           {pile.length}
         </span>
       </div>
@@ -486,8 +483,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
     <div className="flex flex-col gap-3" data-testid="okey-board" data-variant={view.variant}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="text-sm text-secondary">
-          {is101 ? "101 Okey" : "Okey"} · El {view.handNumber}
-          {meldPlayers ? `/${meldPlayers.hands}` : ""}
+          {t.handOf(is101 ? "101 Okey" : "Okey", view.handNumber, meldPlayers ? meldPlayers.hands : null)}
         </p>
       </div>
       {extras ? null : <GameStatus line={status} turn={turn} />}
@@ -513,7 +509,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                 <button
                   type="button"
                   data-testid="draw-stock"
-                  aria-label="Desteden taş çek"
+                  aria-label={t.drawStock}
                   data-legal={canAct && view.phase === "draw" ? "true" : undefined}
                   disabled={!canAct || view.phase !== "draw"}
                   onClick={() => send(is101 ? { type: "draw" } : { type: "draw", from: "stock" })}
@@ -522,23 +518,23 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                   <TileStack count={view.stockCount} className="w-[var(--play-tile-w)]" />
                 </button>
                 <span className="text-[0.7rem] text-muted tabular-nums">
-                  Deste: <span data-testid="stock-count">{view.stockCount}</span>
+                  {t.stock} <span data-testid="stock-count">{view.stockCount}</span>
                 </span>
               </div>
               <div className="flex flex-col items-center gap-1" data-testid="indicator" data-tile={view.indicator}>
-                <span role="img" aria-label={`Gösterge: ${tileLabel(view.indicator)}`}>
+                <span role="img" aria-label={t.indicatorLabel(tileName(view.indicator))}>
                   <TileFaceView id={view.indicator} okey={okey} className={PILE_TILE} />
                 </span>
-                <span className="text-[0.7rem] text-muted">Gösterge</span>
+                <span className="text-[0.7rem] text-muted">{t.indicator}</span>
               </div>
             </div>
             <p className="flex items-center gap-1.5 text-center text-xs text-secondary" data-testid="okey-label">
               <svg viewBox="0 0 12 12" className="size-3 text-tile-wild" fill="currentColor" aria-hidden="true">
                 <path d="m6 .6 1.5 3.4 3.7.3-2.8 2.4.9 3.6L6 8.4 2.7 10.3l.9-3.6L.8 4.3 4.5 4Z" />
               </svg>
-              Okey:{" "}
+              {t.okeyIs}{" "}
               <span className="font-medium text-accent">
-                {OKEY_COLOR_LABELS[okey.color]} {okey.n}
+                {okeyColorName(okey.color)} {okey.n}
               </span>
             </p>
           </div>
@@ -555,28 +551,31 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
           data-testid="last-hand"
         >
           <p>
-            Son el:{" "}
+            {t.lastHand.label}{" "}
             {view.lastHand.winner !== null
-              ? `${nameOf(view.lastHand.winner)} ${HOW_LABEL[view.lastHand.how]} bitirdi`
-              : "bitirilmeden kapandı"}
-            {view.lastHand.okeyDiscard ? " (okey atarak)" : ""}
+              ? t.lastHand.finished(nameOf(view.lastHand.winner), t.how[view.lastHand.how])
+              : t.lastHand.void}
+            {view.lastHand.okeyDiscard ? t.lastHand.okeyDiscard : ""}
           </p>
           <p className="text-muted">
-            {view.lastHand.deltas.map((delta, seat) => `${nameOf(seat)}: ${signed(delta)}`).join(" · ")}
+            {view.lastHand.deltas.map((delta, seat) => t.lastHand.delta(nameOf(seat), signed(delta))).join(" · ")}
           </p>
         </div>
       ) : null}
       {view.variant === "okey-101" && view.lastPenalty ? (
         <p className="text-sm text-danger" data-testid="last-penalty">
-          Ceza: {nameOf(view.lastPenalty.seat)} +101 (
-          {view.lastPenalty.reason === "islek" ? "işlek taş attı" : "okey attı"}, {view.lastPenalty.hand}. el)
+          {t.penalty.line(
+            nameOf(view.lastPenalty.seat),
+            view.lastPenalty.reason === "islek" ? "islek" : "okey",
+            view.lastPenalty.hand,
+          )}
         </p>
       ) : null}
 
       {meldPlayers ? (
         <section
           className="rounded-2xl border border-line bg-table/50 p-3 max-sm:order-2"
-          aria-label="Masadaki perler"
+          aria-label={t.melds.area}
           data-testid="meld-area"
           data-expanded={showMelds}
         >
@@ -592,7 +591,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
               className="flex min-h-11 w-full items-center justify-between gap-2 text-left max-sm:cursor-pointer sm:pointer-events-none sm:min-h-0"
             >
               <span>
-                Masadaki perler <span className="tabular-nums text-muted">({meldPlayers.table.length})</span>
+                {t.melds.title} <span className="tabular-nums text-muted">({meldPlayers.table.length})</span>
               </span>
               <ChevronDown aria-hidden="true" className={cn("size-4 sm:hidden", showMelds && "rotate-180")} />
             </button>
@@ -600,7 +599,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
           <div id="meld-list" className={cn(!showMelds && "max-sm:hidden")}>
             {meldPlayers.table.length === 0 ? (
               <p className="mt-2 flex min-h-16 items-center justify-center rounded-lg border border-dashed border-edge px-3 text-center text-xs text-muted">
-                Henüz per indirilmedi. Açan oyuncunun perleri burada görünür.
+                {t.melds.empty}
               </p>
             ) : (
               <ul className="mt-2 flex flex-col gap-2">
@@ -618,11 +617,11 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                       <span className="truncate font-medium" title={nameOf(meld.owner)}>
                         {index + 1}. {nameOf(meld.owner)}
                       </span>
-                      <span className="text-muted">{MELD_LABEL[meld.kind]}</span>
+                      <span className="text-muted">{t.groupKinds[meld.kind === "pairs" ? "pairs" : meld.kind]}</span>
                     </span>
                     <span className="flex flex-wrap gap-1">
                       {meld.tiles.map((id) => (
-                        <span key={id} data-tile={id} role="img" aria-label={tileLabel(id, okey)}>
+                        <span key={id} data-tile={id} role="img" aria-label={tileName(id, okey)}>
                           <TileFaceView id={id} okey={okey} className={MELD_TILE} />
                         </span>
                       ))}
@@ -634,14 +633,14 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                             size="md"
                             variant="secondary"
                             data-testid="layoff"
-                            aria-label={`Seçili taşı ${index + 1}. pere işle`}
+                            aria-label={t.melds.layoffLabel(index + 1)}
                             disabled={!canAct || singleSelected === undefined || meld.kind === "pairs"}
                             onClick={() =>
                               singleSelected !== undefined &&
                               send({ type: "layoff", tile: singleSelected, meldId: meld.id })
                             }
                           >
-                            İşle
+                            {t.melds.layoff}
                           </Button>
                         ) : null}
                         {view.phase === "draw" ? (
@@ -649,11 +648,11 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                             size="md"
                             variant="secondary"
                             data-testid="take-layoff"
-                            aria-label={`Yandaki taşı ${index + 1}. pere işle`}
+                            aria-label={t.melds.takeLayoffLabel(index + 1)}
                             disabled={!canAct || !discardTakeable || meld.kind === "pairs"}
                             onClick={() => send({ type: "takeAndLayoff", meldId: meld.id })}
                           >
-                            Yandaki taşı işle
+                            {t.melds.takeLayoff}
                           </Button>
                         ) : null}
                       </span>
@@ -669,7 +668,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
       {extras ? (
         <section
           className="flex flex-col gap-2 max-sm:order-1"
-          aria-label="Istakan"
+          aria-label={t.rack.label}
           onKeyDown={(e) => {
             if (e.key === "Escape") setSelected([]);
             if (e.key.toLowerCase() === "z" && (e.ctrlKey || e.metaKey)) {
@@ -679,7 +678,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
           }}
         >
           <div className="flex items-center gap-0.5 sm:gap-2">
-            <h3 className="mr-auto min-w-0 truncate text-sm text-secondary">Istakan · {rack.length}</h3>
+            <h3 className="mr-auto min-w-0 truncate text-sm text-secondary">{t.rack.title(rack.length)}</h3>
             <Button
               size="md"
               variant="ghost"
@@ -687,7 +686,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
               data-testid="sort-series"
               onClick={() => sortBy(seriesKey)}
             >
-              Seri diz
+              {t.rack.sortSeries}
             </Button>
             <Button
               size="md"
@@ -696,12 +695,12 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
               data-testid="sort-pairs"
               onClick={() => sortBy(pairKey)}
             >
-              Çift diz
+              {t.rack.sortPairs}
             </Button>
             <Button
               size="icon"
               variant="ghost"
-              aria-label="Seçili taşı sola taşı"
+              aria-label={t.rack.moveLeft}
               disabled={singleSelected === undefined}
               onClick={() => move(-1)}
             >
@@ -710,7 +709,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
             <Button
               size="icon"
               variant="ghost"
-              aria-label="Seçili taşı sağa taşı"
+              aria-label={t.rack.moveRight}
               disabled={singleSelected === undefined}
               onClick={() => move(1)}
             >
@@ -720,7 +719,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
               size="icon"
               variant="ghost"
               data-testid="rack-undo"
-              aria-label="Son düzenlemeyi geri al"
+              aria-label={t.rack.undo}
               disabled={!undo}
               onClick={applyUndo}
             >
@@ -758,7 +757,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                       style={dealFx ? ({ "--i": rows.flat().indexOf(id) } as CSSProperties) : undefined}
                       data-selected={isSelected ? "true" : undefined}
                       aria-pressed={isSelected}
-                      aria-label={`${tileLabel(id, okey)} taşı`}
+                      aria-label={t.tile.named(tileName(id, okey))}
                       onClick={() => toggle(id)}
                       className={cn(
                         "play-target rounded-[14%] p-0.5 motion-safe:transition-transform sm:p-0",
@@ -784,11 +783,11 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                 size="md"
                 variant="secondary"
                 data-testid="take-and-open"
-                aria-label="Yandaki taşla aç/indir"
+                aria-label={t.actions.takeAndOpen}
                 disabled={!canAct || !discardTakeable || !groupsWithDiscard}
                 onClick={() => send({ type: "takeAndOpen", melds: groups })}
               >
-                Yandaki taşla aç/indir
+                {t.actions.takeAndOpen}
               </Button>
             ) : null}
             {view.phase === "discard" ? (
@@ -796,11 +795,11 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                 <Button
                   size="md"
                   data-testid="discard-selected"
-                  aria-label="Seçili taşı at"
+                  aria-label={t.actions.discardLabel}
                   disabled={!canAct || singleSelected === undefined}
                   onClick={() => singleSelected !== undefined && send({ type: "discard", tile: singleSelected })}
                 >
-                  Taşı at
+                  {t.actions.discard}
                 </Button>
                 {is101 ? (
                   <>
@@ -808,21 +807,23 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                       size="md"
                       variant="secondary"
                       data-testid="open"
-                      aria-label={openTotal !== null && opened === null ? `Aç · ${openTotal}` : "Aç"}
+                      aria-label={
+                        openTotal !== null && opened === null ? t.actions.openWith(openTotal) : t.actions.open
+                      }
                       disabled={!canAct || opened !== null || groups.length === 0}
                       onClick={() => send({ type: "open", melds: groups })}
                     >
-                      {openTotal !== null && opened === null ? `Aç · ${openTotal}` : "Aç"}
+                      {openTotal !== null && opened === null ? t.actions.openWith(openTotal) : t.actions.open}
                     </Button>
                     <Button
                       size="md"
                       variant="secondary"
                       data-testid="lay-new"
-                      aria-label="Yeni per indir"
+                      aria-label={t.actions.layNew}
                       disabled={!canAct || opened === null || groups.length === 0}
                       onClick={() => send({ type: "layNew", melds: groups })}
                     >
-                      Yeni per indir
+                      {t.actions.layNew}
                     </Button>
                   </>
                 ) : null}
@@ -830,7 +831,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                   size="md"
                   variant="secondary"
                   data-testid="finish"
-                  aria-label="Bitir"
+                  aria-label={t.actions.finish}
                   className="border-success/70 text-success"
                   disabled={!canAct || singleSelected === undefined}
                   onClick={() => {
@@ -846,39 +847,42 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                     }
                   }}
                 >
-                  Bitir
+                  {t.actions.finish}
                 </Button>
               </>
             ) : null}
           </div>
 
           {active ? (
-            <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3" aria-label="Gruplar">
+            <section
+              className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3"
+              aria-label={t.groups.label}
+            >
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="mr-auto text-sm text-secondary">Gruplar</h3>
+                <h3 className="mr-auto text-sm text-secondary">{t.groups.title}</h3>
                 {is101 && discardTakeable ? (
                   <Button
                     size="md"
                     variant="ghost"
                     data-testid="include-discard"
                     aria-pressed={includeDiscard}
-                    aria-label="Yandaki taşı gruba ekle"
+                    aria-label={t.groups.includeDiscard}
                     disabled={groupsWithDiscard}
                     className={includeDiscard ? "bg-table text-accent" : undefined}
                     onClick={() => setIncludedTile(includeDiscard ? null : (prevTop ?? null))}
                   >
-                    Yandaki taşı gruba ekle
+                    {t.groups.includeDiscard}
                   </Button>
                 ) : null}
                 <Button
                   size="md"
                   variant="secondary"
                   data-testid="make-group"
-                  aria-label="Grup yap"
+                  aria-label={t.groups.make}
                   disabled={selected.length === 0 && !(includeDiscard && discardTakeable)}
                   onClick={makeGroup}
                 >
-                  Grup yap
+                  {t.groups.make}
                 </Button>
                 {selected.length > 0 ? (
                   <Button
@@ -891,32 +895,32 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                       setSelected([]);
                     }}
                   >
-                    Seçimi bırak
+                    {t.groups.clearSelection}
                   </Button>
                 ) : null}
                 <Button
                   size="md"
                   variant="ghost"
                   data-testid="undo-group"
-                  aria-label="Son grubu geri al"
+                  aria-label={t.groups.undoLast}
                   disabled={groups.length === 0}
                   onClick={() => edit({ groups: groups.slice(0, -1) })}
                 >
-                  Son grubu geri al
+                  {t.groups.undoLast}
                 </Button>
                 <Button
                   size="md"
                   variant="ghost"
                   data-testid="clear-groups"
-                  aria-label="Grupları temizle"
+                  aria-label={t.groups.clearAll}
                   disabled={groups.length === 0}
                   onClick={() => edit({ groups: [] })}
                 >
-                  Grupları temizle
+                  {t.groups.clearAll}
                 </Button>
               </div>
               {groups.length === 0 ? (
-                <p className="text-xs text-muted">Taşları seçip “Grup yap” ile per veya çift oluştur.</p>
+                <p className="text-xs text-muted">{t.groups.hint}</p>
               ) : (
                 <ul className="flex flex-wrap gap-2">
                   {groups.map((group, index) => {
@@ -932,20 +936,20 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                       >
                         <span className="flex flex-wrap gap-1">
                           {group.map((id) => (
-                            <span key={id} data-tile={id} role="img" aria-label={tileLabel(id, okey)}>
+                            <span key={id} data-tile={id} role="img" aria-label={tileName(id, okey)}>
                               <TileFaceView id={id} okey={okey} className={MELD_TILE} />
                             </span>
                           ))}
                         </span>
                         <span className="text-xs text-secondary">
-                          {info.kind ? GROUP_LABEL[info.kind] : "Geçersiz"}
+                          {info.kind ? t.groupKinds[info.kind] : t.groups.invalid}
                           {info.kind === "run" || info.kind === "set" ? ` · ${info.value}` : ""}
                         </span>
                         <Button
                           size="icon"
                           variant="ghost"
                           className="size-9"
-                          aria-label={`${index + 1}. grubu kaldır`}
+                          aria-label={t.groups.removeLabel(index + 1)}
                           onClick={() => edit({ groups: groups.filter((_, i) => i !== index) })}
                         >
                           ✕
@@ -971,25 +975,25 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
                     }
                   >
                     {opened !== null
-                      ? "Açtın: yeni per indirebilir veya taş işleyebilirsin."
+                      ? t.open.done
                       : openTotal !== null
-                        ? `Açılış toplamı: ${openTotal} / ${OPEN_THRESHOLD}${openTotal >= OPEN_THRESHOLD ? " ✓ Açabilirsin" : ""}`
+                        ? t.open.total(openTotal, OPEN_THRESHOLD, openTotal >= OPEN_THRESHOLD)
                         : allPairs
-                          ? `Çift sayısı: ${groups.length} / ${OPEN_MIN_PAIRS}`
+                          ? t.open.pairs(groups.length, OPEN_MIN_PAIRS)
                           : groups.length === 0
-                            ? `Açılış toplamı: 0 / ${OPEN_THRESHOLD}`
-                            : "Açarken seri/per ile çift karıştırılamaz ya da bir grup geçersiz"}
+                            ? t.open.zero(OPEN_THRESHOLD)
+                            : t.open.mixed}
                   </p>
                   {opened === null ? (
                     allPairs && openTotal === null ? (
                       <ProgressMeter
-                        label="Açılış için çift"
+                        label={t.open.pairsMeter}
                         value={Math.min(groups.length, OPEN_MIN_PAIRS)}
                         max={OPEN_MIN_PAIRS}
                       />
                     ) : (
                       <ProgressMeter
-                        label="Açılış toplamı"
+                        label={t.open.totalMeter}
                         value={Math.min(openTotal ?? 0, OPEN_THRESHOLD)}
                         max={OPEN_THRESHOLD}
                       />
@@ -1004,21 +1008,21 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
 
       <ScorePanel
         className="max-sm:order-3"
-        title="Puan tablosu"
+        title={t.scores.title}
         summary={
           extras
             ? view.variant === "okey"
-              ? `Sen ${view.points[extras.seat] ?? 0} puan`
-              : `Sen ${view.scores[extras.seat] ?? 0} puan`
+              ? t.scores.you(view.points[extras.seat] ?? 0)
+              : t.scores.you(view.scores[extras.seat] ?? 0)
             : undefined
         }
       >
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-muted">
             <tr>
-              <th className="py-1 font-medium">Oyuncu</th>
-              <th className="py-1 text-right font-medium">Taş</th>
-              <th className="py-1 text-right font-medium">Puan</th>
+              <th className="py-1 font-medium">{t.scores.player}</th>
+              <th className="py-1 text-right font-medium">{t.scores.tiles}</th>
+              <th className="py-1 text-right font-medium">{t.scores.points}</th>
             </tr>
           </thead>
           <tbody>
@@ -1041,7 +1045,7 @@ function OkeyTable(props: BoardProps & { view: OkeyAnyView }) {
             {Object.entries(view.teamScores)
               .map(([team, score]) => {
                 const members = view.teams.flatMap((t, s) => (t === Number(team) ? [nameOf(s)] : []));
-                return `Takım ${Number(team) + 1} (${members.join(", ")}): ${score}`;
+                return t.scores.team(Number(team) + 1, members.join(", "), score);
               })
               .join(" · ")}
           </p>

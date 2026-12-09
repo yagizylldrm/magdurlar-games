@@ -1,7 +1,9 @@
-import { type CardCode, cardLabel } from "@magdurlar/shared/games/cards";
+import type { CardCode } from "@magdurlar/shared/games/cards";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useFx } from "@/components/game/feedback.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { useT } from "@/i18n/index.ts";
+import { cardName } from "@/lib/card-label.ts";
 import { cn } from "@/lib/cn.ts";
 import { useFlip } from "@/lib/use-flip.ts";
 import { PlayingCard } from "./playing-card.tsx";
@@ -40,12 +42,13 @@ export function HandFan({
   active,
   pending,
   onPlay,
-  actionLabel = cardLabel,
+  actionLabel = cardName,
   size = "md",
   testId,
   cardTestId,
   onSelectionChange,
 }: HandFanProps) {
+  const t = useT().cards;
   const twoStep = useTwoStep();
   const listRef = useRef<HTMLUListElement>(null);
   useFlip(listRef, cards.join());
@@ -126,7 +129,7 @@ export function HandFan({
         {twoStep && selected !== null ? (
           <span className="flex gap-2">
             <Button size="md" disabled={pending} onClick={confirm}>
-              Oyna: {cardLabel(selected)}
+              {t.playSelected(cardName(selected))}
             </Button>
             <Button
               size="md"
@@ -137,11 +140,11 @@ export function HandFan({
                 setSelected(null);
               }}
             >
-              Vazgeç
+              {t.cancel}
             </Button>
           </span>
         ) : canAct ? (
-          <span>{twoStep ? "Bir karta dokun, sonra onayla." : "Oynamak için bir karta tıkla."}</span>
+          <span>{twoStep ? t.tapThenConfirm : t.tapToPlay}</span>
         ) : null}
       </div>
     </div>

@@ -6,13 +6,13 @@ import {
   type TavlaFrom,
   type TavlaStep,
   type TavlaView,
-  tavlaPlaceLabel,
 } from "@magdurlar/shared/games/tavla";
 import { RotateCcw, Undo2 } from "lucide-react";
 import { type Ref, useEffect, useRef, useState } from "react";
 import { useFx, useFxToken } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { msg, useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import { TurnIndicator } from "../common/turn-indicator.tsx";
@@ -20,14 +20,13 @@ import type { BoardProps } from "../common/types.ts";
 import { PlayerPlate } from "../satranc/player-plate.tsx";
 import { diceDisplay, tavlaControls, tavlaStatus } from "./status.ts";
 
-const COLOR_NAME = ["beyaz", "siyah"] as const;
 /** Relative points (from the viewer's bear-off edge) drawn left to right: far row, then near row. */
 const FAR_ROW = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
 const NEAR_ROW = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
 const MAX_DRAWN = 5;
 
 function colorName(seat: number): string {
-  return COLOR_NAME[seat === 1 ? 1 : 0];
+  return msg().tavla.colors[seat === 1 ? 1 : 0] ?? "";
 }
 
 /** Seat expected to act now, for the turn indicator. */
@@ -175,12 +174,13 @@ function Die({
   className?: string;
 }) {
   // The faces always come from the server projection; the roll only plays while the real values settle.
+  const t = useT().tavla;
   const rolling = useFx("dice");
   return (
     <svg
       viewBox="0 0 48 48"
       role="img"
-      aria-label={used ? `Zar: ${value}, kullanıldı` : `Zar: ${value}`}
+      aria-label={t.die(value, used)}
       data-used={used ? "true" : undefined}
       className={cn(
         "size-12 shrink-0 drop-shadow-[0_3px_3px_rgba(0,0,0,0.5)] sm:size-14",
@@ -245,6 +245,7 @@ function TurnStatus({
 }
 
 export default function TavlaBoard({ message, nameOf, onAction, pending, sending, connected }: BoardProps) {
+  const t = useT().tavla;
   const [selected, setSelected] = useState<TavlaFrom | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -297,7 +298,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
   }
 
   const view = message.view;
-  if (!isTavlaView(view)) return <p className="text-secondary">Tavla masası yüklenemedi.</p>;
+  if (!isTavlaView(view)) return <p className="text-secondary">{t.loadFailed}</p>;
 
   const me = message.seat;
   const live = message.status === "ACTIVE";
@@ -332,8 +333,8 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
     const isSource = sources.has(point);
     const isTarget = targets.has(point);
     const isSelected = selected === point;
-    const owner = pt.owner === null ? "boş" : `${pt.count} ${colorName(pt.owner)} pul`;
-    const hint = isSelected ? ", seçili" : isTarget ? ", buraya oyna" : isSource ? ", seçilebilir" : "";
+    const owner = pt.owner === null ? t.point.empty : t.point.owned(pt.count, colorName(pt.owner));
+    const hint = isSelected ? t.point.selected : isTarget ? t.point.target : isSource ? t.point.source : "";
     const col = far ? FAR_ROW.indexOf(relative) : NEAR_ROW.indexOf(relative);
     const gridColumn = col < 6 ? col + 1 : col + 2;
     return (
@@ -348,7 +349,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
         )}
         disabled={!(isSource || isTarget)}
         onClick={() => clickPlace(point)}
-        aria-label={`${point}. hane: ${owner}${hint}`}
+        aria-label={t.point.label(point, owner, hint)}
         aria-pressed={isSource ? isSelected : undefined}
         data-testid="tavla-point"
         data-point={point}
@@ -415,7 +416,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
   };
 
   const rollLabel =
-    view.phase === "opening" ? "Başlangıç zarı at" : view.phase === "gameOver" ? "Yeni oyun için zar at" : "Zar at";
+    view.phase === "opening" ? t.roll.opening : view.phase === "gameOver" ? t.roll.newGame : t.roll.roll;
 
   const plate = (seat: number) => (
     <PlayerPlate
@@ -432,21 +433,20 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
               seat === 0 ? "bg-paper" : "bg-ink",
             )}
           />
-          {seat === 0 ? "Beyaz" : "Siyah"}
+          {t.sides[seat === 0 ? 0 : 1]}
         </span>
       }
-      detail={<span className="tabular-nums">{pips(view, seat)} pip</span>}
+      detail={<span className="tabular-nums">{t.pip(pips(view, seat))}</span>}
       trailing={
-        <span className="pl-2 text-right" title="Maç puanı">
-          <span className="sr-only">Maç puanı: </span>
+        <span className="pl-2 text-right" title={t.matchScore}>
+          <span className="sr-only">{t.matchScoreLabel} </span>
           <span className="text-lg font-semibold tabular-nums">{view.score[seat] ?? 0}</span>
         </span>
       }
     />
   );
 
-  const stepLabel = (s: TavlaStep) =>
-    `${tavlaPlaceLabel(s.from)}${s.from === "bar" ? "" : "den"} ${tavlaPlaceLabel(s.to)}${s.to === "off" ? "" : "ye"}, ${s.die} zarı ile`;
+  const stepLabel = (s: TavlaStep) => t.step(s.from, s.to, s.die);
   // The list stays mounted while a move is in flight (buttons disabled), so keyboard focus and the open state survive.
   const listed = myTurnToMove ? view.legalSteps : [];
   const uniqueSteps = listed.filter(
@@ -470,7 +470,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
           className="mx-auto w-full min-w-0 max-w-[min(100%,calc((100svh-17rem)*1.7))] short-land:col-start-1 short-land:row-span-6 short-land:row-start-1 lg:col-start-1 lg:row-span-5 lg:row-start-1 short-land:max-w-[min(100%,calc((100svh-5rem)*1.7))] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:max-w-none max-sm:rounded-none rounded-xl bg-(--tv-frame) p-0.5 shadow-[0_10px_28px_rgba(0,0,0,0.5)] sm:p-1.5"
           style={TAVLA_VARS}
         >
-          <legend className="sr-only">Tavla tahtası</legend>
+          <legend className="sr-only">{t.board}</legend>
           <div className="@container">
             <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_minmax(0,1.4fr)_repeat(6,minmax(0,1fr))_minmax(0,2fr)] grid-rows-[auto_auto_auto_auto] gap-x-px rounded-md bg-(--tv-felt) px-0.5">
               {FAR_ROW.map((rel) => numberCell(rel, true))}
@@ -487,7 +487,13 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                 )}
                 disabled={!barSource}
                 onClick={() => clickPlace("bar")}
-                aria-label={`Kırık pullar: ${colorName(0)} ${view.bar[0]}, ${colorName(1)} ${view.bar[1]}${barSource ? (selected === "bar" ? ", seçili" : ", seçilebilir") : ""}`}
+                aria-label={t.barLabel(
+                  colorName(0),
+                  view.bar[0],
+                  colorName(1),
+                  view.bar[1],
+                  barSource ? (selected === "bar" ? t.barSelected : t.barSelectable) : "",
+                )}
                 aria-pressed={barSource ? selected === "bar" : undefined}
                 data-testid="tavla-bar"
                 data-white={view.bar[0]}
@@ -503,7 +509,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                   aria-hidden="true"
                   className="py-1 text-[0.55rem] font-medium tracking-widest text-muted uppercase [writing-mode:vertical-rl] sm:text-[0.65rem]"
                 >
-                  Kırık
+                  {t.bar}
                 </span>
                 <span className="flex w-full flex-col items-center justify-start">
                   {barMine > 0 ? <Stack seat={viewerSeat} count={barMine} reverse={false} /> : null}
@@ -520,7 +526,13 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                 )}
                 disabled={!offTarget}
                 onClick={() => clickPlace("off")}
-                aria-label={`Toplanan pullar: ${colorName(0)} ${view.off[0]}, ${colorName(1)} ${view.off[1]}${offTarget ? ", pulu topla" : ""}`}
+                aria-label={t.offLabel(
+                  colorName(0),
+                  view.off[0],
+                  colorName(1),
+                  view.off[1],
+                  offTarget ? t.offHint : "",
+                )}
                 data-testid="tavla-off"
                 data-white={view.off[0]}
                 data-black={view.off[1]}
@@ -537,7 +549,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                   aria-hidden="true"
                   className="py-1 text-[0.55rem] font-medium tracking-widest text-muted uppercase [writing-mode:vertical-rl] sm:text-[0.65rem]"
                 >
-                  Toplama
+                  {t.off}
                 </span>
                 <span className="flex w-full flex-col-reverse items-center gap-0.5">
                   <span className="text-[0.6rem] tabular-nums text-fg sm:text-xs">
@@ -567,7 +579,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
               className="flex min-h-16 flex-wrap items-center gap-2.5 rounded-lg bg-surface px-3 py-2 max-sm:min-h-12 max-sm:gap-1.5 max-sm:py-1 short-land:min-h-12 short-land:gap-1.5 short-land:py-1"
               data-testid="tavla-dice"
             >
-              <span className="sr-only">Bu turun zarları:</span>
+              <span className="sr-only">{t.diceOfTurn}</span>
               {diceDisplay(view).map((d, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: dice with equal values are interchangeable
                 <Die key={i} value={d.value} used={d.used} className="max-sm:size-10 short-land:size-9" />
@@ -576,37 +588,36 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
           ) : null}
           {view.phase === "opening" || (view.phase === "roll" && view.lastRoll === null) ? (
             <p className="text-sm text-secondary" data-testid="tavla-opening">
-              Başlangıç zarları: {nameOf(0)} {o0 ?? "–"} · {nameOf(1)} {o1 ?? "–"}
-              {openingTie ? " · Berabere, yeniden atılacak." : ""}
-              {view.phase === "roll" ? ` · ${nameOf(view.turn)} başlıyor.` : ""}
+              {t.opening.rolls(nameOf(0), String(o0 ?? "–"), nameOf(1), String(o1 ?? "–"))}
+              {openingTie ? t.opening.tie : ""}
+              {view.phase === "roll" ? t.opening.starts(nameOf(view.turn)) : ""}
             </p>
           ) : null}
           {view.lastRoll && view.phase !== "move" && view.phase !== "opening" ? (
             <p className="flex flex-wrap items-center gap-2 text-sm text-secondary" data-testid="tavla-last-roll">
-              {nameOf(view.lastRoll.seat)} attı:{" "}
+              {t.rolled(nameOf(view.lastRoll.seat))}{" "}
               <span className="flex gap-1.5">
                 <Die value={view.lastRoll.dice[0]} past className="size-9 sm:size-10" />
                 <Die value={view.lastRoll.dice[1]} past className="size-9 sm:size-10" />
               </span>
-              {view.lastRoll.blocked ? <span>Oynanacak hamle kalmadı; sıra geçti.</span> : null}
+              {view.lastRoll.blocked ? <span>{t.blocked}</span> : null}
             </p>
           ) : null}
           {view.lastGame && view.phase !== "move" ? (
             <p className="text-sm text-accent" data-testid="tavla-last-game">
-              {nameOf(view.lastGame.winner)} oyunu kazandı{view.lastGame.mars ? " (mars)" : ""}: +{view.lastGame.points}{" "}
-              puan.
+              {t.wonGame(nameOf(view.lastGame.winner), Boolean(view.lastGame.mars), view.lastGame.points)}
             </p>
           ) : null}
           {view.phase === "matchOver" ? (
             <p className="text-sm font-medium text-accent" data-testid="tavla-match-over">
               {view.resignedBy !== null
-                ? `${nameOf(view.resignedBy)} teslim oldu; maçı ${nameOf(1 - view.resignedBy)} kazandı.`
-                : `Maçı ${nameOf(view.score[0] >= view.matchPoints ? 0 : 1)} kazandı.`}
+                ? t.matchOver.resigned(nameOf(view.resignedBy), nameOf(1 - view.resignedBy))
+                : t.matchOver.won(nameOf(view.score[0] >= view.matchPoints ? 0 : 1))}
             </p>
           ) : null}
           {controls.turn ? (
             <fieldset className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:gap-1 lg:[&_button]:px-2.5 lg:[&_svg]:hidden max-sm:gap-1 max-sm:[&_button]:px-2.5 max-sm:[&_button]:text-sm max-sm:[&_svg]:hidden short-land:gap-1 short-land:[&_button]:px-2.5 short-land:[&_button]:text-sm short-land:[&_svg]:hidden">
-              <legend className="sr-only">Tur kontrolleri</legend>
+              <legend className="sr-only">{t.turnControls}</legend>
               <Button
                 ref={undoButton}
                 variant="secondary"
@@ -615,7 +626,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                 data-testid="tavla-undo"
               >
                 <Undo2 aria-hidden="true" className="size-4" />
-                Geri al
+                {t.undo}
               </Button>
               <Button
                 variant="ghost"
@@ -624,7 +635,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                 data-testid="tavla-reset"
               >
                 <RotateCcw aria-hidden="true" className="size-4" />
-                Baştan al
+                {t.reset}
               </Button>
               <Button
                 size="lg"
@@ -633,7 +644,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                 disabled={!controls.confirm}
                 data-testid="tavla-confirm"
               >
-                Turu bitir
+                {t.confirm}
               </Button>
             </fieldset>
           ) : me !== null && live ? (
@@ -658,11 +669,11 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
           >
             <TurnIndicator message={message} activeSeat={turnSeat} nameOf={nameOf} announce={false} />
           </span>
-          {sending ? <span data-testid="tavla-sending">Gönderiliyor…</span> : null}
+          {sending ? <span data-testid="tavla-sending">{t.sending}</span> : null}
           {me !== null && live && selected !== null ? (
-            <span>Seçili: {tavlaPlaceLabel(selected)}. Yeşil haneye dokunun.</span>
+            <span>{t.selected(t.place(selected))}</span>
           ) : me !== null && live && myMove && view.legalSteps.length > 0 ? (
-            <span>Oynatmak istediğiniz pulu seçin.</span>
+            <span>{t.pickChecker}</span>
           ) : null}
         </div>
       </div>
@@ -671,7 +682,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
         {draftMoves.length > 0 ? (
           <section className="rounded-lg bg-surface px-3 py-2" data-testid="tavla-turn-moves">
             <h3 className="text-sm text-secondary">
-              {!live ? "Onaylanmamış hamleler" : view.turn === me ? "Bu turdaki hamleler" : "Onaylanmamış hamleler"}
+              {!live ? t.unconfirmed : view.turn === me ? t.thisTurn : t.unconfirmed}
             </h3>
             <ol className="mt-1 flex flex-wrap gap-1.5">
               {draftMoves.map((s, i) => (
@@ -682,12 +693,12 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                 >
                   <span className="sr-only">
                     {stepLabel(s)}
-                    {s.hit ? ", pul vurdu" : ""}
+                    {s.hit ? t.hit : ""}
                   </span>
                   <span aria-hidden="true">
-                    {s.from === "bar" ? "Kırık" : s.from} → {s.to === "off" ? "Çıkış" : s.to}
+                    {s.from === "bar" ? t.bar : s.from} → {s.to === "off" ? t.exit : s.to}
                     <span className="ml-1 text-xs text-muted">({s.die})</span>
-                    {s.hit ? <span className="ml-1 text-xs text-warning">vurdu</span> : null}
+                    {s.hit ? <span className="ml-1 text-xs text-warning">{t.hitShort}</span> : null}
                   </span>
                 </li>
               ))}
@@ -702,7 +713,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
             onToggle={(e) => setListOpen(e.currentTarget.open)}
           >
             <summary className="flex min-h-11 cursor-pointer items-center px-4 py-2 text-base font-semibold">
-              Hamleyi listeden seç
+              {t.pickFromList}
             </summary>
             <div ref={stepList} className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto px-3 pb-3">
               {uniqueSteps.map((s) => (
@@ -719,7 +730,7 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                   }}
                   className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-edge bg-table px-3 text-sm tabular-nums hover:bg-table-hover data-[selected=true]:border-accent data-[selected=true]:ring-2 data-[selected=true]:ring-accent"
                 >
-                  {s.from === "bar" ? "Kırık" : s.from} → {s.to === "off" ? "Çıkış" : s.to}
+                  {s.from === "bar" ? t.bar : s.from} → {s.to === "off" ? t.exit : s.to}
                   <span className="ml-1.5 text-xs text-muted">({s.die})</span>
                 </button>
               ))}
@@ -737,10 +748,10 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                   disabled={pending}
                   data-testid="tavla-resign-confirm"
                 >
-                  Evet, teslim ol
+                  {t.yesResign}
                 </Button>
                 <Button variant="ghost" onClick={() => setConfirmResign(false)}>
-                  Vazgeç
+                  {t.cancel}
                 </Button>
               </>
             ) : (
@@ -750,34 +761,34 @@ export default function TavlaBoard({ message, nameOf, onAction, pending, sending
                 disabled={pending}
                 data-testid="tavla-resign"
               >
-                Teslim ol
+                {t.resign}
               </Button>
             )}
           </div>
         ) : null}
 
-        <ScorePanel title="Maç durumu" summary={`${view.score[0]} – ${view.score[1]} · ${view.gameNumber}. oyun`}>
+        <ScorePanel title={t.match} summary={t.matchSummary(view.score[0], view.score[1], view.gameNumber)}>
           <div className="flex flex-col gap-3 text-sm">
             <p className="tabular-nums text-secondary" data-testid="tavla-score">
-              {view.matchPoints} puanlık maç · {view.gameNumber}. oyun
+              {t.matchLine(view.matchPoints, view.gameNumber)}
             </p>
             <table className="w-full text-left tabular-nums">
               <thead className="text-xs text-muted">
                 <tr>
                   <th scope="col" className="pb-1 font-normal">
-                    Oyuncu
+                    {t.table.player}
                   </th>
                   <th scope="col" className="pb-1 text-right font-normal">
-                    Puan
+                    {t.table.score}
                   </th>
                   <th scope="col" className="pb-1 text-right font-normal">
-                    Pip
+                    {t.table.pip}
                   </th>
                   <th scope="col" className="pb-1 text-right font-normal">
-                    Kırık
+                    {t.table.bar}
                   </th>
                   <th scope="col" className="pb-1 text-right font-normal">
-                    Toplanan
+                    {t.table.off}
                   </th>
                 </tr>
               </thead>

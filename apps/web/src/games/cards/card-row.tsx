@@ -1,5 +1,6 @@
 import type { CardCode } from "@magdurlar/shared/games/cards";
-import { cardLabel } from "@magdurlar/shared/games/cards";
+import { msg } from "@/i18n/index.ts";
+import { cardName } from "@/lib/card-label.ts";
 import { cn } from "@/lib/cn.ts";
 import { type CardSize, PlayingCard } from "./playing-card.tsx";
 
@@ -25,7 +26,7 @@ export function CardRow({
   size = "md",
   onPlay,
   disabled = false,
-  actionLabel = (card) => `${cardLabel(card)} oyna`,
+  actionLabel = (card) => msg().cards.play(cardName(card)),
   testId,
   cardTestId,
   className,

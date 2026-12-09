@@ -6,20 +6,14 @@ import {
   mustBid,
   nextMinBid,
 } from "@magdurlar/shared/games/batak";
-import {
-  type CardCode,
-  cardLabel,
-  isRedSuit,
-  SUIT_LABEL,
-  SUIT_SYMBOL,
-  SUITS,
-  type Suit,
-} from "@magdurlar/shared/games/cards";
+import { type CardCode, isRedSuit, SUIT_SYMBOL, SUITS, type Suit } from "@magdurlar/shared/games/cards";
 import { useState } from "react";
 import { useConfirmedEvents, useFx } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Button } from "@/components/ui/button.tsx";
+import { msg, useT } from "@/i18n/index.ts";
+import { cardName } from "@/lib/card-label.ts";
 import { cn } from "@/lib/cn.ts";
 import { FaceDownRow } from "../cards/card-row.tsx";
 import { HandFan } from "../cards/hand-fan.tsx";
@@ -29,14 +23,6 @@ import { GameStatus, useGameStatus } from "../common/game-status.tsx";
 import type { BoardProps } from "../common/types.ts";
 import { useResetOn } from "../common/use-reset.ts";
 import { type BatakChoice, batakStatus, choiceLabel, validChoice } from "./status.ts";
-
-const PHASE_LABEL = {
-  bidding: "İhale",
-  trump: "Koz seçimi",
-  playing: "Oyun",
-  handOver: "El bitti",
-  complete: "Oyun bitti",
-} as const;
 
 type Position = "bottom" | "right" | "top" | "left";
 
@@ -66,12 +52,13 @@ const TILT = {
 } as const;
 
 function suitText(suit: Suit): string {
-  return `${SUIT_SYMBOL[suit]} ${SUIT_LABEL[suit]}`;
+  return `${SUIT_SYMBOL[suit]} ${msg().cards.suits[suit]}`;
 }
 
 /** The trump suit as a printed index: paper chip, big suit, written name. */
 function TrumpBadge({ suit, broken }: { suit: Suit; broken: boolean }) {
   const fresh = useFx("trump");
+  const t = useT().batak;
   return (
     <span
       key={fresh?.token ?? 0}
@@ -81,8 +68,8 @@ function TrumpBadge({ suit, broken }: { suit: Suit; broken: boolean }) {
       )}
     >
       <span className={cn(isRedSuit(suit) && "text-red-700")}>
-        Koz: {suitText(suit)}
-        <span className="ml-1 text-xs font-normal">{broken ? "(kırıldı)" : "(kırılmadı)"}</span>
+        {t.trumpLabel(suitText(suit))}
+        <span className="ml-1 text-xs font-normal">{broken ? t.broken : t.unbroken}</span>
       </span>
     </span>
   );
@@ -107,15 +94,16 @@ function SeatPlate({
   className?: string;
   wide?: boolean;
 }) {
+  const t = useT().batak;
   const active = view.turn === seat && view.phase !== "complete";
   const team = view.teams[seat];
   const auction = view.phase === "bidding" ? view.auction : null;
   const count = view.handCounts[seat] ?? 0;
   const bid =
     view.contract?.seat === seat
-      ? `İhale: ${view.contract.bid}`
+      ? t.contractChip(view.contract.bid)
       : auction?.highestSeat === seat && auction.highestBid !== null
-        ? `Teklif: ${auction.highestBid}`
+        ? t.offer(auction.highestBid)
         : null;
   return (
     <TableSeat
@@ -130,17 +118,17 @@ function SeatPlate({
       wide={wide}
       chips={
         <>
-          {view.dealer === seat ? <Chip>Dağıtıcı</Chip> : null}
+          {view.dealer === seat ? <Chip>{t.dealer}</Chip> : null}
           {bid ? <Chip tone="accent">{bid}</Chip> : null}
-          {auction?.passed.includes(seat) ? <Chip>Pas</Chip> : null}
+          {auction?.passed.includes(seat) ? <Chip>{t.pass}</Chip> : null}
           <Chip>
-            <span className="tabular-nums">{view.tricksWon[seat] ?? 0}</span> el
+            <span className="tabular-nums">{view.tricksWon[seat] ?? 0}</span> {t.tricks}
           </Chip>
         </>
       }
     >
       {seat === mySeat ? null : (
-        <FaceDownRow count={count} label={`${nameOf(seat)}: ${count} kapalı kart`} testId={`seat-${seat}-hand`} />
+        <FaceDownRow count={count} label={t.hiddenCards(nameOf(seat), count)} testId={`seat-${seat}-hand`} />
       )}
     </TableSeat>
   );
@@ -155,6 +143,7 @@ function TrickArea({
   nameOf: (seat: number) => string;
   bottomSeat: number;
 }) {
+  const t = useT().batak.trick;
   const played = useFx("play");
   const won = useFx("trick");
   const showLast = view.trick.length === 0 && view.lastTrick !== null;
@@ -163,7 +152,7 @@ function TrickArea({
   return (
     <section
       key={won?.token ?? 0}
-      aria-label="Ortadaki kartlar"
+      aria-label={t.label}
       data-testid="trick"
       className={cn(
         "col-start-2 row-start-2 flex flex-col items-center gap-1 self-center rounded-lg",
@@ -171,7 +160,7 @@ function TrickArea({
       )}
     >
       <p className="min-h-4 text-center text-xs text-secondary">
-        {showLast && winner !== null ? `Son el: ${nameOf(winner)} aldı` : cards.length === 0 ? "Masa boş" : ""}
+        {showLast && winner !== null ? t.last(nameOf(winner)) : cards.length === 0 ? t.empty : ""}
       </p>
       <div className="grid grid-cols-[repeat(3,auto)] grid-rows-[repeat(3,auto)] items-center justify-items-center gap-0.5">
         {cards.map((t, i) => {
@@ -199,23 +188,24 @@ function TrickArea({
 }
 
 function ScoreTable({ view, nameOf }: { view: BatakView; nameOf: (seat: number) => string }) {
+  const t = useT().batak.scores;
   const seats = view.scores.map((_, seat) => seat);
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm tabular-nums" data-testid="score-table">
-        <caption className="mb-1 text-left text-sm text-muted">Puan tablosu</caption>
+        <caption className="mb-1 text-left text-sm text-muted">{t.caption}</caption>
         <thead>
           <tr className="text-muted">
             <th scope="col" className="px-2 py-1 text-left font-normal">
-              Oyuncu
+              {t.player}
             </th>
             {view.handResults.map((r) => (
               <th key={r.hand} scope="col" className="px-2 py-1 text-right font-normal">
-                {r.hand}. el
+                {t.hand(r.hand)}
               </th>
             ))}
             <th scope="col" className="px-2 py-1 text-right font-normal">
-              Toplam
+              {t.total}
             </th>
           </tr>
         </thead>
@@ -243,6 +233,7 @@ function ScoreTable({ view, nameOf }: { view: BatakView; nameOf: (seat: number) 
 
 /** What the last finished hand did: who bid, whether it was made, and the points. */
 function HandRecap({ view, nameOf }: { view: BatakView; nameOf: (seat: number) => string }) {
+  const t = useT().batak;
   const last = view.handResults.at(-1);
   if (!last) return null;
   const bidderTricks = last.tricks[last.contract.seat] ?? 0;
@@ -254,8 +245,7 @@ function HandRecap({ view, nameOf }: { view: BatakView; nameOf: (seat: number) =
       )}
       data-testid="hand-recap"
     >
-      {last.hand}. el: {nameOf(last.contract.seat)} {last.contract.bid} ihale etti, {bidderTricks} el aldı —{" "}
-      {last.made ? "ihale tuttu" : "ihale battı"}
+      {t.recap(last.hand, nameOf(last.contract.seat), last.contract.bid, bidderTricks, last.made)}
     </p>
   );
 }
@@ -272,11 +262,12 @@ function ConfirmBar({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  if (!choice) return <p className="text-xs text-muted">Seçimini yap; onaylamadan gönderilmez.</p>;
+  const t = useT().batak.confirm;
+  if (!choice) return <p className="text-xs text-muted">{t.hint}</p>;
   return (
     <div className="flex flex-wrap gap-2">
       <Button disabled={pending} data-testid="batak-confirm" onClick={onConfirm}>
-        Onayla: {choiceLabel(choice)}
+        {t.confirm(choiceLabel(choice))}
       </Button>
       <Button
         variant="ghost"
@@ -287,7 +278,7 @@ function ConfirmBar({
           onCancel();
         }}
       >
-        Vazgeç
+        {t.cancel}
       </Button>
     </div>
   );
@@ -313,6 +304,8 @@ function AuctionBar({
   nameOf: (seat: number) => string;
   canBid: boolean;
 }) {
+  const bt = useT().batak;
+  const t = bt.auction;
   const auction = view.auction;
   const bid = useFx("bid");
   const min = nextMinBid(view);
@@ -320,15 +313,15 @@ function AuctionBar({
   return (
     <section
       key={bid?.token ?? 0}
-      aria-label="İhale"
+      aria-label={t.label}
       data-testid="auction-bar"
       className={cn("flex flex-col gap-2 rounded-xl bg-surface p-3", bid && "fx-ring")}
     >
       <p className="text-sm text-secondary">
         {auction?.highestBid != null && auction.highestSeat !== null
-          ? `En yüksek ihale: ${auction.highestBid} (${nameOf(auction.highestSeat)})`
-          : "Henüz ihale verilmedi."}
-        {auction && auction.passed.length > 0 ? ` · Pas: ${auction.passed.map((s) => nameOf(s)).join(", ")}` : ""}
+          ? t.highest(auction.highestBid, nameOf(auction.highestSeat))
+          : t.none}
+        {auction && auction.passed.length > 0 ? t.passed(auction.passed.map((s) => nameOf(s)).join(", ")) : ""}
       </p>
       {canBid ? (
         <div className="flex flex-wrap gap-2">
@@ -341,7 +334,7 @@ function AuctionBar({
                 variant={chosen ? "primary" : "secondary"}
                 className={cn("min-w-11 tabular-nums", chosen && "ring-2 ring-fg")}
                 aria-pressed={chosen}
-                aria-label={`${amount} ihale seç`}
+                aria-label={t.chooseBid(amount)}
                 data-testid={`bid-${amount}`}
                 onClick={() => onChoose(chosen ? null : { type: "bid", amount })}
               >
@@ -354,18 +347,18 @@ function AuctionBar({
             className={cn(choice?.type === "pass" && "ring-2 ring-fg")}
             disabled={pending || mustBid(view)}
             aria-pressed={choice?.type === "pass"}
-            aria-label="Pas seç"
+            aria-label={t.choosePass}
             aria-describedby={mustBid(view) ? "batak-pass-reason" : undefined}
             data-testid="bid-pass"
             onClick={() => onChoose(choice?.type === "pass" ? null : { type: "pass" })}
           >
-            Pas
+            {bt.pass}
           </Button>
         </div>
       ) : null}
       {canBid && mustBid(view) ? (
         <p id="batak-pass-reason" className="text-xs text-warning">
-          Herkes pas geçti; ihale vermek zorunlu.
+          {t.mustBid}
         </p>
       ) : null}
       {canBid ? (
@@ -376,13 +369,15 @@ function AuctionBar({
 }
 
 function TrumpPicker({ choice, pending, onChoose, onConfirm }: ChoiceProps) {
+  const t = useT().batak;
+  const suits = useT().cards.suits;
   return (
     <section
-      aria-label="Koz seçimi"
+      aria-label={t.trumpPicker.label}
       data-testid="trump-picker"
       className="flex flex-col gap-2 rounded-xl bg-surface p-3"
     >
-      <span className="text-sm text-secondary">Kozu seçin:</span>
+      <span className="text-sm text-secondary">{t.trumpPicker.prompt}</span>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {SUITS.map((suit) => {
           const chosen = choice?.type === "trump" && choice.suit === suit;
@@ -394,14 +389,14 @@ function TrumpPicker({ choice, pending, onChoose, onConfirm }: ChoiceProps) {
               className={cn(chosen && "bg-table-hover ring-2 ring-accent")}
               disabled={pending}
               aria-pressed={chosen}
-              aria-label={`Koz: ${SUIT_LABEL[suit]}`}
+              aria-label={t.trumpPicker.choose(suits[suit])}
               data-testid={`trump-${suit}`}
               onClick={() => onChoose(chosen ? null : { type: "trump", suit })}
             >
               <span className={cn("text-2xl leading-none", isRedSuit(suit) && "text-danger")} aria-hidden="true">
                 {SUIT_SYMBOL[suit]}
               </span>
-              {SUIT_LABEL[suit]}
+              {suits[suit]}
             </Button>
           );
         })}
@@ -424,11 +419,12 @@ function Hand({
   onAction: BoardProps["onAction"];
   onSelectionChange: (card: CardCode | null) => void;
 }) {
+  const t = useT().batak;
   const legal = new Set<CardCode>(view.legalCards);
   return (
     <HandFan
       cards={view.hand}
-      label="Elindeki kartlar"
+      label={t.hand}
       legal={legal}
       active={myTurn && view.phase === "playing"}
       pending={pending}
@@ -442,14 +438,16 @@ function Hand({
 
 export default function BatakBoard(props: BoardProps) {
   const view = props.message.view;
+  const t = useT().batak;
   if (!isBatakView(view)) {
-    return <p className="text-secondary">Masa verisi okunamadı.</p>;
+    return <p className="text-secondary">{t.loadFailed}</p>;
   }
   return <BatakTable {...props} view={view} />;
 }
 
 function BatakTable(props: BoardProps & { view: BatakView }) {
   const { message, nameOf, onAction, pending, view, connected = true } = props;
+  const t = useT().batak;
   const [picked, setPicked] = useState<BatakChoice | null>(null);
   const [card, setCard] = useState<CardCode | null>(null);
   const { events } = useConfirmedEvents(message);
@@ -472,7 +470,7 @@ function BatakTable(props: BoardProps & { view: BatakView }) {
     props,
     batakStatus(view, mySeat, nameOf, {
       choice,
-      card: myTurn && card ? cardLabel(card) : null,
+      card: myTurn && card ? cardName(card) : null,
       trickWinner: trick?.type === "trick" ? trick.winner : null,
     }),
     active ? view.turn : null,
@@ -483,14 +481,12 @@ function BatakTable(props: BoardProps & { view: BatakView }) {
       <Felt className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
           <span className="flex flex-wrap items-center gap-1.5" data-testid="batak-status">
-            <Chip>
-              El {view.handNumber}/{view.hands}
-            </Chip>
-            <Chip tone={view.phase === "playing" ? "plain" : "accent"}>{PHASE_LABEL[view.phase]}</Chip>
+            <Chip>{t.handChip(view.handNumber, view.hands)}</Chip>
+            <Chip tone={view.phase === "playing" ? "plain" : "accent"}>{t.phases[view.phase]}</Chip>
             {view.trump ? <TrumpBadge suit={view.trump} broken={view.trumpBroken} /> : null}
             {view.contract && view.phase !== "bidding" ? (
               <Chip>
-                İhale: {view.contract.bid} ·{" "}
+                {t.contractChip(view.contract.bid)} ·{" "}
                 <span className="inline-block max-w-[9rem] truncate align-bottom" title={nameOf(view.contract.seat)}>
                   {nameOf(view.contract.seat)}
                 </span>
@@ -511,7 +507,7 @@ function BatakTable(props: BoardProps & { view: BatakView }) {
         ) : null}
 
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3">
-          <ul aria-label="Oyuncular" className="contents">
+          <ul aria-label={t.seats} className="contents">
             {seats.map((seat) => (
               <SeatPlate
                 key={seat}
@@ -552,14 +548,14 @@ function BatakTable(props: BoardProps & { view: BatakView }) {
           <TrumpPicker choice={choice} pending={pending} onChoose={setPicked} onConfirm={confirm} />
         ) : (
           <p className="rounded-xl bg-surface p-3 text-sm text-secondary" data-testid="trump-wait">
-            {view.contract ? `${nameOf(view.contract.seat)} kozu seçiyor.` : ""}
+            {view.contract ? t.chooses(nameOf(view.contract.seat)) : ""}
           </p>
         )
       ) : null}
 
       <ScorePanel
-        title="Puan tablosu"
-        summary={seats.map((seat) => `${nameOf(seat)} ${view.scores[seat] ?? 0}`).join(" · ")}
+        title={t.scorePanel}
+        summary={seats.map((seat) => t.scoreSummary(nameOf(seat), view.scores[seat] ?? 0)).join(" · ")}
       >
         <ScoreTable view={view} nameOf={nameOf} />
       </ScorePanel>

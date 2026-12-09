@@ -1,9 +1,11 @@
-import { type CardCode, cardLabel } from "@magdurlar/shared/games/cards";
+import type { CardCode } from "@magdurlar/shared/games/cards";
 import { isPistiPlayerView, isPistiView, type PistiHandBreakdown, type PistiView } from "@magdurlar/shared/games/pisti";
 import { useState } from "react";
 import { useConfirmedEvents, useFx, useFxAny } from "@/components/game/feedback.tsx";
 import { ScorePanel } from "@/components/game/score-panel.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
+import { useT } from "@/i18n/index.ts";
+import { cardName } from "@/lib/card-label.ts";
 import { cn } from "@/lib/cn.ts";
 import { FaceDownRow } from "../cards/card-row.tsx";
 import { HandFan } from "../cards/hand-fan.tsx";
@@ -58,6 +60,7 @@ function Seat({
   className?: string;
   wide?: boolean;
 }) {
+  const t = useT().cards.pisti;
   const active = view.turn === seat && view.phase === "playing";
   const count = view.handCounts[seat] ?? 0;
   const team = view.partners ? (view.sideOfSeat[seat] ?? null) : null;
@@ -71,16 +74,17 @@ function Seat({
       seat={seat}
       wide={wide}
       className={className}
-      chips={view.dealer === seat ? <Chip>Dağıtan</Chip> : null}
+      chips={view.dealer === seat ? <Chip>{t.dealer}</Chip> : null}
     >
       {seat === mySeat ? null : (
-        <FaceDownRow count={count} label={`${nameOf(seat)}: ${count} kapalı kart`} testId={`seat-${seat}-hand`} />
+        <FaceDownRow count={count} label={t.hidden(nameOf(seat), count)} testId={`seat-${seat}-hand`} />
       )}
     </TableSeat>
   );
 }
 
 function Pile({ view, said }: { view: PistiView; said: string }) {
+  const t = useT().cards.pisti;
   const played = useFx("play");
   const celebrate = useFx("pisti");
   const taken = useFxAny(["collect", "pisti"]);
@@ -103,17 +107,17 @@ function Pile({ view, said }: { view: PistiView; said: string }) {
       <div className="flex items-end gap-3 sm:gap-5">
         <div className="flex flex-col items-center gap-1" data-testid="stock">
           {view.stockCount > 0 ? (
-            <PlayingCard faceDown size="md" label={`Deste: ${view.stockCount} kart`} />
+            <PlayingCard faceDown size="md" label={t.stockLabel(view.stockCount)} />
           ) : (
             <span className="block aspect-[5/7] w-[var(--play-card-w)] rounded-md border border-dashed border-edge" />
           )}
           <span className="text-xs text-secondary">
-            Deste <span data-testid="stock-count">{view.stockCount}</span>
+            {t.stock} <span data-testid="stock-count">{view.stockCount}</span>
           </span>
         </div>
         <section
           key={taken?.token ?? 0}
-          aria-label="Yerdeki kartlar"
+          aria-label={t.pileLabel}
           className={cn(
             "flex flex-col items-center gap-1 rounded-lg",
             taken && (celebrate ? "fx-celebrate" : "fx-ring"),
@@ -123,7 +127,7 @@ function Pile({ view, said }: { view: PistiView; said: string }) {
         >
           <div className="relative flex items-end gap-1">
             {view.faceDownCount > 0 ? (
-              <PlayingCard faceDown size="md" label={`${view.faceDownCount} kapalı kart`} testId="pile-face-down" />
+              <PlayingCard faceDown size="md" label={t.faceDownPile(view.faceDownCount)} testId="pile-face-down" />
             ) : null}
             <div className="relative" style={{ paddingRight: `${under * 3}px`, paddingBottom: `${under * 3}px` }}>
               {Array.from({ length: under }, (_, i) => (
@@ -140,19 +144,19 @@ function Pile({ view, said }: { view: PistiView; said: string }) {
                   key={played?.token ?? 0}
                   code={view.tableTop}
                   size="lg"
-                  label={`Yerdeki üst kart: ${cardLabel(view.tableTop)}`}
+                  label={t.tableTop(cardName(view.tableTop))}
                   testId="table-top"
                   className={cn("relative", played && "fx-pop")}
                 />
               ) : (
                 <span className="flex aspect-[5/7] w-[calc(var(--play-card-w)*1.12)] items-center justify-center rounded-md border border-dashed border-edge text-xs text-muted">
-                  Boş
+                  {t.empty}
                 </span>
               )}
             </div>
           </div>
           <span className="text-xs text-secondary">
-            Yerde <span data-testid="table-count">{view.tableCount}</span>
+            {t.onTable} <span data-testid="table-count">{view.tableCount}</span>
           </span>
         </section>
       </div>
@@ -174,12 +178,15 @@ function Breakdown({ row }: { row: PistiHandBreakdown }) {
 
 export default function PistiBoard(props: BoardProps) {
   const view = props.message.view;
-  if (!isPistiView(view)) return <p className="text-secondary">Masa yükleniyor…</p>;
+  const t = useT().cards;
+  if (!isPistiView(view)) return <p className="text-secondary">{t.loading}</p>;
   return <PistiTable {...props} view={view} />;
 }
 
 function PistiTable(props: BoardProps & { view: PistiView }) {
   const { message, nameOf, onAction, pending, view } = props;
+  const c = useT().cards;
+  const t = c.pisti;
   const scoreFx = useFxAny(["collect", "pisti"]);
   const [selectedCard, setSelectedCard] = useState<CardCode | null>(null);
   const { events } = useConfirmedEvents(message);
@@ -191,7 +198,7 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
   const status = useGameStatus(
     props,
     pistiStatus(view, mySeat, nameOf, {
-      card: myTurn && selectedCard ? cardLabel(selectedCard) : null,
+      card: myTurn && selectedCard ? cardName(selectedCard) : null,
       dealt: events.some((e) => e.type === "deal"),
       captured: events.some((e) => e.type === "collect" || e.type === "pisti"),
     }),
@@ -206,13 +213,13 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
       <Felt className="flex flex-col gap-2 sm:gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-secondary">
           <span className="flex flex-wrap items-center gap-1.5">
-            <Chip>{view.handNumber}. el</Chip>
-            <Chip>Hedef {view.targetScore}</Chip>
-            {view.seatCount === 4 ? <Chip>{view.partners ? "Eşli" : "Tekli"}</Chip> : null}
+            <Chip>{t.hand(view.handNumber)}</Chip>
+            <Chip>{t.targetChip(view.targetScore)}</Chip>
+            {view.seatCount === 4 ? <Chip>{view.partners ? t.partnersChip : t.singlesChip}</Chip> : null}
           </span>
         </div>
 
-        <section aria-label="Puan durumu" data-testid="scores">
+        <section aria-label={t.scoreboard} data-testid="scores">
           <ul className="grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2">
             {sides.map((side) => (
               <li
@@ -226,7 +233,7 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
                 {view.partners ? <TeamMark team={side} /> : null}
                 <span className="min-w-0 flex-1 truncate text-secondary" title={sideName(view, side, nameOf)}>
                   {sideName(view, side, nameOf)}
-                  {mySide === side ? " (sen)" : ""}
+                  {mySide === side ? ` ${c.you}` : ""}
                 </span>
                 <span
                   key={scoreFx ? `${scoreFx.token}-${view.scores[side]}` : 0}
@@ -241,7 +248,7 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
         </section>
 
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-3">
-          <ul aria-label="Oyuncular" className="contents">
+          <ul aria-label={c.players} className="contents">
             {mySeat === null
               ? view.handCounts.map((_, seat) => (
                   <Seat
@@ -273,17 +280,17 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
 
         {mine ? (
           <>
-            <ul aria-label="Sen" className="flex justify-center">
+            <ul aria-label={c.me} className="flex justify-center">
               <Seat view={view} seat={mine.seat} nameOf={nameOf} mySeat={mySeat} wide />
             </ul>
             <GameStatus line={status} turn={{ message, activeSeat: view.turn, nameOf }} />
             <HandFan
               onSelectionChange={setSelectedCard}
               cards={mine.hand}
-              label="Elindeki kartlar"
+              label={c.yourHand}
               size="lg"
               legal={null}
-              actionLabel={(card) => `${cardLabel(card)} oyna`}
+              actionLabel={(card) => c.play(cardName(card))}
               active={myTurn}
               pending={pending}
               onPlay={play}
@@ -297,7 +304,7 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
       </Felt>
 
       <ScorePanel
-        title="Puan dökümü"
+        title={t.breakdown}
         summary={sides.map((side) => `${sideName(view, side, nameOf)} ${view.scores[side] ?? 0}`).join(" · ")}
       >
         <ul className="grid gap-2 sm:grid-cols-2">
@@ -305,8 +312,8 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
             <li key={side} className="flex items-center justify-between gap-2 rounded-md bg-canvas px-3 py-2 text-sm">
               <span className="min-w-0 truncate text-fg">{sideName(view, side, nameOf)}</span>
               <span className="tabular-nums text-secondary">
-                {view.capturedCounts[side] ?? 0} kart · {view.pistis[side]?.normal ?? 0} pişti
-                {(view.pistis[side]?.vale ?? 0) > 0 ? ` · ${view.pistis[side]?.vale} vale piştisi` : ""}
+                {t.captured(view.capturedCounts[side] ?? 0, view.pistis[side]?.normal ?? 0)}
+                {(view.pistis[side]?.vale ?? 0) > 0 ? t.valePisti(view.pistis[side]?.vale ?? 0) : ""}
               </span>
             </li>
           ))}
@@ -315,26 +322,28 @@ function PistiTable(props: BoardProps & { view: PistiView }) {
         {view.lastHand ? (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-sm tabular-nums text-secondary" data-testid="last-hand">
-              <caption className="mb-1 text-left text-xs text-muted">{view.lastHand.handNumber}. elin dökümü</caption>
+              <caption className="mb-1 text-left text-xs text-muted">
+                {t.handBreakdown(view.lastHand.handNumber)}
+              </caption>
               <thead>
                 <tr className="text-xs text-muted">
                   <th scope="col" className="px-2 py-1 text-left">
-                    Taraf
+                    {t.side}
                   </th>
                   <th scope="col" className="px-2 py-1 text-right">
-                    Kart
+                    {t.cardsCol}
                   </th>
                   <th scope="col" className="px-2 py-1 text-right">
-                    As/Vale/♣2/♦10
+                    {t.pointCards}
                   </th>
                   <th scope="col" className="px-2 py-1 text-right">
-                    Çoğunluk
+                    {t.majority}
                   </th>
                   <th scope="col" className="px-2 py-1 text-right">
-                    Pişti
+                    {t.pistiCol}
                   </th>
                   <th scope="col" className="px-2 py-1 text-right">
-                    Toplam
+                    {t.total}
                   </th>
                 </tr>
               </thead>

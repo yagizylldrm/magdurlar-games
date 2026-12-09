@@ -1,6 +1,7 @@
 import { TAVLA_DEFAULT_MATCH_POINTS, TAVLA_MATCH_POINTS, type TavlaMatchPoints } from "@magdurlar/shared/games/tavla";
 import { useId } from "react";
 import { selectClass } from "@/components/ui/field.tsx";
+import { useT } from "@/i18n/index.ts";
 import type { OptionsProps } from "../common/types.ts";
 
 function current(value: Record<string, unknown>): TavlaMatchPoints {
@@ -10,11 +11,12 @@ function current(value: Record<string, unknown>): TavlaMatchPoints {
 
 /** Tavla room options: match length. Emits only `matchPoints`, the single key the server schema accepts. */
 export default function TavlaOptions({ value, onChange, disabled }: OptionsProps) {
+  const t = useT().tavla.options;
   const id = useId();
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium">
-        Maç kaç puan?
+        {t.label}
       </label>
       <select
         id={id}
@@ -29,11 +31,11 @@ export default function TavlaOptions({ value, onChange, disabled }: OptionsProps
       >
         {TAVLA_MATCH_POINTS.map((m) => (
           <option key={m} value={m}>
-            {m} puan
+            {t.option(m)}
           </option>
         ))}
       </select>
-      <p className="text-xs text-muted">Oyun 1 puan, mars 2 puan. Puana ilk ulaşan maçı kazanır.</p>
+      <p className="text-xs text-muted">{t.help}</p>
     </div>
   );
 }

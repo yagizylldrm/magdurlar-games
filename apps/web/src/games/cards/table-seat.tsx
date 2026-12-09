@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { SeatPresence, useSeatOnline } from "@/components/game/presence.tsx";
 import { TeamMark } from "@/components/game/team-mark.tsx";
 import { Avatar } from "@/components/ui/avatar.tsx";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 
 /** A felt table the cards lie on, seen from above. */
@@ -80,6 +81,7 @@ export function TableSeat({
   seat,
   className,
 }: TableSeatProps) {
+  const t = useT().cards;
   const online = useSeatOnline(seat);
   return (
     <li
@@ -106,7 +108,7 @@ export function TableSeat({
             title={name}
           >
             {name}
-            {isSelf ? <span className="font-normal text-muted"> (sen)</span> : null}
+            {isSelf ? <span className="font-normal text-muted"> {t.you}</span> : null}
           </span>
           <SeatPresence seat={seat} />
           {isTurn ? (
@@ -114,13 +116,13 @@ export function TableSeat({
               <svg viewBox="0 0 10 10" className="size-2.5" aria-hidden="true">
                 <path d="M2 1 9 5 2 9Z" className="fill-accent" />
               </svg>
-              Sırada
+              {t.turn}
             </span>
           ) : null}
         </span>
         {score !== undefined ? (
-          <span className="pl-1 text-base font-semibold tabular-nums" title="Puan">
-            <span className="sr-only">Puan: </span>
+          <span className="pl-1 text-base font-semibold tabular-nums" title={t.score}>
+            <span className="sr-only">{t.scoreLabel} </span>
             {score}
           </span>
         ) : null}

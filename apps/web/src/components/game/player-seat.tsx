@@ -2,6 +2,7 @@ import type { RoomMemberView, RoomSnapshot } from "@magdurlar/shared";
 import type { ReactNode } from "react";
 import { Avatar } from "@/components/ui/avatar.tsx";
 import { PresenceDot } from "@/components/ui/status.tsx";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 import { TeamMark } from "./team-mark.tsx";
 
@@ -28,6 +29,7 @@ export function PlayerSeat({
   detail?: ReactNode;
   className?: string;
 }) {
+  const t = useT().room.seat;
   return (
     <li
       className={cn(
@@ -47,16 +49,16 @@ export function PlayerSeat({
       <span className="min-w-0">
         <span className="block max-w-32 truncate text-sm font-medium" title={member.displayName}>
           {member.displayName}
-          {isSelf ? <span className="font-normal text-muted"> (sen)</span> : null}
+          {isSelf ? <span className="font-normal text-muted"> {t.you}</span> : null}
         </span>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <PresenceDot online={member.online} label={member.online ? "çevrim içi" : "bağlantı koptu"} />
+          <PresenceDot online={member.online} label={member.online ? t.online : t.offline} />
           {isTurn ? (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-accent">
               <svg viewBox="0 0 10 10" className="size-2.5" aria-hidden="true">
                 <path d="M2 1 9 5 2 9Z" className="fill-accent" />
               </svg>
-              Sırada
+              {t.turn}
             </span>
           ) : null}
           {team !== null ? <TeamMark team={team} /> : null}
@@ -64,8 +66,8 @@ export function PlayerSeat({
         {detail ? <span className="block text-xs text-muted">{detail}</span> : null}
       </span>
       {score !== undefined ? (
-        <span className="ml-auto pl-2 text-base font-semibold tabular-nums" title="Puan">
-          <span className="sr-only">Puan: </span>
+        <span className="ml-auto pl-2 text-base font-semibold tabular-nums" title={t.score}>
+          <span className="sr-only">{t.scoreLabel} </span>
           {score}
         </span>
       ) : null}
@@ -87,8 +89,9 @@ export function PlayerStrip({
   /** Totals by room seat. */
   scores?: Record<number, number>;
 }) {
+  const t = useT().room.seat;
   return (
-    <ul aria-label="Oyuncular" className="flex flex-wrap gap-x-3 gap-y-2">
+    <ul aria-label={t.players} className="flex flex-wrap gap-x-3 gap-y-2">
       {[...room.members]
         .sort((a, b) => a.seat - b.seat)
         .map((m) => (

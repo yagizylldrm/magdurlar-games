@@ -1,4 +1,5 @@
 import { isFalseJoker, isWild, type TileFace, tileFace } from "@magdurlar/shared/games/okey";
+import { useT } from "@/i18n/index.ts";
 import { cn } from "@/lib/cn.ts";
 
 // Tile faces are game artwork: ink colours are fixed and independent of the theme tokens, and each colour
@@ -38,9 +39,10 @@ export function TileFaceView({
   id: number;
   okey: TileFace;
   className?: string;
-  /** Spell out "SAHTE" under the joker mark (only legible on large tiles). */
+  /** Spell out "SAHTE" / "FAKE" under the joker mark (only legible on large tiles). */
   labelled?: boolean;
 }) {
+  const fake = useT().okey.tile.fake;
   const face = tileFace(id);
   const wild = isWild(id, okey);
   const falseJoker = isFalseJoker(id);
@@ -72,7 +74,7 @@ export function TileFaceView({
           </svg>
           {labelled ? (
             <span className="tracking-wide" style={{ fontSize: "17cqw" }}>
-              SAHTE
+              {fake}
             </span>
           ) : null}
         </span>

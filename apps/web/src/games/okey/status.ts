@@ -1,4 +1,5 @@
 import { OPEN_MIN_PAIRS, OPEN_THRESHOLD } from "@magdurlar/shared/games/okey";
+import { msg } from "@/i18n/index.ts";
 import type { StatusLine } from "../common/status.ts";
 
 export interface OkeyStatusInput {
@@ -18,37 +19,29 @@ export interface OkeyStatusInput {
 
 /** Instruction for the current step. The detail says why discard, finish or opening is not available yet. */
 export function okeyStatus(s: OkeyStatusInput): StatusLine {
-  if (s.phase === "complete") return { kind: "finished", text: "Oyun bitti" };
+  const t = msg().okey.status;
+  if (s.phase === "complete") return { kind: "finished", text: t.over };
   if (!s.mine) {
     return {
       kind: "opponent",
-      text: `${s.who} ${s.phase === "draw" ? "taş çekiyor" : "taş atıyor"}`,
-      detail: "Beklerken ıstakanı dizebilirsin.",
+      text: s.phase === "draw" ? t.drawing(s.who) : t.discarding(s.who),
+      detail: t.arrangeWhileWaiting,
     };
   }
   if (s.phase === "draw") {
-    const text = !s.canTake
-      ? "Sıra sende — Desteden taş çek"
-      : !s.is101
-        ? "Sıra sende — Desteden çek ya da yandaki taşı al"
-        : s.opened
-          ? "Sıra sende — Taş çek veya yandaki taşı işle"
-          : "Sıra sende — Taş çek veya yandaki taşla aç";
+    const text = !s.canTake ? t.drawFromStock : !s.is101 ? t.drawOrTake : s.opened ? t.drawOrLayoff : t.drawOrOpen;
     return { kind: "mine", text };
   }
-  const pick = s.selected === 1 ? null : "Atmak veya bitirmek için tek bir taş seç.";
-  if (!s.is101) return { kind: "mine", text: "Sıra sende — Bir taş at ya da bitir", detail: pick };
-  if (s.opened) return { kind: "mine", text: "Sıra sende — Taş işle, per indir ya da taş at", detail: pick };
+  const pick = s.selected === 1 ? null : t.pickOne;
+  if (!s.is101) return { kind: "mine", text: t.discardOrFinish, detail: pick };
+  if (s.opened) return { kind: "mine", text: t.layoffOrDiscard, detail: pick };
   if (s.openTotal !== null && s.openTotal >= OPEN_THRESHOLD) {
-    return { kind: "mine", text: `Açabilirsin: ${s.openTotal} puan`, detail: pick };
+    return { kind: "mine", text: t.canOpenTotal(s.openTotal), detail: pick };
   }
-  if (s.pairs >= OPEN_MIN_PAIRS) return { kind: "mine", text: `Açabilirsin: ${s.pairs} çift`, detail: pick };
+  if (s.pairs >= OPEN_MIN_PAIRS) return { kind: "mine", text: t.canOpenPairs(s.pairs), detail: pick };
   return {
     kind: "mine",
-    text: "Sıra sende — Taşları grupla, sonra bir taş at",
-    detail:
-      s.pairs > 0
-        ? `Açmak için ${OPEN_MIN_PAIRS - s.pairs} çift daha gerek.`
-        : `Açmak için ${OPEN_THRESHOLD - (s.openTotal ?? 0)} puan daha gerek.`,
+    text: t.groupThenDiscard,
+    detail: s.pairs > 0 ? t.morePairs(OPEN_MIN_PAIRS - s.pairs) : t.morePoints(OPEN_THRESHOLD - (s.openTotal ?? 0)),
   };
 }
