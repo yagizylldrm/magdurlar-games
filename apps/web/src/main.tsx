@@ -40,6 +40,10 @@ const router = createBrowserRouter([
       { path: "giris", Component: LoginPage },
       { path: "kayit", Component: RegisterPage },
       {
+        path: "nasil-oynanir",
+        lazy: async () => ({ Component: (await import("./pages/how-to-play.tsx")).HowToPlayPage }),
+      },
+      {
         path: "veri-talepleri",
         lazy: async () => ({ Component: (await import("./pages/data-requests.tsx")).DataRequestsPage }),
       },
