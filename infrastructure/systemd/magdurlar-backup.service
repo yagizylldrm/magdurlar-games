@@ -1,0 +1,17 @@
+[Unit]
+Description=Magdurlar Games database backup and archive check
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# A service user in the docker group, owning BACKUP_DIR. Not root.
+User=magdurlar-ops
+EnvironmentFile=/etc/magdurlar-games/backup.env
+WorkingDirectory=/srv/magdurlar-games
+ExecStart=/bin/bash -c '/srv/magdurlar-games/infrastructure/backup/backup.sh && /srv/magdurlar-games/infrastructure/backup/verify-backup.sh "$(ls -1d $BACKUP_DIR/backup-* | sort | tail -1)" --max-age-hours 2'
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

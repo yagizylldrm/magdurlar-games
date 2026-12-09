@@ -1,24 +1,50 @@
-# Phase 6B — Logging and backup design (for Phase 6F)
+# Logging and backups
 
-Design only. No log, Docker, Kopia or production setting was changed.
+Status after Phase 6F.1: **implemented in the repository, not deployed and not applied on Nitro.** This file covers
+logging; backups are in `BACKUP-RUNBOOK.md`.
 
-## Current state (from the repository)
+## What each log holds now
 
-| Source                                   | Holds                                                                                                                                                      | Rotation                                                                                 |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| nginx access log (image default, stdout) | Client IP (from `CF-Connecting-IP`), time, path including `/oda/<room code>`, referrer, user agent; `/healthz` off                                         | None set                                                                                 |
-| API (pino, stdout)                       | Request lines with URL and client address; cookie, authorization and set-cookie redacted; error objects, which can carry query values such as ids or names | None set                                                                                 |
-| Docker `json-file`                       | The two above, PostgreSQL and Redis output                                                                                                                 | `compose.yaml` sets no `max-size`; unless the host daemon does, files grow without limit |
-| PostgreSQL dumps and `.env` copies       | Everything, including secrets                                                                                                                              | Made by hand before releases; no schedule, encryption or expiry recorded                 |
+| Source | Holds | Change in 6F.1 |
+| --- | --- | --- |
+| nginx access log (stdout) | time, client address (from `CF-Connecting-IP`), method, **path without query string, room codes as `/oda/-`**, status, bytes, referrer **reduced to its origin**, user agent; `/healthz` off | New `log_format ops`. Room codes work as invitations and appeared in the path and, as a same-origin referrer, on later requests |
+| API (pino, stdout) | method and path (no query), status, request id, error type/code/frames, ids such as a game session id | Custom serializers: no headers, body, query or client address; database error messages dropped; extra redaction paths as a backstop |
+| Docker `json-file` | the above plus PostgreSQL and Redis output | api, migrate, postgres, redis: 10 MB × 5 files each. nginx: **unbounded, on purpose** (below) |
+| Better Auth | library errors only (`level: error`) | Not changed, not audited line by line |
+| PostgreSQL | server messages; statement parameters are not logged by default | Not changed |
+| Cloudflare | processes every request before it reaches the host | **Application-side redaction does not change what Cloudflare processes or logs.** Its handling is a legal/vendor matter (DATA-FLOWS) |
 
-Whether Kopia to R2 includes this application is unverified.
+Tests: `log-redaction.int.test.ts` (no password, cookie, token, query value or room code in any line, database error
+shape, token-like strings removed) and a smoke step that requests `/oda/<code>?invite=..` with a room-code
+referrer and checks that no nginx or API log line contains them (`infrastructure/scripts/smoke.sh`).
 
-## Proposed changes
+Hidden game information, export contents and ledger keys are never passed to the logger: the audit of every `log.*`
+call (28 sites) found only error objects, ids and event names.
 
-1. **Room codes in logs.** nginx `map $uri $log_uri` that turns `/oda/<code>` into `/oda/-`, and a `log_format` using `$log_uri`, no query string, referrer reduced to its origin. API requests carry no room code in the URL.
-2. **Secrets and hidden information.** Keep header redaction; never log request bodies, socket payloads, game state or events. Replace raw error serialisation for database errors with code and model name.
-3. **Growth.** `logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }` per service. Size rotation is not a retention period; a 30-day limit needs time-based collection (journald with `MaxRetentionSec`).
-4. **Two kinds of records.** Operational logs (proposed 30 days) separate from any traffic records Law 5651 may require, which would need their own store, integrity protection, period and restricted access. Whether 5651 applies and with what period is open (L-8). **Do not shorten or delete anything until it is answered.**
-5. **Access.** Logs and backups readable only by named operators on the host; no log shipping to third parties.
-6. **Backups.** Encrypt before they leave the host (Kopia does; confirm the repository password is stored apart from the host), `chmod 600` local dumps, `.env` copies kept apart from dumps, a written expiry for dumps and for monthly and annual snapshots. Long-lived snapshots keep deleted accounts for as long as they live; say so in the privacy notice. R2 is a transfer abroad (DATA-FLOWS T3).
-7. **Restores.** Follow MIGRATION-RECOVERY "Restoring a backup": export the ledger first, replay before opening the site.
+## Two kinds of records (Law 5651)
+
+- **Ordinary operational logs**: API output and the services above. Size rotation only. Size rotation is not a
+  retention period.
+- **Traffic records Law 5651 may require** (time and address of connections): possibly the nginx access log.
+  Whether 5651 applies to this site, which fields, how long and who may read them is **open (question L-8)**. Until it
+  is answered:
+  - nginx's rotation is **not** enabled (`compose.logging.yaml` is an opt-in file, not used by default);
+  - nothing is shortened or deleted, and historical logs on Nitro are not touched;
+  - if the answer is "yes", copy the access log to its own protected store (owner-only directory, append-only if the
+    filesystem supports it, integrity-protected, access limited to named operators) before enabling any rotation.
+    Do not ship it to a third party.
+
+Risk of the current state: nginx's log grows without bound unless the host's Docker daemon sets defaults. Check
+`/etc/docker/daemon.json` (OPERATOR-CHECKLIST) and watch disk use (`ops-status.sh`).
+
+## Referrers and query strings
+
+The SPA puts the room code in the **path** (`/oda/<code>`); no API URL carries one. Cross-origin requests get only the
+origin as referrer (`strict-origin-when-cross-origin`); same-origin requests (assets, API calls) carry the full page
+URL, which is why nginx reduces the logged referrer. The page itself loads nothing from other sites (CSP
+`default-src 'self'`).
+
+## Docker rotation (default stack)
+
+`compose.yaml` bounds api, migrate, postgres and redis at about 50 MB each. It does not delete anything that exists.
+Existing containers pick the setting up when they are recreated (`docker compose up -d`).

@@ -71,6 +71,12 @@ sql() { "${COMPOSE[@]}" exec -T postgres sh -c "psql -U \"\$POSTGRES_USER\" \"\$
 uid() { bun -e 'const s=JSON.parse(await Bun.file(process.argv[1]).text()); console.log(s.users[process.argv[2]].id)' "$STATE" "$1"; }
 exists() { sql "SELECT count(*) FROM \\\"user\\\" WHERE id = '$(uid "$1")'"; }
 BK=infrastructure/backup
+# nginx re-resolves the api container's address every 10 s, so right after a restart it may answer 502 for a moment.
+settled() { # command...: run until the answer is not a proxy error (up to 40 s), print it
+  local out=""
+  for _ in $(seq 1 20); do out=$("$@" 2>/dev/null || true); case "$out" in 502 | 504 | "") sleep 2 ;; *) break ;; esac; done
+  echo "$out"
+}
 
 echo "== stack"
 "${COMPOSE[@]}" up -d --build --wait --wait-timeout 300 >/dev/null
@@ -122,7 +128,6 @@ expect "no restored session is valid" "$(sql "SELECT count(*) FROM session WHERE
 
 echo "== 8. restore again with the live ledger readable (deletions after the backup come from the live sources)"
 "${COMPOSE[@]}" up -d api >/dev/null
-seed login bob >/dev/null || true
 set +e; "$BK/restore.sh" "$B1" --confirm-replace-database >"$BACKUPS/restore-a.txt" 2>&1; CODE=$?; set -e
 tail -4 "$BACKUPS/restore-a.txt"
 expect "restore A finished reconciled (exit 0)" "$CODE" 0
@@ -132,14 +137,14 @@ echo "== 9. an unreconciled restore keeps the site closed"
 "${COMPOSE[@]}" run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts mark-restore-pending "rehearsal gate check" >/dev/null
 "${COMPOSE[@]}" up -d api >/dev/null 2>&1 || true
 for _ in $(seq 1 30); do curl -s -o /dev/null "$BASE/api/health/live" && break; sleep 1; done
-expect "registration answers 503 while the restore is unreconciled" "$(seed register-probe)" 503
-expect "login answers 503 too" "$(seed login bob)" 503
+expect "registration answers 503 while the restore is unreconciled" "$(settled seed register-probe)" 503
+expect "login answers 503 too" "$(settled seed login bob)" 503
 "${COMPOSE[@]}" stop api >/dev/null
 "${COMPOSE[@]}" run --rm --no-deps -T api bun apps/api/src/privacy/ledger-cli.ts reconcile - --accept-stale <"$B1/ledger.json" | tail -1
 "${COMPOSE[@]}" restart api >/dev/null
 "${COMPOSE[@]}" up -d --wait api >/dev/null
-expect "after reconciliation the API serves again" "$(seed login bob)" 200
-expect "a deleted account cannot sign in" "$(seed login alice)" 401
+expect "after reconciliation the API serves again" "$(settled seed login bob)" 200
+expect "a deleted account cannot sign in" "$(settled seed login alice)" 401
 
 echo
 if ((FAILS > 0)); then echo "RECOVERY REHEARSAL FAILED ($FAILS check(s))"; exit 1; fi

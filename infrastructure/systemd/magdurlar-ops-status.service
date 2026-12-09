@@ -1,0 +1,17 @@
+[Unit]
+Description=Magdurlar Games operational status check
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# A service user in the docker group, owning BACKUP_DIR. Not root.
+User=magdurlar-ops
+EnvironmentFile=/etc/magdurlar-games/backup.env
+WorkingDirectory=/srv/magdurlar-games
+ExecStart=/srv/magdurlar-games/infrastructure/backup/ops-status.sh
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
