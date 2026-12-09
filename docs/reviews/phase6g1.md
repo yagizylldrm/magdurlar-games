@@ -49,6 +49,12 @@ These are the **known Firefox axe crashes** recorded in `phase6c.md`, `phase6d.m
 
 Real systemd, real Docker on Nitro, CachyOS, a production-sized dataset, a Kopia or R2 restore, Safari with the "all controls" Tab setting, the Nitro Cloudflare Tunnel, and mail delivery to the privacy mailbox.
 
+## 2a. GitHub CI findings and fixes (test-only)
+
+- **Lint:** the first push failed the lint job: Biome formats Markdown tables and the three new documents were not formatted (my local check had printed nothing, so it was not noticed). Fixed with `biome check --write`; this also corrected the earlier statement here that Biome does not lint Markdown.
+- **Integration:** four `check-sources` tests in `ledger-recovery.int.test.ts` failed in CI and had passed locally. They start the ledger CLI as a child process that validates the whole environment; they inherited the variables from the developer's shell, and CI has none. The tests now supply their own test values. Re-run with a clean environment (only the two `TEST_*` URLs set, as in CI): 321 passed. Product code unchanged.
+- **E2E flake (one run of two on the same commit):** `legal.e2e.ts` "keyboard: contents links jump..." failed once in the push run (focus did not reach the skip link after `Tab`), passed in the pull-request run of the same commit and in 60 of 60 local runs (the whole spec file repeated five times, Chromium). Cause: Tab was pressed before the lazily loaded document had rendered. The test now waits for the page heading first. Not a product defect.
+
 ## 3. Release preparation
 
 - `docs/phase6/NITRO-DEPLOYMENT.md`: one sequential operator procedure (pre-checks, log preservation, protected backups, release identification, root-owned installation and tarball verification, `stack.env` and trusted Compose, ledger key generation without printing, offline key backup, edge-gateway check, migration, deployment, post-deployment and privacy checks, direct confirmation that registration is rejected, manual backup and snapshot, real-Docker sandbox check through systemd before any timer, timer activation, rollback with code rollback and database restoration distinguished). Every command was compared with `magdurlar-release`, the backup scripts, `ledger-cli.ts`, `compose.yaml` and the API routes. One ordering defect was found and fixed while checking: the first draft ran `verify` before the environment files existed.
@@ -61,4 +67,4 @@ Restricted deployment: no existing off-host copy of the application's data; D-1 
 
 ## 5. Difference between tested and final code
 
-None in product code: the verification above ran on `84dc221`; the final commit adds only the three documents named in this file and small pointers in `docs/HANDOFF.md`, `docs/TASKS.md` and `docs/phase6/OPERATOR-CHECKLIST.md`.
+None in product code: the verification above ran on `84dc221`; the later commits add only documentation (the three documents named in this file, small pointers in `docs/HANDOFF.md`, `docs/TASKS.md` and `docs/phase6/OPERATOR-CHECKLIST.md`) and two test-only fixes (section 2a: the `check-sources` tests' environment, and one wait in a legal-page keyboard E2E test).

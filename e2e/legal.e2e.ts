@@ -319,6 +319,9 @@ test("keyboard: contents links jump to their section and the skip link works", a
   // WebKit leaves links out of the Tab order unless the operating system setting says otherwise.
   test.skip(browserName === "webkit", "WebKit does not Tab to links by default");
   await page.goto("/yasal/gizlilik");
+  // The document is a lazily loaded route: pressing Tab before it has rendered can lose the focus when the page
+  // content replaces the loading state (seen once on a slow CI runner). Wait for the page first.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "İçeriğe atla" })).toBeFocused();
   const toc = page.getByRole("navigation", { name: "İçindekiler" }).getByRole("link").nth(2);
