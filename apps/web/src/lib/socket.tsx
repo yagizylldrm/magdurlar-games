@@ -27,9 +27,15 @@ export function SocketProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const mounted = useRef(false);
 
   useEffect(() => {
-    const onConnect = () => setStatus("connected");
+    mounted.current = true;
+    let retried = false;
+    const onConnect = () => {
+      retried = false;
+      setStatus("connected");
+    };
     const onDisconnect = (reason: Socket.DisconnectReason) => {
       if (reason === "io client disconnect") return;
       if (reason === "io server disconnect") {
@@ -45,7 +51,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       if (error.message === "UNAUTHENTICATED") {
         socket.disconnect();
         setStatus("offline");
-        void queryClient.invalidateQueries({ queryKey: ME_KEY });
+        void queryClient.invalidateQueries({ queryKey: ME_KEY }).then(() => {
+          // A password change swaps the cookie: the refusal may be for the old one. Try once more.
+          if (!mounted.current || retried || !queryClient.getQueryData(ME_KEY)) return;
+          retried = true;
+          socket.connect();
+        });
       }
     };
     const onSessionEnded = ({ reason }: { reason: "signed_out" | "expired" }) => {
@@ -60,6 +71,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket.on("session:ended", onSessionEnded);
     socket.connect();
     return () => {
+      mounted.current = false;
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
       socket.off("connect_error", onConnectError);
@@ -72,6 +84,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     socket,
     status,
     reconnect: () => {
+      // A late request callback must not reopen the connection after the signed-in area is gone.
+      if (!mounted.current) return;
       setStatus("connecting");
       socket.connect();
     },
